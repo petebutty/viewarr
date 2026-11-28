@@ -1,5 +1,31 @@
 # Viewarr changelog (built by tools/changelog.py from the GitHub releases; don't edit by hand)
 
+## 0.30.0 · 28 Nov 2026
+
+Previewarr 0.30.0 and Previewarr Mobile 0.30.0: a Details view and pinned libraries on the TV, colours for the TV guide, and a Home page on your phone. Viewarr has no update this time.
+
+### Previewarr (preview)
+- **Library: Details view**: four posters across with a panel beside them for the highlighted title (its picture and logo, year, length, seasons, genres, what's left to watch and the summary). **View: Wall** on the library's top row switches back to a full screen of posters
+- **Pin libraries to the home screen**: hold OK on a library on the Library page → **Pin to home screen**. It joins the home screen's tiles after the streaming services and opens straight into that library. Hold OK on it at home to move or unpin it
+- **Remove from Continue watching**: hold OK on any film or show in Continue watching. It comes off at the source too (Plex, Jellyfin / Emby and Trakt), so other apps drop it as well; watching it again brings it back
+- **TV guide colours** (Settings → Appearance): a background colour, an accent colour and a selection colour of your own for the TV guide. The rest of Previewarr keeps its look. The lists stay open while you try them; Back closes them
+- **App opens on** (Settings → Live TV): the home screen as now, or straight into the TV guide or your last channel, full screen
+- **Glass colour** on the live TV info bar's Transparency button now works: it tints the info bar, the channel list and pop-ups
+- If a film's sound keeps failing on the built-in player, Previewarr carries on in the backup player by itself
+- The Hardware video path option is gone (it could leave some boxes without sound until they were restarted)
+
+### Previewarr Mobile (preview)
+- **Home**: Previewarr Mobile now opens on a Home page, with rows that show when there's something in them: Continue watching, what's on now on your favourite channels, your teams' next games, today's recordings, your streaming services and what's newly added. The bar along the bottom is Home · Live TV · Films · Shows · Music · Recordings
+- **Remove from Continue watching**: long press a card in Continue watching. It comes off at the source too (Plex, Jellyfin / Emby and Trakt); **Drop show** is there for shows
+- **Sports**: your teams' fixtures and next games, from My teams on Home (choose teams in Settings → Sports)
+- **Play from**: long press Play, or an episode, for every place it can play from (your servers' versions, IPTV and your addons' streams), the best for your phone marked, as holding OK does on the TV
+- **People**: tap someone in a title's cast for their page and what they've been in
+- **Where it is**: a title's About says which of your libraries and servers have it
+- **Catch-up**: tap or drag along the bar to move through a catch-up programme
+
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+Previewarr Mobile: Downloader code **9555036** (on a phone, open aftv.news/9555036), or https://github.com/petebutty/previewarr-mobile/releases
+
 ## 0.29.9.8 · 27 Nov 2026
 
 Viewarr 0.29.9.8: a small update for Viewarr, and a bigger one for Previewarr and Previewarr Mobile: control your TVs from your phone, send music, and phone-sized setup.

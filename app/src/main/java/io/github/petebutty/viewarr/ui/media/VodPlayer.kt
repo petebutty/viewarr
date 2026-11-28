@@ -376,7 +376,21 @@ fun VodPlayer(
             }
         }
         player.addListener(listener)
+        // The box refusing to send the soundtrack to the receiver as it is (2026-11-27, the AM9 with Dolby TrueHD:
+        // "could not create track" again and again, and the film never started, silent). After a few refusals mpv
+        // takes over, which decodes it in the box when passing it through doesn't start.
+        val sinkFails = longArrayOf(0L, 0L)
+        val sinkWatch = object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onAudioSinkError(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, audioSinkError: Exception) {
+                val now = System.currentTimeMillis()
+                if (now - sinkFails[1] > 15_000) sinkFails[0] = 0
+                sinkFails[1] = now
+                if (++sinkFails[0] >= 3) toMpv("the box wouldn't open the soundtrack (${player.audioFormat?.sampleMimeType})")
+            }
+        }
+        player.addAnalyticsListener(sinkWatch)
         onDispose {
+            player.removeAnalyticsListener(sinkWatch)
             // The TV switches as soon as FilmRateStart is made, so closing during that wait still has a mode to go back to.
             (restoreMode ?: rateStart.restoreMode)?.let { m -> activity?.let { FrameRateMatcher.restore(it, m) } }
             if (player.playbackState != Player.STATE_ENDED && player.currentPosition > 0) {

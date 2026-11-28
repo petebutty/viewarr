@@ -55,6 +55,7 @@ The tiles open the main parts of the app:
 | **Music** | Your music (when it's set up). |
 | **Sports** | The fixtures for your teams and leagues, and the channel showing each (the football pitch tile). |
 | **Streaming services** | Netflix, Disney+, BBC iPlayer and the rest, each with its own logo: new, originals, popular and top rated on that service. These come from your addons' rows. |
+| **Pinned libraries** | Libraries you've pinned from the Library page (see [Library](#library)): **OK** goes straight into that library, **Back** comes home. |
 
 Live TV and Sports need live TV to be set up.
 
@@ -63,7 +64,7 @@ Live TV and Sports need live TV to be set up.
 **Hold OK** on a tile:
 
 - **Move**: press **Left / Right** to move it along the row, then **OK** to put it down.
-- **Hide**: takes it off the home screen.
+- **Hide**: takes it off the home screen. (On a pinned library it's **Unpin**.)
 
 Hidden tiles come back in **Settings → Home screen tiles**, where OK switches each one on or off.
 
@@ -105,6 +106,12 @@ Everything else about films and shows (title pages, Play and sources, players, s
 
 Going to the TV's home screen or into standby lets the channel go, and it picks up again when you come back.
 
+**Opening straight into live TV:** **Settings → Live TV → App opens on**: **Home screen** (as standard), **TV guide**, or **Last channel, full screen**. It applies each time you open Previewarr; Back still comes to the home screen.
+
+**The guide's colours:** **Settings → Appearance → TV guide colours**: **Background colour**, **Accent colour** (progress bars, times) and **Selection colour** (the highlighted programme and channel: the accent, soft white or a colour of its own). They're only used in the guide; the rest of Previewarr keeps its look. The lists stay open while you try colours; **Back** closes them.
+
+**The info bar's glass:** the **Transparency** button on the live TV info bar has **Info bar & pop-ups** (how see-through it is) and **Glass colour** (a tint for the info bar, the channel list and pop-ups).
+
 The guide, catch-up, recordings, reminders, the info bar, source switching (including **[Make this the best stream](LIVE-TV.md#make-this-the-best-stream)**) and everything else about live TV work as in Viewarr: see [Live TV](LIVE-TV.md).
 
 ## Sports
@@ -115,11 +122,12 @@ The **Sports** tile opens the Sports page: your teams' and leagues' games and th
 
 The **Library** tile lists every library on your Plex, Jellyfin and Emby servers and your IPTV films and series, each as a wide tile. A tile's colours, symbol and badge come from the library's name ("Anime", "Kids", "4K", "Documentaries", "Subs"…), with a picture from the library behind and how many titles it has.
 
-- **OK** on a tile opens the library as a wall of posters: every title, to the end.
+- **OK** on a tile opens the library: every title, to the end. **View: Details** (as standard) shows four posters across with a panel beside them for the highlighted title: its picture and logo, year, length, seasons, genres, what's left to watch and the summary. **View: Wall** fills the screen with posters.
 - **Across the top**: **Sort**, then everything that server can filter by (Unwatched, Genre, Year, Age rating, Resolution…). An on / off one switches with OK; the others open a list. The ones in force are lit and say what's picked, the count follows, and **Clear filters** puts them all off. A library remembers its sort and filters.
 - **The A–Z strip** down the right (Right from the last poster in a row): Up / Down through the letters and the wall follows; OK or Left goes to that letter's first title.
 - **OK** on a poster opens its page; **Back** from it returns to the same poster. **Back** on the wall returns to the libraries.
 - **Hold OK** on a library's tile → **Hide this library**. Hidden ones sit at the foot of the page; OK on one brings it back.
+- **Hold OK** on a library's tile → **Pin to home screen**: it joins the home screen's tiles, after the streaming services. **Unpin from home screen** takes it off again.
 
 Some Jellyfin-style servers answer with their own folders (Titles, Genres, Years, Actors…) instead of a library's titles. There the wall opens on the titles, and the server's folders are the buttons across the top, one at a time.
 
@@ -148,7 +156,7 @@ It's grouped as Viewarr's Settings, with the basics only:
 
 Kept from Viewarr: the TV guide's look, the info bars, **Auto-play match** rules, Live TV, Playback, subtitles, audio and video, the watchlist, Sports, Home Assistant, plugins, notifications, Remote buttons, Advanced, Troubleshooting and About. Each page works as described in [Settings](SETTINGS.md).
 
-Left out, because Previewarr has one look of its own: themes, wallpapers and colours, glass and transparency, the main menu, the news ticker, browsing styles, poster options (rows are always wide), title-page parts, the order of ratings, and where the app opens. Settings you can't see keep their defaults.
+Left out, because Previewarr has one look of its own: themes, wallpapers and colours (except the TV guide's own colours), the main menu, the news ticker, browsing styles, poster options (rows are always wide), title-page parts and the order of ratings. Settings you can't see keep their defaults.
 
 With a film or channel in the corner, Settings moves it over to the top right and you can see the settings through it. **Hold Back** on Settings stops it.
 

@@ -257,6 +257,7 @@ fun HomeScreen(
     LaunchedEffect(connectionNote) { if (connectionNote != null) { delay(12_000); playback.clearConnectionNote() } }
     val remote = LocalRemote.current
     hs.remote = remote
+    io.github.petebutty.viewarr.ui.launcher.LiveColoursOn(hs.page == Page.Tv && !hs.fullscreen)
     // Movies & Shows switched off (live TV only): don't leave a hidden page on screen.
     LaunchedEffect(AppColors.palette.hideMedia) {
         if (AppColors.palette.hideMedia && (hs.page == Page.Movies || hs.page == Page.Shows)) hs.page = Page.Tv
@@ -347,8 +348,8 @@ fun HomeScreen(
         if (!remote.loaded || hs.startApplied) return@LaunchedEffect
         hs.startApplied = true
         // (viewarr launcher: its home screen chose what to open; Viewarr's own start page and last channel don't run.)
-        if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled) return@LaunchedEffect
-        val start = hs.startFor(remote.startPage)
+        if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled && !io.github.petebutty.viewarr.ui.launcher.Launcher.takeLastChannelStart()) return@LaunchedEffect
+        val start = if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled) StartPage.LastChannel else hs.startFor(remote.startPage)
         when (start) {
             StartPage.Guide -> Unit
             StartPage.Movies -> hs.page = Page.Movies

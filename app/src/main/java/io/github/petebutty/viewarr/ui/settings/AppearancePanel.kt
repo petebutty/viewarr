@@ -87,6 +87,28 @@ class AppearanceViewModel @Inject constructor(private val store: ThemeStore) : V
     }
 }
 
+/** One of Previewarr's Live TV colours: its place in the list (UiOpts), with its dot. */
+private class SwatchChoice(override val label: String, val index: Int, override val swatch: Color) : RemoteChoice, ColourSwatch {
+    override fun equals(other: Any?) = other is SwatchChoice && other.index == index
+    override fun hashCode() = index
+}
+
+/** Settings → Appearance → TV guide colours (Previewarr): the guide only. */
+private fun liveColourItems(opts: UiOptsViewModel, palette: io.github.petebutty.viewarr.ui.theme.Palette): List<SettingItem> {
+    val lc = io.github.petebutty.viewarr.ui.theme.LiveColours
+    fun item(title: String, about: String, name: String, list: List<Pair<String, Color?>>, fallback: Color, dot: (Color) -> Color = { it }): SettingItem {
+        val all = list.mapIndexed { i, (n, c) -> SwatchChoice(n, i, dot(c ?: fallback)) }
+        val now = palette.opt(name).coerceIn(0, all.lastIndex)
+        return SettingItem(title, about, all, all[now]) { c -> opts.set(name, (c as SwatchChoice).index) }.also { it.changed = now != 0 }
+    }
+    val accent = lc.accents.getOrNull(palette.opt(UiOpts.LIVE_ACCENT))?.second ?: lc.accents[0].second
+    return listOf(
+        item("Background colour", "The guide's colour: its programme boxes and channel list are shades of it. Dark is the usual Previewarr look.", UiOpts.LIVE_BG, lc.backgrounds, lc.backgrounds[0].second, lc::backgroundDot),
+        item("Accent colour", "The guide's progress bars, times and touches of colour.", UiOpts.LIVE_ACCENT, lc.accents, lc.accents[0].second),
+        item("Selection colour", "The guide's highlighted programme and channel. Same as accent, or a colour of its own.", UiOpts.LIVE_SELECT, lc.selections, accent),
+    )
+}
+
 private class Choice(override val label: String, val value: Any) : RemoteChoice {
     override fun equals(other: Any?) = other is Choice && other.value == value
     override fun hashCode() = value.hashCode()
@@ -178,7 +200,7 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
         ),
         SettingCategory(
             "Live TV", "The TV guide, the channel list, and the info bar over live TV (when you change channel or press OK / Info).",
-            listOf(
+            (if (io.github.petebutty.viewarr.ui.launcher.LauncherLook.on) liveColourItems(opts, palette) else emptyList()) + listOf(
                 onOffItem("Channel numbers", "Show each channel's number next to its name.", palette.showNumbers) { on -> vm.setShowNumbers(on) },
                 SettingItem("Programme corners", "The guide's programmes and channel names: rounded, or square-cornered boxes.", corners,
                     if (palette.squareCorners) corners[1] else corners[0]) { c -> vm.setSquareCorners((c as Choice).value == true) },

@@ -775,6 +775,12 @@ class GuideViewModel @Inject constructor(
     // link, reminder, recording or the Sports page finds them by id (the lists don't show them; see
     // GuideRepository.hiddenEventIds).
     private val allChannels = repo.observeAllChannels().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** Your favourite channels (★), in your order, for the phone's Home page. */
+    suspend fun favouriteChannels(): List<ChannelListItem> {
+        val fav = repo.favourites.first()
+        return allChannelsList().filter { it.uuid in fav }
+    }
+
     private suspend fun allChannelsList(): List<ChannelListItem> = allChannels.value.ifEmpty { repo.observeAllChannels().first() }
     private var byIdOf: Pair<List<ChannelListItem>, Map<Int, ChannelListItem>>? = null
     private suspend fun allChannelsById(): Map<Int, ChannelListItem> {

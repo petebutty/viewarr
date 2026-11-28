@@ -319,8 +319,9 @@ internal fun QuickOptions(item: MediaItem, vm: MediaViewModel, onTrailer: () -> 
         seerrStatus?.takeIf { seerrAsk }?.let { st -> add(PopupOption(st.label) { vm.requestOnSeerr(item) }) }
         if (iptv) {
             add(PopupOption(if (done) "Mark as not watched" else "Mark as watched") { vm.markIptvWatched(item, !done) })
-            if (item.origin == "IPTV" && item.progress != null) add(PopupOption("Remove from Continue watching") { vm.hideIptv(item) })
         }
+        // (Every source: Plex, Jellyfin / Emby, Trakt and IPTV.)
+        if (vm.onContinueRow(item)) add(PopupOption("Remove from Continue watching") { vm.removeFromContinue(item) })
         // A show you're done with (or never watched: Trakt's calendar has every show in your history): out of Continue
         // watching and Upcoming episodes for good, and dropped on Trakt. Watching any episode of it again brings it back.
         if (show && vm.canDrop(item)) add(PopupOption("Drop show") { vm.dropShow(item) })

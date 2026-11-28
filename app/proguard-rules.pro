@@ -12,3 +12,7 @@
 # button-catching accessibility service turned it on for everything). Reflection needs these two names.
 -keepclassmembers class androidx.compose.ui.platform.AndroidComposeView { androidx.compose.ui.platform.AndroidComposeViewAccessibilityDelegateCompat composeAccessibilityDelegate; }
 -keepclassmembers class androidx.compose.ui.platform.AndroidComposeViewAccessibilityDelegateCompat { java.util.List enabledServices; }
+
+# Hilt finds view models by class name. Two view models a flavour never uses can be merged into one class by R8,
+# giving two map entries with the same key and a crash at start. Keep each one its own class.
+-keep,allowobfuscation,allowshrinking @dagger.hilt.android.lifecycle.HiltViewModel class *

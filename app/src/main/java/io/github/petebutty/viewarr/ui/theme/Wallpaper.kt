@@ -275,7 +275,8 @@ fun WallpaperLoader() {
  */
 fun Modifier.appBackground(titleArt: Boolean = false, readable: Boolean = false): Modifier = drawBehind {
     // (Viewarr launcher: always the highlighted title's artwork in the corner, faded in: its one look, LauncherLook.)
-    val titleArt = titleArt || io.github.petebutty.viewarr.ui.launcher.LauncherLook.on
+    // (Its TV guide: just its own background colour, Settings → Appearance → TV guide colours.)
+    val titleArt = titleArt || (io.github.petebutty.viewarr.ui.launcher.LauncherLook.on && !io.github.petebutty.viewarr.ui.launcher.LauncherLook.liveUp)
     val p = AppColors.palette
     val sh = p.shade
     // Settings pages: a picture wallpaper (e.g. the highlighted programme's) darkened further, most behind the text.

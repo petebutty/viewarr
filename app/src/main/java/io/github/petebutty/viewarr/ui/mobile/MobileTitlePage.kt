@@ -1,9 +1,12 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package io.github.petebutty.viewarr.ui.mobile
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -162,10 +165,21 @@ private fun Actions(ui: DetailUi, vm: MediaViewModel, show: Boolean) {
         else -> "Play"
     }
     val resuming = (show && next?.third == true) || (!show && ui.detail.item.progress != null)
+    // Long press, as holding OK on the TV: a film's sources to pick from; a show's, the episode you're up to's.
+    var pickFrom by remember { mutableStateOf(false) }
+    if (pickFrom) {
+        if (!show) PlayFromSheet(ui, vm) { pickFrom = false }
+        else {
+            val s = next?.first ?: ui.seasons.map { it.number }.filter { it > 0 }.minOrNull() ?: 1
+            val e = next?.second ?: 1
+            val ep = ui.episodes?.firstOrNull { it.season == s && it.number == e } ?: io.github.petebutty.viewarr.data.media.EpisodeInfo(s, e, "Episode $e", null, null, null, null)
+            EpisodeFromSheet(ui, vm, ep) { pickFrom = false }
+        }
+    }
     Column(Modifier.padding(horizontal = 16.dp)) {
         Row(
             Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(28.dp)).background(if (canPlay) AppColors.Accent else MobileColors.Card)
-                .clickable(enabled = canPlay) { if (show) vm.playNextUp() else vm.playBest() },
+                .combinedClickable(enabled = canPlay, onLongClick = { pickFrom = true }) { if (show) vm.playNextUp() else vm.playBest() },
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
             if (canPlay) Icon(AppIcons.Play, null, tint = Color.White, modifier = Modifier.size(26.dp))
@@ -206,6 +220,11 @@ private fun About(ui: DetailUi) {
             d.genres.take(3).joinToString(", ").takeIf { it.isNotBlank() },
         )
         if (facts.isNotEmpty()) Text(facts.joinToString("  ·  "), color = AppColors.TextSecondary, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
+        // Who made it, and where you have it ("In your library: Plex (4K DV, 1080p) · Jellyfin (1080p)"), as on the TV
+        // (2026-11-27).
+        io.github.petebutty.viewarr.ui.media.detailLibraryLine(ui, item.type == MediaType.Show).takeIf { it.isNotBlank() }?.let {
+            Text(it, color = AppColors.TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp))
+        }
         val ratings = buildList {
             item.rating?.takeIf { it > 0 }?.let { add("TMDB" to "%.1f".format(it)) }
             ui.ratings.forEach { add(it.source to it.value) }
@@ -225,6 +244,9 @@ private fun About(ui: DetailUi) {
 @Composable
 private fun Episodes(ui: DetailUi, vm: MediaViewModel, w: Dp) {
     val seasons = (ui.seasons.ifEmpty { ui.detail.seasons }).filter { it.number > 0 }
+    // Long press on an episode: its sources and watched or not (EpisodeFromSheet), as holding OK on the TV.
+    var picked by remember { mutableStateOf<EpisodeInfo?>(null) }
+    picked?.let { ep -> EpisodeFromSheet(ui, vm, ep) { picked = null } }
     // The season you're up to (else the first) is loaded as the page opens: nothing asked for one until a tab was
     // tapped, so the episodes stayed on "Loading…" (2026-11-27).
     LaunchedEffect(ui.detail.item.key, seasons.size) {
@@ -248,16 +270,16 @@ private fun Episodes(ui: DetailUi, vm: MediaViewModel, w: Dp) {
         eps == null -> Text("Loading episodes…", color = AppColors.TextSecondary, fontSize = 15.sp, modifier = Modifier.padding(16.dp))
         eps.isEmpty() -> Text("No episodes listed.", color = AppColors.TextSecondary, fontSize = 15.sp, modifier = Modifier.padding(16.dp))
         else -> LazyRow(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(eps, key = { "${it.season}-${it.number}" }) { ep -> EpisodeCard(ep, ui, minOf(w * 0.78f, 380.dp)) { vm.playBestEpisode(ep.season, ep.number) } }
+            items(eps, key = { "${it.season}-${it.number}" }) { ep -> EpisodeCard(ep, ui, minOf(w * 0.78f, 380.dp), onLong = { picked = ep }) { vm.playBestEpisode(ep.season, ep.number) } }
         }
     }
 }
 
 @Composable
-private fun EpisodeCard(ep: EpisodeInfo, ui: DetailUi, width: Dp, onTap: () -> Unit) {
+private fun EpisodeCard(ep: EpisodeInfo, ui: DetailUi, width: Dp, onLong: () -> Unit = {}, onTap: () -> Unit) {
     val key = ep.season to ep.number
     val watched = ui.plexEpisodes[key]?.watched == true || ui.serverEpisodes[key]?.watched == true || key in ui.traktEpisodes || ui.localEpisodes[key]?.watched == true
-    Column(Modifier.width(width).clip(RoundedCornerShape(20.dp)).background(MobileColors.Card).clickable(onClick = onTap)) {
+    Column(Modifier.width(width).clip(RoundedCornerShape(20.dp)).background(MobileColors.Card).combinedClickable(onLongClick = onLong, onClick = onTap)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
             ep.still?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             if (watched) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(30.dp).clip(RoundedCornerShape(15.dp)).background(AppColors.Accent), contentAlignment = Alignment.Center) {
@@ -285,10 +307,11 @@ private fun Chip(text: String) {
 /** The cast: round photos with their names and parts. */
 @Composable
 private fun Cast(ui: DetailUi) {
+    // (A tap opens that person's page: their photo, story and the titles they're in. 2026-11-27.)
     SectionTitle("Meet the stars", "Cast")
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         items(ui.detail.cast.take(30)) { c ->
-            Column(Modifier.width(104.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.width(104.dp).clip(RoundedCornerShape(16.dp)).clickable(enabled = c.id != null) { MobilePerson.open = c }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(96.dp).clip(RoundedCornerShape(48.dp)).background(MobileColors.Card), contentAlignment = Alignment.Center) {
                     if (c.photo != null) AsyncImage(c.photo, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     else Text(c.name.take(1), color = Color.White, fontSize = 30.sp)

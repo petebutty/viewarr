@@ -77,7 +77,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** A tile in the top row: Live TV, Movies, TV Shows, Library, or a streaming service ([icon]: "svc:<name>"). */
-private data class Tile(val icon: String, val label: String, val about: String, val open: () -> Unit) {
+private data class Tile(val icon: String, val label: String, val about: String, val pin: HomeTiles.Pin? = null, val open: () -> Unit) {
     /** The background while it's highlighted: a picture of what it opens (LauncherHome sets it). */
     var art: () -> String? = { null }
 }
@@ -91,6 +91,21 @@ private data class Tile(val icon: String, val label: String, val about: String, 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun LauncherHome() {
+    // Settings → Live TV → App opens on: the guide or the last channel at start, instead of here (once per start).
+    val startOpts: io.github.petebutty.viewarr.ui.settings.UiOptsViewModel = hiltViewModel()
+    val startScope = androidx.compose.runtime.rememberCoroutineScope()
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            when (e) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> startScope.launch { Launcher.applyStart(startOpts.saved(io.github.petebutty.viewarr.ui.theme.UiOpts.LAUNCHER_START)) }
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> Launcher.leftApp()
+                else -> Unit
+            }
+        }
+        owner.lifecycle.addObserver(watch)
+        onDispose { owner.lifecycle.removeObserver(watch) }
+    }
     val movies: MediaViewModel = hiltViewModel(key = "media-Movie")
     val shows: MediaViewModel = hiltViewModel(key = "media-Show")
     // (Continue watching and Trakt's next episodes for Play next: Viewarr's pages asked for them, so before any had
@@ -143,6 +158,9 @@ internal fun LauncherHome() {
     // (Move picked from that menu: OK's already been let go there, so the next OK puts the tile down.)
     var okLetGoAfterMenu by remember { mutableStateOf(false) }
     var hiddenTiles by remember { mutableStateOf(HomeTiles.hidden(context)) }
+    // Libraries pinned from the Library page (hold OK on one → Pin to home screen), after the services.
+    var pins by remember { mutableStateOf(HomeTiles.pins(context)) }
+    LaunchedEffect(Launcher.home, LauncherLibrary.open) { pins = HomeTiles.pins(context) }
     val musicOn by hiltViewModel<io.github.petebutty.viewarr.ui.music.MusicViewModel>().enabled.collectAsStateWithLifecycle()
     val naturalTiles = buildList {
         // Live TV: the TV guide (2026-11-25: it went straight into the last channel full screen; pick one there).
@@ -163,6 +181,9 @@ internal fun LauncherHome() {
         // Recordings: recorded, recording now, scheduled and series recordings, as rows of cards (RecordingsWide).
         if (Access.liveTv) add(Tile("Recordings", "Recordings", "What you've recorded, what's recording now and what's coming up.") { Launcher.open(Page.Recordings) })
         services.forEach { name -> add(Tile("svc:$name", name, "New, originals, popular and top rated on $name.") { openServiceHere(name, movies, shows) }) }
+        pins.forEach { p ->
+            add(Tile(p.icon, p.name, "Your ${if (p.type == MediaType.Show) "shows" else "films"} library on ${p.sources}: everything in it, sorted and filtered your way.", p) { LauncherLibrary.openPinned(p.key) })
+        }
     }
     // A film or episode in the mini player: a "Now playing" tile first, OK back to full screen (2026-11-25: from home
     // there was no way back to it).
@@ -267,6 +288,7 @@ internal fun LauncherHome() {
             t.icon == "Shows" -> ({ firstArt(all[MediaType.Show]) })
             t.icon == "Library" -> ({ artOf(recent) ?: artOf(playNext) })
             t.icon.startsWith("svc:") -> ({ artOf(serviceRows.firstOrNull { it.first == t.icon.removePrefix("svc:") }?.second) })
+            t.pin != null -> ({ t.pin.members.firstNotNullOfOrNull { LauncherLibrary.facts[it]?.first } })
             else -> ({ null })
         }
     }
@@ -368,8 +390,10 @@ internal fun LauncherHome() {
                 title = t.label,
                 options = listOf(
                     io.github.petebutty.viewarr.ui.common.PopupOption("Move") { carrying = t.icon; okLetGoAfterMenu = true },
-                    io.github.petebutty.viewarr.ui.common.PopupOption("Hide") {
-                        hiddenTiles = HomeTiles.setHidden(context, t.icon, true)
+                    // (A pinned library: Unpin, as on the Library page; the rest hide, and come back in Settings.)
+                    io.github.petebutty.viewarr.ui.common.PopupOption(if (t.pin != null) "Unpin" else "Hide") {
+                        if (t.pin != null) pins = HomeTiles.setPinned(context, t.pin, false)
+                        else hiddenTiles = HomeTiles.setHidden(context, t.icon, true)
                         scope.launch { awaitFrame(); awaitFrame(); runCatching { firstTile.requestFocus() } }
                     },
                 ),
@@ -656,6 +680,7 @@ private fun TileCard(t: Tile, vm: MediaViewModel, lifted: Boolean, onLongClick: 
         if (t.icon.startsWith("svc:")) LauncherBrands.TileFace(t.label, vm) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { MenuIcons.Entry(t.icon, vm, size = 54.dp, tint = AppColors.TextPrimary) }
         } else if (t.icon == "playing") NowPlayingFace(t.art())
+        else if (t.pin != null) PinnedLibraryFace(t.pin)
         else LauncherTiles.Face(t.icon, t.label) { iconAndName(28.dp) }
     }
     if (lifted) {
@@ -664,6 +689,14 @@ private fun TileCard(t: Tile, vm: MediaViewModel, lifted: Boolean, onLongClick: 
     }
     }
     }
+}
+
+/** A pinned library: the face it has on the Library page (LibraryTiles), its picture and count as looked up there. */
+@Composable
+private fun PinnedLibraryFace(p: HomeTiles.Pin) {
+    val facts = p.members.map { LauncherLibrary.facts[it] }
+    val count = if (facts.all { it != null }) facts.sumOf { it?.second?.coerceAtLeast(0) ?: 0 } else null
+    LibraryTiles.Face(p.name, p.sources, p.type, facts.firstNotNullOfOrNull { it?.first }, count)
 }
 
 /** The "Now playing" tile: the film's picture, darkened, with a play mark and NOW PLAYING. */

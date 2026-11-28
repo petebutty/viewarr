@@ -80,6 +80,9 @@ internal fun MobileTipsHost() {
     var dismissed by remember { mutableStateOf(false) }
     val show = MobileTips.requested || (!dismissed && !MobileTips.seen(context))
     if (!show) return
+    // (After the What's new card, never under it: 2026-11-27 the two came up on top of each other.)
+    val wn = io.github.petebutty.viewarr.ui.update.WhatsNewState
+    if (!MobileTips.requested && (!wn.decided || wn.showing)) return
     var i by remember { mutableIntStateOf(0) }
     fun close() { MobileTips.markSeen(context); MobileTips.requested = false; dismissed = true; i = 0 }
     BackHandler { close() }

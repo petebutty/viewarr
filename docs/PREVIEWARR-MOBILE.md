@@ -25,16 +25,27 @@ The same accounts and sources as Viewarr: Dispatcharr (or an IPTV login), Plex, 
 
 ## Getting around
 
-- **The bar along the bottom**: Live TV, Films, Shows, Streaming, Music and Recordings. Back from any of them goes to Live TV.
+- **The bar along the bottom**: Home, Live TV, Films, Shows, Music and Recordings. Back from any of them goes to Home.
 - **The bar along the top**: the page's name, and its buttons (search, the person button for Settings).
 - **Back**: the phone's Back button, or a swipe in from the left edge of the screen (a round arrow follows your finger; let go once it turns orange).
+
+## Home
+
+Where Previewarr Mobile opens. Each row shows only when there's something in it:
+
+- **Continue watching**: films and episodes you've started. **Long press** a card for **Remove from Continue watching** (off the row on your servers and Trakt too; watching it again brings it back) and, on a show, **Drop show**.
+- **On now**: what's on your favourite channels.
+- **My teams**: your teams' next games (tap for the Sports page: each team you follow, with its fixtures or next game). Choose teams in Settings → Sports.
+- **Recordings**: recording now, due today and newly recorded.
+- **Streaming**: a tile for each streaming service your addons have rows for; tap one for its rows, films and shows together.
+- **Recently added** films and shows.
 
 ## Live TV
 
 - Your channel groups along the top, then a card per channel with what's on now.
 - **Tap a channel** for its page: the picture at the top (tap it to watch), what's on now, and its programmes day by day. Turn the phone on its side, or tap the full-screen button, to watch full screen.
 - **Swipe a channel left** for its guide, or **right** for the channel groups. Both slide across with your finger.
-- On a channel's schedule, tap a programme still to come to **record** it, every episode or new episodes only. Tap an earlier one with catch-up to watch it from the start.
+- On a channel's schedule, tap a programme still to come to **record** it, every episode or new episodes only. Tap an earlier one with catch-up to watch it from the start; tap or drag along its bar to move through it.
 - Full screen: tap for the controls (previous and next channel, back and on 10 seconds, pause, picture size, the small window), and **More channels** (tap, or swipe up) to change channel without leaving full screen.
 - **Source** (two arrows, in the full-screen player and on a playing channel's page): the channel's streams from Dispatcharr, with their quality; tap one to switch.
 
@@ -43,11 +54,10 @@ The same accounts and sources as Viewarr: Dispatcharr (or an IPTV login), Plex, 
 - Rows of big posters, as on the TV, with a **search** box at the top.
 - A title's page scrolls: the picture, a big **Play** (or Resume), the watchlist, what it's about, ratings, a show's seasons and episodes, cast, reviews and more like it.
 - Play uses your Play order (Settings → Playback): a copy on your own server first, then your other servers, IPTV and addons. A bar at the bottom of the page shows what it's doing.
+- **Long press Play** (or an episode) for **Play from**: every place it can play from (your servers' versions, IPTV, your addons' streams), the best for your phone marked, as holding OK does on the TV.
+- **About** says where the title is: which of your libraries and servers have it.
+- Tap someone in the **cast** for their page: their picture, about them, and what they've been in.
 - The player: tap for the controls; double-tap the left or right side to skip 10 seconds; drag the bar to move through; Audio and Subtitles at the top. Back closes it.
-
-## Streaming
-
-A tile for each streaming service your addons have rows for (as on Previewarr's home screen). Tap one for its rows, films and shows together.
 
 ## Music
 

@@ -226,8 +226,8 @@ internal fun ChannelListOverlay(
                     colors = ClickableSurfaceDefaults.colors(
                         containerColor = if (ch.id == current.id) AppColors.CellCurrent.copy(alpha = 0.8f) else Color.Transparent,
                         contentColor = AppColors.TextPrimary,
-                        focusedContainerColor = AppColors.Accent,
-                        focusedContentColor = AppColors.OnAccent,
+                        focusedContainerColor = AppColors.Selection,
+                        focusedContentColor = AppColors.OnSelection,
                     ),
                 ) {
                     Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -360,8 +360,8 @@ internal fun ChannelPrograms(
                             colors = ClickableSurfaceDefaults.colors(
                                 containerColor = if (live) AppColors.CellCurrent.copy(alpha = 0.8f) else Color.Transparent,
                                 contentColor = if (past && !canCatchup) AppColors.TextSecondary else AppColors.TextPrimary,
-                                focusedContainerColor = AppColors.Accent,
-                                focusedContentColor = AppColors.OnAccent,
+                                focusedContainerColor = AppColors.Selection,
+                                focusedContentColor = AppColors.OnSelection,
                             ),
                         ) {
                             Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {

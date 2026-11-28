@@ -144,14 +144,20 @@ internal object LauncherLibrary {
     /** That wall's list, kept while the app runs: back from a title, it's as it was. */
     var merged: MergedList? = null
     fun openShelf(s: Shelf) { current = null; shelf = s }
-    fun closeShelf() { shelf = null }
+    fun closeShelf() { if (fromHome) close() else shelf = null }
 
-    fun show() { current = null; shelf = null; surprise = null; open = true }
-    fun close() { open = false; current = null; shelf = null; surprise = null }
+    fun show() { current = null; shelf = null; surprise = null; fromHome = false; pinned = null; open = true }
+    fun close() { open = false; current = null; shelf = null; surprise = null; fromHome = false; pinned = null }
+
+    /** A library pinned to the home screen, asked for there (its tile key): opened as soon as the list knows it. */
+    var pinned by mutableStateOf<String?>(null)
+    /** Opened from a pinned tile on the home screen: Back from its wall goes home, not to the list of libraries. */
+    var fromHome = false
+    fun openPinned(key: String) { current = null; shelf = null; surprise = null; fromHome = true; pinned = key; open = true }
     /** Another page opened over the home screen: put away, the library kept in case it's asked back ([keep]). */
     fun hide() { open = false; surprise = null }
     fun enter(lib: MediaLibrary, type: MediaType) { index = 0; folders = null; trail.clear(); current = lib to type }
-    fun leave() { current = null }
+    fun leave() { if (fromHome && shelf == null) close() else current = null }
     /** A title opened from the wall: the pages stay as they are behind it. */
     fun keep() { open = true }
 }
@@ -226,6 +232,16 @@ private fun LibraryList(movies: MediaViewModel, shows: MediaViewModel, cornerUp:
     }
     val away = every.filter { tileKey(it) in hidden }
     val loading = films == null || series == null
+    // A pinned tile picked on the home screen: straight into that library (gone or hidden now: this list instead).
+    LaunchedEffect(LauncherLibrary.pinned, all, loading) {
+        val want = LauncherLibrary.pinned ?: return@LaunchedEffect
+        if (loading) return@LaunchedEffect
+        LauncherLibrary.pinned = null
+        val e = all.firstOrNull { it.key == want } ?: run { LauncherLibrary.fromHome = false; return@LaunchedEffect }
+        val one = e.members.first()
+        if (e.merged) LauncherLibrary.openShelf(e)
+        else { (if (one.second == MediaType.Show) shows else movies).openLibrary(one.first, one.second); LauncherLibrary.enter(one.first, one.second) }
+    }
     BackHandler(enabled = menuFor == null && !hiddenOpen && mergeLead == null) { if (carrying != null) carrying = null else LauncherLibrary.close() }
     val requesters = remember { HashMap<String, FocusRequester>() }
     val hiddenFocus = remember { FocusRequester() }
@@ -347,6 +363,14 @@ private fun LibraryList(movies: MediaViewModel, shows: MediaViewModel, cornerUp:
                     after()
                 })
             }
+            // On the home screen's row of tiles, after the services (HomeTiles.pins).
+            item(key = "pin") {
+                val pinned = remember(e.key) { HomeTiles.isPinned(context, e.key) }
+                MenuItem(text = if (pinned) "Unpin from home screen" else "Pin to home screen", selected = false, onClick = {
+                    HomeTiles.setPinned(context, HomeTiles.Pin(e.key, e.name, e.type, e.sources, e.members.map { tileKey(it) }), !pinned)
+                    menuFor = null
+                })
+            }
             // Join it with others into one tile and one wall, or take a joined one apart again.
             item(key = "merge") {
                 MenuItem(text = if (e.joined) "Add or remove libraries…" else "Merge with…", selected = false, onClick = {
@@ -433,6 +457,15 @@ private fun tileKey(e: Pair<MediaLibrary, MediaType>) = (if (e.second == MediaTy
 // ---- One library: a wall of posters ----
 
 internal const val COLUMNS = 8
+/** Posters across in the Details view (the details panel beside them). */
+internal const val DETAIL_COLUMNS = 4
+
+/** The library's View, remembered on this TV: Details (the standard) or Wall. */
+internal object LibraryView {
+    private const val PREFS = "launcher_library"
+    fun details(c: android.content.Context) = c.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getBoolean("details_view", true)
+    fun setDetails(c: android.content.Context, on: Boolean) = c.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putBoolean("details_view", on).apply()
+}
 
 /** The highlighted row comes to rest [inset] px from the wall's top, in the same frame (the glide is drawn apart). */
 @OptIn(ExperimentalFoundationApi::class)
@@ -477,6 +510,11 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
     val count = b.total.coerceAtLeast(0)
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
+    // The View button: Details (4 posters across, the highlighted title's details beside them; the standard since
+    // 2026-11-27) or Wall (8 across). Remembered on this TV.
+    var details by remember { mutableStateOf(LibraryView.details(context)) }
+    val cols = if (details) DETAIL_COLUMNS else COLUMNS
+    // (Switched: the wall kept on the title you were on.)
     val density = LocalDensity.current
     val gridState = remember(b.version) { LazyGridState() }
     val cells = remember(b.version) { HashMap<Int, FocusRequester>() }
@@ -511,7 +549,7 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
     suspend fun focusAt(i: Int) {
         if (count == 0) return
         val idx = i.coerceIn(0, count - 1)
-        if (gridState.layoutInfo.visibleItemsInfo.none { it.index == idx }) runCatching { gridState.scrollToItem(idx - idx % COLUMNS) }
+        if (gridState.layoutInfo.visibleItemsInfo.none { it.index == idx }) runCatching { gridState.scrollToItem(idx - idx % cols) }
         // (Tried for a moment: the poster is there a frame or two after the wall scrolls to it.)
         // (Longer for one far down the wall: its stretch has to arrive first.)
         repeat(120) {
@@ -526,7 +564,7 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
     LaunchedEffect(focused?.key, cellOn, panel, holdLetter) {
         cardFor = null
         val f = focused ?: return@LaunchedEffect
-        if (cellOn < 0 || panel != null || holdLetter != null || isFolder(f)) return@LaunchedEffect
+        if (details || cellOn < 0 || panel != null || holdLetter != null || isFolder(f)) return@LaunchedEffect
         kotlinx.coroutines.delay(CARD_AFTER_MS)
         cardFor = f
     }
@@ -557,13 +595,14 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
     LaunchedEffect(b.jump) {
         val j = b.jump ?: return@LaunchedEffect
         LauncherLibrary.index = j
-        if (railOn) runCatching { gridState.scrollToItem(j - j % COLUMNS) } else focusAt(j)
+        if (railOn) runCatching { gridState.scrollToItem(j - j % cols) } else focusAt(j)
         vm.letterJumpDone()
     }
     val current by rememberUpdatedState(b)
     val shownLetter by remember(b.version) {
         derivedStateOf { current.item(gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.index ?: 0)?.title?.let { firstLetter(it) } }
     }
+    LaunchedEffect(cols) { if (landed && count > 0) runCatching { val i = LauncherLibrary.index.coerceIn(0, count - 1); gridState.scrollToItem(i - i % cols) } }
     // (A change of sort or filter starts the wall from its first title.)
     fun changed(act: () -> Unit) { LauncherLibrary.index = 0; act() }
 
@@ -595,6 +634,7 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
                         Box(Modifier.weight(1f)) {
                             if (folders != null) FolderBar(b, folders, barFocus, onPanel = { panel = it })
                             else WallBar(b, vm, barFocus, onPanel = { panel = it }, changed = ::changed,
+                                details = details, onView = { details = !details; LibraryView.setDetails(context, details) },
                                 // (From the library itself, not from inside a collection.)
                                 onCollections = collections?.takeIf { LauncherLibrary.trail.isEmpty() }?.let { c -> {
                                     LauncherLibrary.index = 0
@@ -664,7 +704,7 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
                 }
                 CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(COLUMNS),
+                        columns = GridCells.Fixed(cols),
                         state = gridState,
                         modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds().graphicsLayer { translationY = glide.floatValue }
                             // Into the wall (Down from the buttons, Left from the strip): a poster that's drawn.
@@ -682,7 +722,7 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
                     ) {
                         items(count, key = { it }) { i ->
                             val item = b.item(i)
-                            val col = i % COLUMNS
+                            val col = i % cols
                             val m = Modifier.focusRequester(cell(i))
                                 // (Where you are is remembered only once the highlight has been put where you were: before that
                                 // Android may rest it on another poster for a moment.)
@@ -692,13 +732,13 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
                                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                     when {
                                         // Right at the end of a row: onto the A–Z strip.
-                                        e.key == Key.DirectionRight && (col == COLUMNS - 1 || i == count - 1) -> { if (b.canLetters) runCatching { railFocus.requestFocus() }; true }
+                                        e.key == Key.DirectionRight && (col == cols - 1 || i == count - 1) -> { if (b.canLetters) runCatching { railFocus.requestFocus() }; true }
                                         // (Left at the start of a row stays put: there's no menu beside the wall.)
                                         e.key == Key.DirectionLeft && col == 0 -> true
-                                        e.key == Key.DirectionDown && i + COLUMNS < count -> { slide(i, i + COLUMNS); false }
+                                        e.key == Key.DirectionDown && i + cols < count -> { slide(i, i + cols); false }
                                         // (The last row is short: Down from above its gap goes to its last poster.)
-                                        e.key == Key.DirectionDown && i / COLUMNS < (count - 1) / COLUMNS -> { scope.launch { focusAt(count - 1) }; true }
-                                        e.key == Key.DirectionUp && i - COLUMNS >= 0 -> { slide(i, i - COLUMNS); false }
+                                        e.key == Key.DirectionDown && i / cols < (count - 1) / cols -> { scope.launch { focusAt(count - 1) }; true }
+                                        e.key == Key.DirectionUp && i - cols >= 0 -> { slide(i, i - cols); false }
                                         // (The first button isn't drawn once the buttons have slid along: then
                                         // Up finds the nearest one itself.)
                                         e.key == Key.DirectionUp -> runCatching { barFocus.requestFocus() }.isSuccess
@@ -737,9 +777,11 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
                     onUp = { if (runCatching { barFocus.requestFocus() }.isFailure) focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Up) },
                     onLeft = {
                         val first = gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.index ?: 0
-                        runCatching { cell((first + COLUMNS - 1).coerceAtMost(count - 1)).requestFocus() }
+                        runCatching { cell((first + cols - 1).coerceAtMost(count - 1)).requestFocus() }
                     },
                 ) }
+                // Details view: the highlighted title's picture, facts and story beside the posters (LibraryCard.kt).
+                if (details) DetailsPanel(focused?.takeIf { cellOn >= 0 || landed }, vm, Modifier.weight(0.72f).fillMaxHeight())
             }
         }
         // Moving along the A–Z strip: the letter, big, so you can see where you're going.
@@ -748,7 +790,7 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
             contentAlignment = Alignment.Center,
         ) { Text((holdLetter ?: railLetter).toString(), fontSize = 72.sp, fontWeight = FontWeight.Bold, color = AppColors.Accent, maxLines = 1, softWrap = false) }
         // (At the side away from the poster it's about.)
-        InfoCard(cardFor.takeIf { menuFor == null }, atEnd = cellOn < 0 || cellOn % COLUMNS < COLUMNS / 2, vm = vm)
+        InfoCard(cardFor.takeIf { menuFor == null }, atEnd = cellOn < 0 || cellOn % cols < cols / 2, vm = vm)
         androidx.compose.runtime.SideEffect { LauncherLibrary.menuUp = menuFor != null }
         menuFor?.let { WallMenu(it, movies, shows) { menuFor = null } }
         WallPanels(b, vm, panel, changed = ::changed) { panel = null }
@@ -831,6 +873,7 @@ private fun FolderPanel(f: LauncherLibrary.Folders, vm: MediaViewModel, type: Me
 private fun WallBar(
     b: MediaViewModel.LibraryBrowse, vm: MediaViewModel, first: FocusRequester,
     onPanel: (String) -> Unit, changed: (() -> Unit) -> Unit, onCollections: (() -> Unit)?, onSurprise: () -> Unit,
+    details: Boolean = false, onView: () -> Unit = {},
 ) {
     val o = b.options
     val sort = o?.sorts?.firstOrNull { it.id == b.query.sort }
@@ -852,6 +895,8 @@ private fun WallBar(
             AppPill(text = "Sort" + (sort?.let { ": ${it.label} ${if (b.query.desc) "↓" else "↑"}" } ?: ""), selected = false,
                 onClick = { if (o != null) onPanel("sort") }, modifier = Modifier.focusRequester(first), height = 34.dp)
         }
+        // Details (posters with the highlighted one's details beside them) or Wall (more posters at once).
+        item(key = "view") { AppPill(text = if (details) "View: Details" else "View: Wall", selected = false, onClick = onView, height = 34.dp) }
         if (added != null) item(key = "v-added") { AppPill(text = "Recently added", selected = b.query.sort == added && b.query.desc, onClick = { order(added) }, height = 34.dp) }
         if (unwatched != null) item(key = "v-unwatched") { AppPill(text = "Unwatched", selected = unwatched in b.query.toggles, onClick = { changed { vm.toggleFlag(unwatched) } }, height = 34.dp) }
         if (going != null) item(key = "v-going") { AppPill(text = "In progress", selected = going in b.query.toggles, onClick = { changed { vm.toggleFlag(going) } }, height = 34.dp) }

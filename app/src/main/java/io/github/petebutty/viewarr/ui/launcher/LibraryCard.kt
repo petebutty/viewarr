@@ -197,3 +197,69 @@ internal fun WallMenu(item: MediaItem, movies: MediaViewModel, shows: MediaViewM
         onClose = onClose,
     )
 }
+
+/**
+ * The Details view's panel beside a library's posters (2026-11-27): the highlighted title's backdrop fading into the
+ * page, its logo (or name), what it is (year, length, seasons, age rating, score), its genres, its story, and how far
+ * you got. Changes as the highlight moves; the details and picture wait a moment after the highlight stops, so
+ * running along a row stays smooth.
+ */
+@Composable
+internal fun DetailsPanel(item: MediaItem?, vm: MediaViewModel, modifier: Modifier) {
+    // (The title being shown: the highlighted one once it's rested for a moment.)
+    val shown by produceState<MediaItem?>(null, item?.key) {
+        if (item == null) return@produceState
+        if (value == null) { value = item; return@produceState }
+        kotlinx.coroutines.delay(220)
+        value = item
+    }
+    Box(modifier.padding(start = 8.dp, end = 40.dp, top = 4.dp, bottom = 28.dp)) {
+        val it0 = shown ?: return@Box
+        val d by produceState(LauncherLibrary.details[it0.key], it0.key) {
+            if (value == null) value = vm.cardDetail(it0)?.also { dd ->
+                if (LauncherLibrary.details.size > 60) LauncherLibrary.details.clear()
+                LauncherLibrary.details[it0.key] = dd
+            }
+        }
+        Column(Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(AppColors.Panel.copy(alpha = 0.55f))) {
+            // The picture, fading into the panel below it.
+            Box(Modifier.fillMaxWidth().weight(0.46f)) {
+                (it0.backdrop ?: d?.item?.backdrop)?.let { pic ->
+                    androidx.compose.animation.Crossfade(pic, animationSpec = tween(250), label = "backdrop") { p ->
+                        AsyncImage(model = p, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
+                }
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to Color.Transparent, 0.55f to Color.Transparent, 1f to AppColors.Panel.copy(alpha = 0.98f))))
+            }
+            Column(Modifier.fillMaxWidth().weight(0.54f).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                // (Under the picture, on the dark: over a bright backdrop the logo didn't show, 2026-11-27.)
+                TitleLogo(it0, vm::logoFor, height = 48.dp, maxWidth = 340.dp, fontSize = 24)
+                val facts = listOfNotNull(
+                    // (The year from a date in any order: "02/11/2006" came out as "02/1".)
+                    it0.year?.toString() ?: (d?.released ?: it0.releaseDate)?.let { Regex("\\b(19|20)\\d{2}\\b").find(it)?.value },
+                    d?.runtimeMin?.takeIf { m -> m > 0 }?.let { m -> if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m" },
+                    d?.seasons?.takeIf { s -> s.isNotEmpty() }?.let { s -> "${s.size} season${if (s.size == 1) "" else "s"}" },
+                    d?.let { dd -> ageRating(dd) },
+                    it0.rating?.takeIf { r -> r > 0 }?.let { r -> "★ " + "%.1f".format(r) },
+                ).joinToString("  ·  ")
+                if (facts.isNotEmpty()) Text(facts, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                d?.genres?.takeIf { g -> g.isNotEmpty() }?.let { g -> Text(g.take(4).joinToString("  ·  "), fontSize = 13.sp, color = AppColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                // How far you got: watched, episodes left, or begun.
+                val marked = LauncherLibrary.watched[it0.key]
+                val m = it0.marks
+                val progress = when {
+                    marked ?: (m?.watched == true) -> "✓ Watched"
+                    m?.unwatched != null && it0.type == MediaType.Show -> "${m.unwatched} episode${if (m.unwatched == 1) "" else "s"} to watch"
+                    m?.started != null -> "${(m.started * 100).toInt().coerceIn(1, 99)}% watched"
+                    else -> null
+                }
+                progress?.let { t -> Text(t, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Accent, maxLines = 1) }
+                (it0.overview ?: d?.item?.overview)?.takeIf { o -> o.isNotBlank() }?.let { o ->
+                    Text(o, fontSize = 14.sp, lineHeight = 20.sp, color = AppColors.TextPrimary.copy(alpha = 0.9f), maxLines = 8, overflow = TextOverflow.Ellipsis)
+                }
+                if (d == null) Text("Loading…", fontSize = 12.sp, color = AppColors.TextSecondary)
+            }
+        }
+    }
+}

@@ -26,4 +26,27 @@ internal object HomeTiles {
         val text = tiles.joinToString("\n") { "${it.first}\t${it.second}" }
         if (prefs(c).getString("known_tiles", "") != text) prefs(c).edit().putString("known_tiles", text).apply()
     }
+
+    /** A library (or several merged into one) pinned to the home screen's tiles from the Library page. */
+    class Pin(val key: String, val name: String, val type: io.github.petebutty.viewarr.data.media.MediaType, val sources: String, val members: List<String>) {
+        val icon get() = "lib:$key"
+    }
+
+    fun pins(c: Context): List<Pin> = prefs(c).getString("pinned_libraries", "").orEmpty().split('\n').mapNotNull { l ->
+        val f = l.split('\t').takeIf { it.size == 5 } ?: return@mapNotNull null
+        val type = runCatching { io.github.petebutty.viewarr.data.media.MediaType.valueOf(f[2]) }.getOrNull() ?: return@mapNotNull null
+        Pin(f[0], f[1], type, f[3], f[4].split('|').filter { it.isNotEmpty() })
+    }
+
+    fun isPinned(c: Context, key: String) = pins(c).any { it.key == key }
+
+    /** Pins or unpins a library tile; the pins now. */
+    fun setPinned(c: Context, pin: Pin, on: Boolean): List<Pin> {
+        val now = pins(c).filterNot { it.key == pin.key } + if (on) listOf(pin) else emptyList()
+        fun clean(t: String) = t.replace('\t', ' ').replace('\n', ' ')
+        prefs(c).edit().putString("pinned_libraries", now.joinToString("\n") {
+            listOf(it.key, clean(it.name), it.type.name, clean(it.sources), it.members.joinToString("|")).joinToString("\t")
+        }).apply()
+        return now
+    }
 }

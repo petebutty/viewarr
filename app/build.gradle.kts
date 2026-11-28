@@ -25,8 +25,8 @@ android {
         applicationId = "io.github.petebutty.viewarr"
         minSdk = 26
         targetSdk = 34
-        versionCode = 74
-        versionName = "0.29.9.8"
+        versionCode = 75
+        versionName = "0.30.0"
         // Trakt device login needs a client id from your own Trakt app (trakt.tv/oauth/applications). Blank = no Trakt.
         // Android TV boxes are ARM; leaving out x86 keeps the APK smaller.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
@@ -81,6 +81,8 @@ android {
     // Previewarr Mobile uses Previewarr's icon and pictures (app/src/launcher), with its own manifest changes on top.
     sourceSets["mobile"].res.srcDirs("src/launcher/res")
     sourceSets["mobile"].assets.srcDirs("src/launcher/assets")
+    // (Previewarr's own files, not shared with Previewarr Mobile, which takes src/launcher/assets too: its What's new card.)
+    sourceSets["launcher"].assets.srcDirs("src/launcherOnly/assets")
 
     signingConfigs {
         if (keystore.getProperty("storeFile") != null) {

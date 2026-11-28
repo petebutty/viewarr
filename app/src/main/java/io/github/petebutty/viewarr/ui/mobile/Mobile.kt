@@ -61,7 +61,8 @@ import io.github.petebutty.viewarr.ui.theme.AppColors
 internal object Mobile {
     val on: Boolean get() = BuildConfig.MOBILE
     /** The page along the bottom bar that's open: "live", "films" or "shows" (Music and Recordings: the TV pages, for now). */
-    var tab by androidx.compose.runtime.mutableStateOf("live")
+    // (Home first since 2026-11-27: where the app opens; Back from the other pages comes here.)
+    var tab by androidx.compose.runtime.mutableStateOf("home")
     /** The device's own density (the TV pages and players draw on a fixed canvas; phone parts over them use this). */
     var density: Density? = null
     /** [content] drawn at the device's own density (phone-sized), inside a TV-canvas part such as the film player. */
@@ -120,15 +121,21 @@ internal fun MobileRoot(session: Session?, density: Density, onSignOut: () -> Un
                     "services" -> MobileServicesPage(Modifier.fillMaxSize())
                     "music" -> MobileMusicPage(Modifier.fillMaxSize())
                     "recordings" -> MobileRecordings(session, Modifier.fillMaxSize())
-                    else -> MobileLiveTv(session, Modifier.fillMaxSize())
+                    "live" -> MobileLiveTv(session, Modifier.fillMaxSize())
+                    else -> MobileHomePage(session, Modifier.fillMaxSize())
                 }
                 // Back on another tab (Films, Streaming, Music…): Live TV, the first one, rather than out of the app.
-                androidx.activity.compose.BackHandler(enabled = Mobile.tab != "live" && Access.liveTv) { Mobile.tab = "live" }
+                // Back on another page: Home, rather than out of the app.
+                androidx.activity.compose.BackHandler(enabled = Mobile.tab != "home") { Mobile.tab = "home" }
                 MobileMiniPlayer(Modifier.align(Alignment.BottomCenter))
                 MobileBottomBar(Modifier.align(Alignment.BottomCenter))
                 // The first time Live TV opens: how to get around (MobileTips).
                 if (Mobile.tab == "live" && Access.liveTv) MobileTipsHost()
             }
+            // Sports (your teams' fixtures): over the pages while open.
+            if (MobileSportsNav.open) MobileSportsPage()
+            // A person's page (a cast photo tapped): over the title's page while open.
+            MobilePerson.open?.let { MobilePersonPage(it) }
             // Devices (Play on TV): over the pages while open.
             if (MobileDevices.open) MobileDevicesPage()
             // Music's Now playing: over every page while open.
@@ -147,10 +154,10 @@ private class BarItem(val label: String, val icon: ImageVector, val selected: Bo
 @Composable
 private fun MobileBottomBar(modifier: Modifier) {
     val items = buildList {
+        add(BarItem("Home", AppIcons.Home, Mobile.tab == "home") { Mobile.tab = "home" })
         if (Access.liveTv) add(BarItem("Live TV", AppIcons.LiveTv, Mobile.tab == "live") { Mobile.tab = "live" })
         add(BarItem("Films", AppIcons.Movie, Mobile.tab == "films") { Mobile.tab = "films" })
         add(BarItem("Shows", AppIcons.Episodes, Mobile.tab == "shows") { Mobile.tab = "shows" })
-        add(BarItem("Streaming", AppIcons.Layers, Mobile.tab == "services") { Mobile.tab = "services" })
         add(BarItem("Music", AppIcons.MusicNote, Mobile.tab == "music") { Mobile.tab = "music" })
         if (Access.liveTv) add(BarItem("Recordings", AppIcons.Recordings, Mobile.tab == "recordings") { Mobile.tab = "recordings" })
     }

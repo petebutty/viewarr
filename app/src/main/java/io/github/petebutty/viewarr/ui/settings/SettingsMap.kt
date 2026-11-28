@@ -43,6 +43,9 @@ object SettingsMap {
             Section("Look", "The main choices for how Viewarr looks. Everything finer is under Customise, on the left.",
                 r(A, "Browsing style", "Browsing style") + r(A, "Colours & text", "Background colour", "Highlight colour", "Tone down highlight") +
                     r(A, "Wallpaper", "Wallpaper") + r(A, "Colours & text", "Text size", "Clock")),
+            // (Previewarr only: Viewarr has no such settings, so the section isn't there.)
+            Section("TV guide colours", "The TV guide in colours of your own. The rest of Previewarr keeps its look.",
+                r(A, "Live TV", "Background colour", "Accent colour", "Selection colour")),
             Section("Text & dates", "The lettering, and how dates and times show.",
                 r(A, "Colours & text", "Font", "Date format", "Time format"), more = true),
             Section("Wallpaper", "A picture behind the guide, menus and settings, darkened so text stays easy to read.",
@@ -76,7 +79,7 @@ object SettingsMap {
         Page(LIVE, "Live TV", listOf(
             // The few big choices first; everything finer is under "Customise" (more = true), closed until opened.
             Section("Live TV", "The main choices for live TV, and the reports from your TVs. Everything finer is under Customise, on the left.",
-                r(P, "Live TV", "Up / Down while watching", "Start with the best source", "\"All channels\" group", "Reports", "TV guide sources")),
+                r(P, "Live TV", "App opens on", "Up / Down while watching", "Start with the best source", "\"All channels\" group", "Reports", "TV guide sources")),
             Section("Watching", "Full-screen live TV: browsing channels, the picture in the corner, and pausing live TV.",
                 r(P, "Live TV", "Browsing channels", "Highlight the corner picture", "Still watching?", "Live timeshift"), more = true),
             Section("TV guide", "The guide's time offset, and what happens at the end of a list.",

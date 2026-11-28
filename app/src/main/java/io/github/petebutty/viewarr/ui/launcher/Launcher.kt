@@ -38,6 +38,28 @@ internal object Launcher {
     /** Set while Viewarr's screens are up: stops what's playing as the home screen comes back. */
     var onLeave: (() -> Unit)? = null
 
+    /**
+     * Settings → Live TV → App opens on (UiOpts.LAUNCHER_START): each time Previewarr is opened (it often stays
+     * running in the background, so not only a fresh start), the TV guide or the last channel instead of the home
+     * screen. Coming home from inside the app stays home ([startChecked] until it goes to the background again).
+     */
+    private var startChecked = false
+    private var lastChannelStart = false
+    /** Previewarr went to the background: the next time it's opened counts as opening it. */
+    fun leftApp() { startChecked = false }
+    fun applyStart(choice: Int) {
+        if (startChecked) return
+        startChecked = true
+        // (Opened onto something else, e.g. a channel from Play on TV or the guide it was left on: that stays.)
+        if (!home) return
+        when (choice) {
+            1 -> open(Page.Tv)
+            2 -> { lastChannelStart = true; open(Page.Tv) }
+        }
+    }
+    /** The last channel asked for at start (HomeScreen plays it, as Viewarr's own start page does); taken once. */
+    fun takeLastChannelStart(): Boolean = lastChannelStart.also { lastChannelStart = false }
+
     /** The page Viewarr's screens start on (so nothing else is drawn first); taken once. */
     private var startPage: Page? = null
     fun takeStartPage(): Page? = startPage.also { startPage = null }

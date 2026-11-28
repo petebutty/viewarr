@@ -50,6 +50,12 @@ import io.github.petebutty.viewarr.ui.media.MediaViewModel
 import io.github.petebutty.viewarr.ui.player.RowSets
 import io.github.petebutty.viewarr.ui.theme.AppColors
 
+/** The service whose rows are open (a tile tapped, here or on Home), and whether that was from Home. */
+internal object MobileServicesNav {
+    var open by mutableStateOf<String?>(null)
+    var fromHome = false
+}
+
 /**
  * Streaming services on a phone or tablet: a tile for each service your addons have rows for (Netflix, Disney+…),
  * the same tiles as Previewarr's TV home (the service's colours and wordmark). A tap opens that service's rows (Just added, New, Originals, Popular, Top rated;
@@ -66,9 +72,9 @@ internal fun MobileServicesPage(modifier: Modifier) {
         all[MediaType.Movie].orEmpty().map { it to MediaType.Movie } + all[MediaType.Show].orEmpty().map { it to MediaType.Show }
     }
     val services = remember(typed) { typed.mapNotNull { RowSets.name(it.first) }.distinct() }
-    var open by rememberSaveable { mutableStateOf<String?>(null) }
-    val name = open
-    if (name != null) { ServiceRows(name, typed.filter { RowSets.name(it.first) == name }, films, shows, modifier, onBack = { open = null }); return }
+    val name = MobileServicesNav.open
+    // (Opened from Home's row of services: Back goes home again.)
+    if (name != null) { ServiceRows(name, typed.filter { RowSets.name(it.first) == name }, films, shows, modifier, onBack = { MobileServicesNav.open = null; if (MobileServicesNav.fromHome) { MobileServicesNav.fromHome = false; Mobile.tab = "home" } }); return }
     Column(modifier) {
         BrandBar("Streaming") { TopBarIcon(AppIcons.Person, "Settings") { MobileSettingsNav.open = true } }
         if (services.isEmpty()) {
@@ -79,7 +85,7 @@ internal fun MobileServicesPage(modifier: Modifier) {
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(services, key = { it }) { s ->
                 // The TV's own service tile: the service's colours and wordmark (or its app icon), as on Previewarr's home.
-                Box(Modifier.fillMaxWidth().aspectRatio(156f / 88f).clip(RoundedCornerShape(14.dp)).background(AppColors.Panel).clickable { open = s }, contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().aspectRatio(156f / 88f).clip(RoundedCornerShape(14.dp)).background(AppColors.Panel).clickable { MobileServicesNav.open = s }, contentAlignment = Alignment.Center) {
                     io.github.petebutty.viewarr.ui.launcher.LauncherBrands.TileFace(s, films) {
                         Text(s, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(12.dp))
                     }

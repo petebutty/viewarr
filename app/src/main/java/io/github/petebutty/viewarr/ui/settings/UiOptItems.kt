@@ -7,6 +7,7 @@ import io.github.petebutty.viewarr.data.settings.RemoteChoice
 import io.github.petebutty.viewarr.data.settings.ThemeStore
 import io.github.petebutty.viewarr.ui.theme.AppColors
 import io.github.petebutty.viewarr.ui.theme.UiOpts
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -15,6 +16,8 @@ import javax.inject.Inject
 class UiOptsViewModel @Inject constructor(private val store: ThemeStore) : ViewModel() {
     fun set(name: String, value: Int) { viewModelScope.launch { store.saveOpt(name, value) } }
     fun reset(names: Collection<String>) { viewModelScope.launch { store.resetOpts(names) } }
+    /** A setting as saved (not the look on screen, which may not have loaded yet at start). */
+    suspend fun saved(name: String): Int = store.palette.first().opt(name)
 }
 
 private class OptChoice(override val label: String, val index: Int) : RemoteChoice {

@@ -867,7 +867,7 @@ private fun GuideRow(
     val cellText = rememberCellText()
     // (The cell styles made once per row, not for every programme each time the row is drawn.)
     val cellTextFocused = remember(cellText) { cellText.copy(fontWeight = FontWeight.SemiBold) }
-    val onAccentNow = AppColors.OnAccent
+    val onAccentNow = AppColors.OnSelection
     val cellTextOnAccent = remember(cellTextFocused, onAccentNow) { cellTextFocused.copy(color = onAccentNow) }
     val cellTextGone = remember(cellText) { cellText.copy(color = Color.White.copy(alpha = 0.5f)) }
     Row(Modifier.fillMaxWidth().height(RowHeight).padding(vertical = 1.5.dp)) {
@@ -976,7 +976,7 @@ private fun GuideRow(
                 if (x1 - x0 < 1f) continue
                 val isFocused = p.rowId == focusedRowId
                 val color = when {
-                    isFocused -> AppColors.Accent
+                    isFocused -> AppColors.Selection
                     p.endTime <= now -> AppColors.CellPast
                     p.startTime <= now && p.endTime > now -> AppColors.CellCurrent
                     else -> AppColors.CellFuture

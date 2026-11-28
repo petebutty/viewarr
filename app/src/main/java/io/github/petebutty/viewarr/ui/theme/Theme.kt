@@ -23,7 +23,8 @@ data class Palette(val main: Color, val highlight: Color, val transparency: Floa
     /** The main menu's order (between Live TV and Settings): "Movies", "svc:Netflix", "Live now"… (hold OK in the menu to edit). */ val menuOrder: List<String> = emptyList(),
     /** The ratings' order on title pages ("IMDb", "RT", "Trakt"…; Settings → Appearance → Ratings). */ val ratingsOrder: List<String> = emptyList(),
     /** The info bars' button order, per bar ("live", "film"): button ids (hold OK on a button to edit). */ val barOrder: Map<String, List<String>> = emptyMap(),
-    /** Small display / behaviour options (UiOpts names → chosen index; 0 = the default). */ val opts: Map<String, Int> = emptyMap()) {
+    /** Small display / behaviour options (UiOpts names → chosen index; 0 = the default). */ val opts: Map<String, Int> = emptyMap(),
+    /** The highlighted item's colour when it isn't the accent (Previewarr's Live TV colours; null: the accent). */ val selection: Color? = null) {
     fun shows(part: String) = part !in titleHidden
     fun opt(name: String) = opts[name] ?: UiOpts.defaults[name] ?: 0
     /** What darkens a wallpaper / artwork: the background colour (a wash of the theme over the picture), or plain
@@ -122,6 +123,32 @@ data class Palette(val main: Color, val highlight: Color, val transparency: Floa
      *  (2026-11-23: the highlights were too bright on the TV). */
     val accent: Color = lerp(highlight, main, opt(UiOpts.HIGHLIGHT_STRENGTH).coerceIn(0, 8) * 0.1f)
     val onHighlight = if (accent.luminance() > 0.5f) Color(0xFF0B1220) else Color.White
+    /** What's highlighted: the accent, or its own colour (selection), and the text on it. */
+    val selectionColour: Color get() = selection ?: accent
+    val onSelection: Color get() = if (selectionColour.luminance() > 0.5f) Color(0xFF0B1220) else Color.White
+}
+
+/**
+ * Previewarr's Live TV colours (Settings → Appearance → Live TV colours, 2026-11-28): the guide, the channel list and
+ * live TV only. Soft, low-contrast shades; the first of each is the look it has without them.
+ */
+object LiveColours {
+    val backgrounds: List<Pair<String, Color>> = listOf(
+        "Dark" to Color(0xFF0B0E14), "Black" to Color(0xFF050506), "Charcoal" to Color(0xFF17181C), "Slate" to Color(0xFF141B26),
+        "Navy" to Color(0xFF0F1A2E), "Ocean" to Color(0xFF0E2233), "Teal" to Color(0xFF0E2526), "Forest" to Color(0xFF12221A),
+        "Olive" to Color(0xFF1E2014), "Bronze" to Color(0xFF241C12), "Wine" to Color(0xFF261216), "Plum" to Color(0xFF22142A),
+        "Indigo" to Color(0xFF181634), "Rose" to Color(0xFF2A1720),
+    )
+    /** How a background colour looks in the guide (its programmes are drawn a little lighter than it): its dot. */
+    fun backgroundDot(c: Color): Color = androidx.compose.ui.graphics.lerp(c, Color.White, 0.12f)
+    val accents: List<Pair<String, Color>> = listOf(
+        "Orange" to Color(0xFFF97316), "Soft orange" to Color(0xFFF59E5B), "Coral" to Color(0xFFF2675A), "Dusty rose" to Color(0xFFE8739A),
+        "Lavender" to Color(0xFFB394F0), "Periwinkle" to Color(0xFF7F9CF5), "Sky blue" to Color(0xFF4FB3F0), "Aqua" to Color(0xFF3CCBC8),
+        "Sage" to Color(0xFF6CCB82), "Olive gold" to Color(0xFFD4C04A), "Sand" to Color(0xFFE8C57A), "Peach" to Color(0xFFFBAE8C),
+        "Warm grey" to Color(0xFFC9C1B6), "Silver" to Color(0xFFDCE1E8),
+    )
+    /** Null: the same as the accent. */
+    val selections: List<Pair<String, Color?>> = listOf("Same as accent" to null, "Soft white" to Color(0xFFE6E8EC)) + accents
 }
 
 data class ThemePreset(val name: String, val main: Color, val highlight: Color)
@@ -184,6 +211,9 @@ object AppColors {
     val CellFuture get() = palette.cellFuture
     val CellPast get() = palette.cellPast
     val CellCurrent get() = palette.cellCurrent
+    /** The highlighted item (the accent unless Previewarr's Live TV colours give it its own), and text on it. */
+    val Selection get() = palette.selectionColour
+    val OnSelection get() = palette.onSelection
     val PreviewBox get() = palette.previewBox
     val MenuPanel get() = tinted(palette.panel).copy(alpha = palette.menuAlpha)
     /** A glass colour with Settings → Appearance → Glass colour's pastel mixed in. */
@@ -261,6 +291,10 @@ object UiOpts {
     const val FONT = "font"
     /** The info bar's glass (and every pop-up's): how dark, and its thin border. */
     const val GLASS_TINT = "glass_tint"
+    /** Previewarr's Live TV colours (LiveColours): background, accent and highlighted item. */
+    const val LIVE_BG = "live_bg"
+    const val LIVE_ACCENT = "live_accent"
+    const val LIVE_SELECT = "live_select"
     /** How often the TV guide is fetched again while Viewarr is open (and on starting). */
     const val GUIDE_REFRESH = "guide_refresh"
     /** How far ahead the TV guide is fetched (and can be scrolled). */
@@ -286,6 +320,8 @@ object UiOpts {
     const val GROUP_ALL = "group_all"
     /** Live TV through Dispatcharr: a channel starts on its best-ranked stream (playback/SourceRank), or Dispatcharr's first. */
     const val BEST_SOURCE = "best_source"
+    /** Previewarr: what it opens on (its home screen, the TV guide, or the last channel full screen). */
+    const val LAUNCHER_START = "launcher_start"
     /** Live TV through Dispatcharr: pause / rewind from the Viewarr plugin's buffer on the server (playback/ServerTimeshift). */
     const val SERVER_TIMESHIFT = "server_timeshift"
     /** The Viewarr plugin's event channels (TNT events, PPV…): listed only with a programme on now or within 24 hours (GuideRepository). */
@@ -476,6 +512,7 @@ object UiOpts {
         MENU_HIDDEN to listOf("Off", "On"),
         GROUP_ALL to listOf("Shown", "Hidden"),
         BEST_SOURCE to listOf("On", "Off"),
+        LAUNCHER_START to listOf("Home screen", "TV guide", "Last channel, full screen"),
         SERVER_TIMESHIFT to listOf("On", "Off"),
         EVENT_ONLY_LISTED to listOf("On", "Off"),
         LIST_SCROLL to listOf("Instant", "Smooth"),

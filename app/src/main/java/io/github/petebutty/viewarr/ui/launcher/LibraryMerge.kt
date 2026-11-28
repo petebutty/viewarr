@@ -367,6 +367,9 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
     var railOn by remember { mutableStateOf(false) }
     var railLetter by remember { mutableStateOf('A') }
     var focused by remember { mutableStateOf<MediaItem?>(null) }
+    // The View button, as a library's own wall (LibraryView): Details (4 across, the details beside) or Wall (8).
+    var details by remember { mutableStateOf(LibraryView.details(context)) }
+    val cols = if (details) DETAIL_COLUMNS else COLUMNS
     // (As a library's own wall: nothing else takes the highlight until it has been put on a poster.)
     var landed by remember { mutableStateOf(false) }
     var cellOn by remember { mutableIntStateOf(-1) }
@@ -386,7 +389,7 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
     LaunchedEffect(focused?.key, cellOn, panel, holdLetter) {
         cardFor = null
         val f = focused ?: return@LaunchedEffect
-        if (cellOn < 0 || panel != null || holdLetter != null) return@LaunchedEffect
+        if (details || cellOn < 0 || panel != null || holdLetter != null) return@LaunchedEffect
         kotlinx.coroutines.delay(CARD_AFTER_MS)
         cardFor = f
     }
@@ -398,12 +401,12 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
     // Near the end of what's held: the next stretch.
     LaunchedEffect(m.version) {
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-            .collect { last -> if (!m.done && last >= m.items.size - 4 * COLUMNS) m.more(m.items.size + 120) }
+            .collect { last -> if (!m.done && last >= m.items.size - 4 * cols) m.more(m.items.size + 120) }
     }
     suspend fun focusAt(i: Int) {
         if (m.items.isEmpty()) return
         val idx = i.coerceIn(0, m.items.size - 1)
-        if (gridState.layoutInfo.visibleItemsInfo.none { it.index == idx }) runCatching { gridState.scrollToItem(idx - idx % COLUMNS) }
+        if (gridState.layoutInfo.visibleItemsInfo.none { it.index == idx }) runCatching { gridState.scrollToItem(idx - idx % cols) }
         repeat(120) {
             awaitFrame()
             runCatching { cell(idx).requestFocus() }
@@ -462,6 +465,7 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
                             }
                             item(key = "added") { AppPill(text = "Recently added", selected = m.order == MergedOrder.Added, onClick = { reorder(MergedOrder.Added) }, height = 34.dp) }
                             item(key = "rated") { AppPill(text = "Top rated", selected = m.order == MergedOrder.Rated, onClick = { reorder(MergedOrder.Rated) }, height = 34.dp) }
+                            item(key = "view") { AppPill(text = if (details) "View: Details" else "View: Wall", selected = false, onClick = { details = !details; LibraryView.setDetails(context, details) }, height = 34.dp) }
                             if (m.query.active > 0) item(key = "clear") {
                                 AppPill(text = "Clear filters  ✕", selected = false, outlined = true, height = 34.dp,
                                     onClick = { narrow(m.query.copy(toggles = emptySet(), picks = emptyMap())) })
@@ -534,10 +538,10 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
                     }
                 }
                 // (A row of blanks at the foot while there's more to come: scrolling onto it brings the next stretch.)
-                val shown = count + if (m.done) 0 else COLUMNS
+                val shown = count + if (m.done) 0 else cols
                 CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(COLUMNS),
+                        columns = GridCells.Fixed(cols),
                         state = gridState,
                         modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds().graphicsLayer { translationY = glide.floatValue }
                             .focusProperties {
@@ -554,18 +558,18 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
                     ) {
                         items(shown, key = { it }) { i ->
                             val item = m.items.getOrNull(i)
-                            val col = i % COLUMNS
+                            val col = i % cols
                             val mod = Modifier.focusRequester(cell(i))
                                 .onFocusChanged { if (it.isFocused) { if (landed) LauncherLibrary.index = i; cellOn = i; focused = item } else if (cellOn == i) cellOn = -1 }
                                 .onPreviewKeyEvent { e ->
                                     if (letters && holdKey(e, holdLetter, holdAt, item?.title, { holdLetter = it }) { jump(it, focus = true) }) return@onPreviewKeyEvent true
                                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                     when {
-                                        e.key == Key.DirectionRight && (col == COLUMNS - 1 || i == shown - 1) -> { if (letters) runCatching { railFocus.requestFocus() }; true }
+                                        e.key == Key.DirectionRight && (col == cols - 1 || i == shown - 1) -> { if (letters) runCatching { railFocus.requestFocus() }; true }
                                         e.key == Key.DirectionLeft && col == 0 -> true
-                                        e.key == Key.DirectionDown && i + COLUMNS < shown -> { slide(i, i + COLUMNS); false }
-                                        e.key == Key.DirectionDown && i / COLUMNS < (shown - 1) / COLUMNS -> { scope.launch { focusAt(count - 1) }; true }
-                                        e.key == Key.DirectionUp && i - COLUMNS >= 0 -> { slide(i, i - COLUMNS); false }
+                                        e.key == Key.DirectionDown && i + cols < shown -> { slide(i, i + cols); false }
+                                        e.key == Key.DirectionDown && i / cols < (shown - 1) / cols -> { scope.launch { focusAt(count - 1) }; true }
+                                        e.key == Key.DirectionUp && i - cols >= 0 -> { slide(i, i - cols); false }
                                         e.key == Key.DirectionUp -> runCatching { barFocus.requestFocus() }.isSuccess
                                         else -> false
                                     }
@@ -594,10 +598,12 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
                         onUp = { if (runCatching { barFocus.requestFocus() }.isFailure) focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Up) },
                         onLeft = {
                             val first = gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.index ?: 0
-                            runCatching { cell((first + COLUMNS - 1).coerceAtMost((count - 1).coerceAtLeast(0))).requestFocus() }
+                            runCatching { cell((first + cols - 1).coerceAtMost((count - 1).coerceAtLeast(0))).requestFocus() }
                         },
                     )
                 }
+                // Details view: the highlighted title's details beside the posters (LibraryCard.kt).
+                if (details) DetailsPanel(focused?.takeIf { cellOn >= 0 || landed }, if (focused?.type == MediaType.Show) shows else movies, Modifier.weight(0.72f).fillMaxHeight())
             }
         }
         // Moving along the A–Z strip: the letter, big, so you can see where you're going.
@@ -605,7 +611,7 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
             Modifier.align(Alignment.Center).size(140.dp).background(AppColors.Panel.copy(alpha = 0.92f), RoundedCornerShape(24.dp)),
             contentAlignment = Alignment.Center,
         ) { Text((holdLetter ?: railLetter).toString(), fontSize = 72.sp, fontWeight = FontWeight.Bold, color = AppColors.Accent, maxLines = 1, softWrap = false) }
-        InfoCard(cardFor.takeIf { menuFor == null }, atEnd = cellOn < 0 || cellOn % COLUMNS < COLUMNS / 2, vm = movies)
+        InfoCard(cardFor.takeIf { menuFor == null }, atEnd = cellOn < 0 || cellOn % cols < cols / 2, vm = movies)
         menuFor?.let { WallMenu(it, movies, shows) { menuFor = null } }
         // A filter's choices, from every library here.
         panel?.let { label ->

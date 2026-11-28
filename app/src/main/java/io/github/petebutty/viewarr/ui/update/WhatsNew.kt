@@ -38,10 +38,17 @@ import io.github.petebutty.viewarr.ui.common.ViewarrPopup
  * "What's new": once, the first time an updated Viewarr opens. A few key points (assets/whats_new.txt), not the
  * full release notes. A fresh install just remembers its version and shows nothing.
  */
+/** Whether the card is up, and whether that's been decided yet (the phone's first-time tips wait for both: MobileTips). */
+object WhatsNewState {
+    var decided by mutableStateOf(false)
+    var showing by mutableStateOf(false)
+}
+
 @Composable
 fun WhatsNewHost() {
     val context = LocalContext.current
     var show by remember { mutableStateOf(false) }
+    androidx.compose.runtime.SideEffect { WhatsNewState.showing = show }
     LaunchedEffect(Unit) {
         val prefs = context.getSharedPreferences("whats_new", Context.MODE_PRIVATE)
         val seen = prefs.getString("seen_version", null)
@@ -57,6 +64,7 @@ fun WhatsNewHost() {
             show = updated && (if (seenNotes != null) seenNotes != notes else !sameSeries) && io.github.petebutty.viewarr.ui.common.Notify.whatsNew
             prefs.edit().putString("seen_version", current).putString("seen_notes", notes).putBoolean("legacy_check", true).apply()
         }
+        WhatsNewState.decided = true
     }
     if (!show) return
     val (heading, points) = remember { read(context) }
@@ -74,7 +82,8 @@ fun WhatsNewHost() {
                 Modifier.width(560.dp).background(AppColors.Panel, RoundedCornerShape(14.dp)).padding(24.dp).trapFocus(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("What's new in Viewarr ${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = AppColors.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // (This app's own name and its release number: "-launcher" / "-mobile" are only how the builds are told apart.)
+                Text("What's new in ${io.github.petebutty.viewarr.data.update.APP_NAME} ${BuildConfig.VERSION_NAME.substringBefore("-launcher").substringBefore("-mobile")}", fontSize = 12.sp, color = AppColors.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(heading, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, modifier = Modifier.padding(bottom = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 points.forEach { p ->
                     Row {

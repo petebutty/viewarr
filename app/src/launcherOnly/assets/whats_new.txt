@@ -1,0 +1,8 @@
+# Shown once, the first time a new version opens (not on a fresh install). Lines starting with "- " are the points;
+# the first other line is the heading.
+# hand-written for 0.30.0
+Previewarr 0.30.0: a Details view for your libraries, libraries on the home screen, and colours for the TV guide.
+- Library: Details view, with the highlighted title's details beside the posters
+- Hold OK on a library → Pin to home screen
+- Hold OK in Continue watching → Remove from Continue watching
+- Settings → Appearance → TV guide colours, and Settings → Live TV → App opens on

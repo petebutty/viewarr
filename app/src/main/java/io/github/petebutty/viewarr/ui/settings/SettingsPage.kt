@@ -550,11 +550,15 @@ private fun InlineChoices(item: SettingItem, onDone: () -> Unit) {
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides JustShow) {
         Column(Modifier.popupScroll(0.5f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             item.choices.forEachIndexed { i, choice ->
+                val swatch = (choice as? ColourSwatch)?.swatch
                 MenuItem(
                     text = (if (choice == item.current) "✓  " else "     ") + choice.label,
                     selected = choice == item.current,
                     modifier = if (i == start) Modifier.focusRequester(focus) else Modifier,
-                    onClick = { item.onSelect(choice); onDone() },
+                    // (A colour list stays open to try one after another; Back closes it.)
+                    onClick = { item.onSelect(choice); if (choice !is StaysOpen) onDone() },
+                    leading = swatch?.let { c -> { androidx.compose.foundation.layout.Box(Modifier.size(22.dp).background(c, androidx.compose.foundation.shape.CircleShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.35f), androidx.compose.foundation.shape.CircleShape)) } },
                 )
             }
         }
@@ -577,3 +581,8 @@ private object JustShow : androidx.compose.foundation.gestures.BringIntoViewSpec
         else -> 0f
     }
 }
+
+/** A choice shown with a dot of its colour in the list (Previewarr's Live TV colours). */
+interface ColourSwatch : StaysOpen { val swatch: androidx.compose.ui.graphics.Color }
+/** A choice whose list stays open after a pick, to try one after another (Back closes it). */
+interface StaysOpen

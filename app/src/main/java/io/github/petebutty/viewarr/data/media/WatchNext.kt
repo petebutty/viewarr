@@ -28,6 +28,9 @@ class WatchNext @Inject constructor(
     private val lock = Mutex()
 
     suspend fun refresh() = lock.withLock {
+        // (Not on a phone or tablet: Android's TV home screen isn't there, and each card asked for it in vain, filling
+        // the log with "Failed to find provider info for android.media.tv": 2026-11-27.)
+        if (io.github.petebutty.viewarr.BuildConfig.MOBILE) return@withLock
         runCatching {
             val items = MediaType.entries.flatMap { t -> runCatching { catalog.continueWatching(t) }.getOrDefault(emptyList()) }
             // New episodes of shows you follow (FollowedShows), after what you're part way through; not a show that's

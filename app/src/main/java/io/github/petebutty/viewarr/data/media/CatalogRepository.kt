@@ -1824,6 +1824,87 @@ class CatalogRepository @Inject constructor(
         return MediaRow("$name-resume-${type.name}", "Continue watching on $name", enrich(a, items), group = "deck")
     }
 
+    // ------------------------------------------------------------------ Remove from Continue watching
+
+    /**
+     * Out of Continue watching at its sources: Plex's own "Remove from Continue Watching", Jellyfin's resume point
+     * cleared (Emby: hidden from resume), and Trakt's paused point deleted. A show: every paused episode of it. Each
+     * source's list is asked again and matched by ids (or the name), since one card can stand for copies on several.
+     * True when at least one source took it off (or none of them had it).
+     */
+    suspend fun removeFromContinueWatching(item: MediaItem): Boolean = coroutineScope {
+        val a = store.current()
+        val parts = buildList {
+            plexServers(a).forEach { p -> add(async { runCatching { removePlexDeck(a, p, item) }.getOrNull() }) }
+            a.jellyfin?.let { s -> add(async { runCatching { removeServerResume(a, s, emby = false, item) }.getOrNull() }) }
+            a.emby?.let { s -> add(async { runCatching { removeServerResume(a, s, emby = true, item) }.getOrNull() }) }
+            a.trakt?.let { t -> add(async { runCatching { removeTraktPlayback(t, item) }.getOrNull() }) }
+        }.awaitAll()
+        // (null = that source failed; false = it didn't have the title.)
+        parts.none { it == null } || parts.any { it == true }
+    }
+
+    private fun sameTitle(a: String?, b: String) = a != null && a.trim().equals(b.trim(), ignoreCase = true)
+
+    private suspend fun removePlexDeck(a: Accounts, p: PlexAuth, item: MediaItem): Boolean {
+        val deck = plexGet(a, p, "/library/onDeck?includeGuids=1")?.array("Metadata") ?: return false
+        val keys = deck.filter { j ->
+            if (item.type == MediaType.Movie) {
+                if (j.str("type") != "movie") return@filter false
+                val (tmdb, imdb) = guidIds(j)
+                (item.tmdbId != null && tmdb == item.tmdbId) || (item.imdbId != null && imdb == item.imdbId) ||
+                    item.key == "plex:${plexRef(p, j.str("ratingKey").orEmpty())}" || (tmdb == null && sameTitle(j.str("title"), item.title) && j.int("year") == item.year)
+            } else j.str("type") == "episode" && (sameTitle(j.str("grandparentTitle"), item.title) ||
+                item.key.removeSuffix(":deck") == "plex:${plexRef(p, j.str("grandparentRatingKey").orEmpty())}")
+        }.mapNotNull { it.str("ratingKey") }
+        if (keys.isEmpty()) return false
+        return keys.map { rk -> http.put("${p.serverUrl}/actions/removeFromContinueWatching?ratingKey=$rk", JsonObject(emptyMap()), plex.headers(a.deviceId, p.token)).ok }.any { it }
+    }
+
+    private suspend fun removeServerResume(a: Accounts, s: MediaServerAuth, emby: Boolean, item: MediaItem): Boolean {
+        val kind = if (item.type == MediaType.Movie) "Movie" else "Episode"
+        val headers = mediaServers.headers(emby, a.deviceId, s.token)
+        val r = http.get("${s.serverUrl}/Users/${s.userId}/Items/Resume?IncludeItemTypes=$kind&Limit=100&Fields=ProviderIds", headers)
+        if (!r.ok) return false
+        val ids = r.body.array("Items").filter { j ->
+            if (item.type == MediaType.Movie) {
+                val tmdb = j.child("ProviderIds").str("Tmdb")?.toIntOrNull()
+                val imdb = j.child("ProviderIds").str("Imdb")
+                (item.tmdbId != null && tmdb == item.tmdbId) || (item.imdbId != null && imdb == item.imdbId) || (tmdb == null && sameTitle(j.str("Name"), item.title))
+            } else sameTitle(j.str("SeriesName"), item.title) || item.key.contains(":${j.str("SeriesId")}:")
+        }.mapNotNull { it.str("Id") }
+        if (ids.isEmpty()) return false
+        return ids.map { id ->
+            if (emby) http.post("${s.serverUrl}/Users/${s.userId}/Items/$id/HideFromResume?Hide=true", null, headers).ok
+            else {
+                // (Jellyfin 10.9 and newer; older ones take the same body on the per-user path.)
+                val body = buildJsonObject { put("PlaybackPositionTicks", 0) }
+                http.post("${s.serverUrl}/UserItems/$id/UserData?userId=${s.userId}", body, headers).ok ||
+                    http.post("${s.serverUrl}/Users/${s.userId}/Items/$id/UserData", body, headers).ok
+            }
+        }.any { it }
+    }
+
+    private suspend fun removeTraktPlayback(t: TraktAuth, item: MediaItem): Boolean {
+        val auth = freshTrakt(t)
+        val kind = if (item.type == MediaType.Movie) "movies" else "episodes"
+        val r = http.get("https://api.trakt.tv/sync/playback/$kind?limit=100", trakt.headers(auth.accessToken))
+        if (!r.ok) return false
+        val ids = r.body.asArray().filter { e ->
+            val m = e.child(if (item.type == MediaType.Movie) "movie" else "show")
+            val i = m.child("ids")
+            (item.tmdbId != null && i.int("tmdb") == item.tmdbId) || (item.imdbId != null && i.str("imdb") == item.imdbId) ||
+                (item.tmdbId == null && item.imdbId == null && sameTitle(m.str("title"), item.title))
+        }.mapNotNull { it.str("id") ?: it.long("id")?.toString() }
+        if (ids.isEmpty()) return false
+        val done = ids.map { id -> http.delete("https://api.trakt.tv/sync/playback/$id", trakt.headers(auth.accessToken)).ok }.any { it }
+        if (done) {
+            val keys = idKeys(item.tmdbId, item.imdbId).toSet()
+            _traktPlayback.update { if (item.type == MediaType.Movie) it.copy(movies = it.movies - keys) else it.copy(episodes = it.episodes - keys) }
+        }
+        return done
+    }
+
     // ------------------------------------------------------------------ Stremio addons
 
     /** Where a row comes from, by its id: Plex, Jellyfin, Emby, an add-on (AIOStreams, AIOMetadata…), Trakt, TMDB, IPTV. */

@@ -380,6 +380,11 @@ class MediaViewModel @Inject constructor(
     /** The key a dropped show is saved under: its TMDB id, else IMDb, else its name. */
     fun dropKey(item: MediaItem) = item.tmdbId?.let { "tmdb:$it" } ?: item.imdbId?.let { "imdb:$it" } ?: "title:" + item.title.lowercase()
 
+    /** Whether [item] is on a Continue watching row, film or show (the hold-OK menu offers Remove from Continue watching). */
+    fun onContinueRow(item: MediaItem) = item.progress != null ||
+        _rows.value.rows.any { r -> dropsFrom(r) && !r.id.startsWith("upcoming-") && r.items.any { it.key == item.key } } ||
+        _continueItems.value.orEmpty().any { it.key == item.key }
+
     /** Whether [item] is in a Continue watching row (the hold-OK menu offers Drop show there). */
     fun inContinue(item: MediaItem) = item.type == MediaType.Show &&
         (_rows.value.rows.any { r -> dropsFrom(r) && !r.id.startsWith("upcoming-") && r.items.any { it.key == item.key } } || item.progress != null ||
@@ -746,6 +751,10 @@ class MediaViewModel @Inject constructor(
     }
 
     /** From a title page: a cast member's films and shows (the title page closes). */
+    /** A person's details on their own (the phone's person page: MobilePerson), without changing this page's rows. */
+    suspend fun personDetailsOf(id: String, name: String): io.github.petebutty.viewarr.data.media.PersonDetails? =
+        runCatching { repo.personDetails(id, name) }.getOrNull()
+
     fun openCastMember(c: CastMember) {
         val id = c.id ?: return
         // (The new look: Back from the person returns to this title, see closePerson.)
@@ -2390,10 +2399,19 @@ class MediaViewModel @Inject constructor(
         }
     }
 
-    /** Out of Continue watching on IPTV (played again, it comes back). */
-    fun hideIptv(item: MediaItem) {
-        viewModelScope.launch { safely { localWatch.hide(item) } ?: return@launch; _notice.value = "Removed ${item.title} from Continue watching." }
+    /**
+     * Remove from Continue watching: off the row here at once, then at every source that has it (your servers, Trakt;
+     * IPTV's record on this box). Played again, it comes back.
+     */
+    fun removeFromContinue(item: MediaItem) {
+        dropFromContinue(item)
+        viewModelScope.launch {
+            if (item.origin == "IPTV" || item.progress != null) safely { localWatch.hide(item) }
+            val ok = safely { repo.removeFromContinueWatching(item) } == true
+            _notice.value = if (ok) "Removed ${item.title} from Continue watching." else "Couldn't remove ${item.title} everywhere. Try again in a moment."
+        }
     }
+
 
 
     /** A short note shown at the bottom of Movies / Shows (e.g. "Added to your watchlist"). */

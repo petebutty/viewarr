@@ -6,6 +6,7 @@ import android.media.AudioManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -163,10 +164,34 @@ internal fun MobileFullPlayer(pb: PlaybackViewModel, guide: GuideViewModel, ch: 
                     PlainIcon(if (LiveSound.muted) AppIcons.VolumeOff else AppIcons.Audio, if (LiveSound.muted) "Sound on" else "Sound off") { LiveSound.toggle(pb); poke() }
                     PlainIcon(AppIcons.FullscreenExit, "Leave full screen") { MobileNav.leaveFullscreen(activity) }
                 }
-                val f = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
-                Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.3f))) {
-                    Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(AppColors.Accent))
+                // Catch-up: the bar can be tapped or dragged to move through the programme (2026-11-27: it couldn't). It
+                // follows your finger, and the programme is fetched from that point once you let go.
+                var dragF by remember { mutableStateOf<Float?>(null) }
+                val canSeek = catchup != null && total > 0
+                val f = dragF ?: if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
+                fun seekToF(x: Float) { val target = (x.coerceIn(0f, 1f) * total).toLong(); pb.seekBy(target - done) }
+                Box(
+                    Modifier.fillMaxWidth().height(28.dp)
+                        .then(if (canSeek) Modifier
+                            .pointerInput(total) { detectTapGestures { o -> seekToF(o.x / size.width); poke() } }
+                            .pointerInput(total) {
+                                detectHorizontalDragGestures(
+                                    onDragStart = { o -> dragF = (o.x / size.width).coerceIn(0f, 1f); poke() },
+                                    onDragEnd = { dragF?.let { seekToF(it) }; dragF = null },
+                                    onDragCancel = { dragF = null },
+                                ) { change, by -> change.consume(); dragF = ((dragF ?: 0f) + by / size.width).coerceIn(0f, 1f); poke() }
+                            } else Modifier),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Box(Modifier.fillMaxWidth().height(if (canSeek) 6.dp else 4.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.3f))) {
+                        Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(AppColors.Accent))
+                    }
+                    // The handle, and the time you'd go to while dragging.
+                    if (canSeek) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        Box(Modifier.padding(start = (maxWidth - 16.dp) * f).size(16.dp).clip(RoundedCornerShape(8.dp)).background(Color.White))
+                    }
                 }
+                dragF?.let { Text((it * total).toLong().hms(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val v = pb.player?.videoFormat
