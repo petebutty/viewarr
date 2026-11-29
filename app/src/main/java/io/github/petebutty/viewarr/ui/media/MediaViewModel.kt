@@ -2439,6 +2439,7 @@ class MediaViewModel @Inject constructor(
     suspend fun networkLogo(id: Int) = repo.networkLogo(id)
     /** TMDB's backdrop (else poster) for [item], for cards that came without a picture (new-episode cards). */
     suspend fun publicArt(item: MediaItem) = repo.publicArt(item)
+    suspend fun tmdbPoster(item: MediaItem) = repo.tmdbPoster(item)
     /** New episodes of followed shows in your library this week (the launcher's Play next). */
     fun newEpisodeCards(): List<MediaItem> = runCatching { followedShows.playNextCards(always = true) }.getOrDefault(emptyList())
 

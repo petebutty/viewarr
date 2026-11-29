@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.common
 
+import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -54,8 +55,15 @@ fun PosterImage(
      * already in memory, which is most posters on a second look: one less piece of text laid out per poster.
      */
     placeholder: (@Composable BoxScope.() -> Unit)? = null,
+    /** Another picture to try, once, if this one won't load (an IPTV poster: TMDB's). */
+    fallback: (suspend () -> String?)? = null,
 ) {
     val context = LocalContext.current
+    // (The picture shown: [url], or the fallback's once [url] has failed.)
+    var shown by remember(url) { mutableStateOf(url) }
+    var triedFallback by remember(url) { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    @Suppress("NAME_SHADOWING") val url = shown
     val request = remember(url, sizePx) { sizePx?.let { posterRequest(context, url, it.width, it.height) } }
     // Already in memory: no placeholder needed (a failed load brings it back).
     var loaded by remember(url, sizePx) {
@@ -88,7 +96,13 @@ fun PosterImage(
                 if (size.width > 0f && size.height > 0f) odd = abs(size.width / size.height - 2f / 3f) > 0.07f
                 loaded = true
             },
-            onError = { loaded = false },
+            onError = {
+                loaded = false
+                if (fallback != null && !triedFallback) {
+                    triedFallback = true
+                    scope.launch { runCatching { fallback() }.getOrNull()?.takeIf { it != shown }?.let { shown = it } }
+                }
+            },
             modifier = Modifier.fillMaxSize(),
         )
     }

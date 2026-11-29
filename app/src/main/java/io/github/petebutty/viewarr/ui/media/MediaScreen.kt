@@ -48,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.runtime.mutableStateMapOf
@@ -159,6 +160,9 @@ fun MediaScreen(
     searchHeader: (@Composable () -> Unit)? = null,
     /** Search: shown after the result rows (live TV results, when the search isn't for a channel). */
     searchFooter: (@Composable () -> Unit)? = null,
+    /** Search: results shown above the film and show rows, scrolling with them (TV and music results when they come
+     *  first). In the fixed header they made it taller than the screen and cut everything under them off. 2026-11-29. */
+    searchLead: (@Composable () -> Unit)? = null,
     vm: MediaViewModel = hiltViewModel(key = if (searchHeader != null) "media-search" else "media-${type.name}"),
 ) {
     val remote = LocalRemote.current
@@ -229,9 +233,11 @@ fun MediaScreen(
     val pairRows = AppColors.palette.heroStyle == 0 && searchHeader == null
     // Scrolling the list to a row by hand: lined up as the page turns are (a pair's first row, the title's room
     // above it), or the next page turn started from a half-turned page.
+    // (Search's results above the rows, when there are: the list's first item, so row i is list item i + 1.)
+    val lead = if (searchLead != null) 1 else 0
     val scrollRow: suspend (Int) -> Unit = { i ->
         // (Every row turns on its own now: the highlighted row always at the top. 2026-11-19.)
-        runCatching { listState.scrollToItem(i, 0) }
+        runCatching { listState.scrollToItem(i + lead, 0) }
     }
     // Where focus is in the rows, for Back (Netflix): first back to the top row's first poster, then leave.
     var focusedRow by remember { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -257,7 +263,7 @@ fun MediaScreen(
             scope.launch {
                 awaitFrame()
                 // (The results as the list draws them: fresh from the model, the empty rows left out.)
-                focusCard(vm.rows.value.rows.filter { it.items.isNotEmpty() }, lastCard, listState, rowStates, cinemaRows || pairRows, scrollRow, focusRequester)
+                focusCard(vm.rows.value.rows.filter { it.items.isNotEmpty() }, lastCard, listState, rowStates, cinemaRows || pairRows, scrollRow, focusRequester, lead)
             }
             return@BackHandler
         }
@@ -293,11 +299,11 @@ fun MediaScreen(
         rowPos[row.id] = 0
         rowStates[row.id]?.let { runCatching { it.scrollToItem(0) } }
         row.items.firstOrNull()?.let { lastCard = cardId(row, it) }
-        listState.scrollToItem(index)
+        listState.scrollToItem(index + lead)
         repeat(6) {
             awaitFrame(); awaitFrame()
             if (runCatching { focusRequester.requestFocus() }.isSuccess && hasFocus) { vm.jumpDone(); return@LaunchedEffect }
-            listState.scrollToItem(index)
+            listState.scrollToItem(index + lead)
             delay(80)
         }
         vm.jumpDone()
@@ -313,7 +319,7 @@ fun MediaScreen(
         if (rowIndex < 0) { if (personShown == null) openedCard = null; return@LaunchedEffect }
         openedCard = null
         lastCard = key
-        focusCard(rows, key, listState, rowStates, cinemaRows || pairRows, scrollRow, focusRequester)
+        focusCard(rows, key, listState, rowStates, cinemaRows || pairRows, scrollRow, focusRequester, lead)
     }
     // Where the highlight goes into the rows: the card you were on; else the row you were on (one put in above it
     // moved the rows under the highlight); else the first row's first poster.
@@ -332,7 +338,7 @@ fun MediaScreen(
         delay(400)
         if (hasFocus) return@LaunchedEffect
         // The poster that takes focus has to be on screen: bring its row (and it, along the row) in first.
-        focusCard(rows, entryCard, listState, rowStates, cinemaRows || pairRows, scrollRow, focusRequester)
+        focusCard(rows, entryCard, listState, rowStates, cinemaRows || pairRows, scrollRow, focusRequester, lead)
     }
     // Trailers rest while a pop-up (hold OK), the full-screen trailer or a film (full screen or in the corner) is up.
     val quiet = quick == null && quickTrailer == null && !VodHost.active
@@ -362,7 +368,7 @@ fun MediaScreen(
         val titleUp = Wallpaper.detailPages > 0
         LaunchedEffect(browse != null, titleUp) {
             if (browse == null || titleUp) return@LaunchedEffect
-            androidx.compose.runtime.snapshotFlow { focused?.backdrop }.collectLatest { art -> delay(HERO_SETTLE_MS); art?.let { Wallpaper.title = it } }
+            androidx.compose.runtime.snapshotFlow { focused?.let { it.key to it.backdrop } }.collectLatest { f -> delay(HERO_SETTLE_MS); if (f != null) Wallpaper.title = f.second }
         }
         // As the catalogues' pages: the top-left window (live TV, or the highlighted title's trailer) with its details
         // beside it, and the library's grid below.
@@ -387,7 +393,7 @@ fun MediaScreen(
         if (browse == null && personShown == null) Column(Modifier.fillMaxSize()) {
             val personInfo by vm.personInfo.collectAsStateWithLifecycle()
             val pi = personInfo?.takeIf { personShown != null }
-            SideEffect { PosterTrailer.repo = vm.trailers }
+            SideEffect { PosterTrailer.repo = vm.trailers; PosterFallback.lookup = vm::tmdbPoster }
             PublishPosterTrailerActive(focusEnabled && !covered && hasFocus && detail == null && playing == null && quiet)
             // Trending: its first row carousels while the highlight is off the page; the header shows its title.
             val spot = RowCarousel(setNow == Discover.TRENDING && pi == null && searchHeader == null && !hasFocus && detail == null,
@@ -440,11 +446,15 @@ fun MediaScreen(
                 if (!jumpToRow(focusedRow)) listState.scrollToItem(focusedRow, 0)
             }
             when {
-                searchHeader != null && rows.isEmpty() && state.done -> searchFooter?.invoke()
-                rows.isEmpty() && !state.done -> Text(
-                    if (searchHeader != null) "Searching…" else "Loading ${if (type == MediaType.Movie) "films" else "shows"}…",
-                    color = AppColors.TextSecondary, modifier = Modifier.padding(start = 48.dp, top = 12.dp),
-                )
+                searchHeader != null && rows.isEmpty() && state.done ->
+                    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) { searchLead?.invoke(); searchFooter?.invoke() }
+                rows.isEmpty() && !state.done -> Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                    searchLead?.invoke()
+                    Text(
+                        if (searchHeader != null) "Searching…" else "Loading ${if (type == MediaType.Movie) "films" else "shows"}…",
+                        color = AppColors.TextSecondary, modifier = Modifier.padding(start = 48.dp, top = 12.dp),
+                    )
+                }
                 rows.isEmpty() -> Text(
                     "Nothing to show yet. Connect Plex, TMDB, Trakt or an addon in Settings → Accounts & sources.",
                     color = AppColors.TextSecondary, modifier = Modifier.padding(start = 48.dp, top = 12.dp, end = 48.dp),
@@ -483,6 +493,7 @@ fun MediaScreen(
                     }),
                     verticalArrangement = Arrangement.spacedBy(RowGap),
                 ) {
+                    searchLead?.let { block -> item(key = "search-lead") { block() } }
                     itemsIndexed(rows, key = { _, it -> it.id }, contentType = { _, _ -> "row" }) { index, row ->
                         // Cinema (big top panel): each row the whole height left, so one row shows at a time, no half
                         // row under it (2026-11-18); Down brings the next one up.
@@ -704,10 +715,12 @@ private fun cardId(row: MediaRow, item: MediaItem) = row.id + "|" + item.key
 private suspend fun focusCard(
     rows: List<MediaRow>, key: String?, listState: LazyListState, rowStates: Map<String, LazyListState>, paged: Boolean,
     scrollRow: suspend (Int) -> Unit, focus: FocusRequester,
+    /** List items above the first row (search's results shown first). */
+    lead: Int = 0,
 ) {
     val rowIndex = rows.indexOfFirst { r -> r.items.any { cardId(r, it) == key } }.coerceAtLeast(0)
     val row = rows.getOrNull(rowIndex)
-    if (paged || listState.layoutInfo.visibleItemsInfo.none { it.index == rowIndex }) scrollRow(rowIndex)
+    if (paged || listState.layoutInfo.visibleItemsInfo.none { it.index == rowIndex + lead }) scrollRow(rowIndex)
     val i = row?.items?.indexOfFirst { cardId(row, it) == key } ?: -1
     val along = row?.let { rowStates[it.id] }
     // (Wholly in view, not just laid out: a card slid into the row's left margin counts as laid out, and the highlight
@@ -779,7 +792,8 @@ private fun Hero(
     // The Movies / Shows background: the highlighted title's backdrop.
     // (Not while a title's own page is up over the page: see detailPages.)
     val titleUp = Wallpaper.detailPages > 0
-    LaunchedEffect(item?.backdrop, titleUp) { if (!titleUp) item?.backdrop?.let { Wallpaper.title = it } }
+    // (A title with no artwork: none, not the last title's left behind.)
+    LaunchedEffect(item?.key, item?.backdrop, titleUp) { if (!titleUp && item != null) Wallpaper.title = item.backdrop }
     // On the Movies and Shows pages the artwork fills the whole page (drawn by the page's background), so the
     // hero doesn't draw its own copy (it left a seam where it ended).
     // (Your wallpaper behind Movies / Shows: the hero shows the title's artwork itself, as a panel.)
@@ -1485,14 +1499,19 @@ internal fun PosterCard(item: MediaItem, modifier: Modifier, onClick: () -> Unit
         Box(Modifier.fillMaxSize()) {
             if (playing) item.backdrop?.let { PosterImage(it, item.title, Modifier.fillMaxSize()) }
             val picture = if (playing) null else if (wide) (item.backdrop ?: cardPicture(item)) else cardPicture(item)
+            // (The name over a wide picture's foot, below: then no stand-in name while it loads, or it showed twice.
+            // 2026-11-29.)
+            val nameOver = !playing && item.backdrop != null && (wide || item.poster == null)
             // The name, under the picture until it loads (or always, with no picture).
             if (picture == null) CardName(item.title)
             else PosterImage(picture, item.title, Modifier.fillMaxSize(), tintOf = posterWash(dimAlpha),
                 // (A wide card's picture loaded at its own size, not full size.)
                 sizePx = if (fill) null else if (wide) rowPosterPx().let { r -> androidx.compose.ui.unit.IntSize((r.width * 1.87f).toInt(), (r.width * 1.87f * 9f / 16f).toInt()) } else rowPosterPx(),
-                placeholder = { CardName(item.title) })
+                placeholder = if (nameOver) null else ({ CardName(item.title) }),
+                // (An IPTV poster that won't load: TMDB's instead, PosterFallback.)
+                fallback = if (item.origin == "IPTV") ({ PosterFallback.lookup?.invoke(item) }) else null)
             // (No poster, only a wide picture: the name over its foot. UI review, 2026-11-18.)
-            if (!playing && item.backdrop != null && (wide || item.poster == null)) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            if (nameOver) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))).padding(horizontal = 8.dp, vertical = 8.dp)) {
                 Text(item.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
@@ -1591,7 +1610,7 @@ private fun DetailScreen(
     // The channel in the preview place (top left): the details beside it follow what's highlighted below (an episode,
     // a title in More like this), and are the page's own again back up on the buttons.
     val besidePreview = LiveBehind.preview
-    var hover by remember(item.key) { mutableStateOf<Pair<String, String?>?>(null) }
+    var hover by remember(item.key) { mutableStateOf<HoverText?>(null) }
     LaunchedEffect(buttonsFocused) { if (buttonsFocused) hover = null }
     var lastMode by remember { mutableStateOf<Any?>(null) }
     LaunchedEffect(ui.copies != null, ui.hasAddons, ui.streams == null, active, ui.episodesOpen) {
@@ -1680,15 +1699,21 @@ private fun DetailScreen(
             }
             Column(Modifier.fillMaxWidth(0.68f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 val hovered = hover.takeIf { besidePreview }
-                if (hovered != null) Text(hovered.first, fontSize = 24.sp, fontWeight = FontWeight.Medium, color = AppColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Another title highlighted (More like this): only what's known about it, its name, year and story;
+                // this page's own facts (date, length, badges, ratings, library) aren't its. 2026-11-28.
+                val other = hovered?.otherTitle == true
+                if (hovered != null) Text(hovered.title, fontSize = 24.sp, fontWeight = FontWeight.Medium, color = AppColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 else TitleLogo(item, vm::logoFor, height = 54.dp, maxWidth = 320.dp, fontSize = 28)
-                val meta = detailMeta(item, d)
-                if (meta.isNotEmpty()) Text(meta, fontSize = 13.sp, color = AppColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                TitleBadges(item, d, ui.media)
-                RatingsLine(item.rating, ui.ratings)
-                (ui.upTo()?.let { "S${it.first} · E${it.second}" } ?: item.subtitle)?.takeIf { parts.shows(TitleParts.UP_NEXT) }?.let { Text("Up next: $it", fontSize = 13.sp, color = AppColors.Accent, maxLines = 1) }
-                (if (hovered != null) hovered.second else item.overview)?.let { Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = AppColors.TextPrimary, maxLines = if (show) 2 else 3, overflow = TextOverflow.Ellipsis) }
-                Text(
+                if (other) hovered?.year?.let { Text(it.toString(), fontSize = 13.sp, color = AppColors.TextSecondary, maxLines = 1) }
+                else {
+                    val meta = detailMeta(item, d)
+                    if (meta.isNotEmpty()) Text(meta, fontSize = 13.sp, color = AppColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TitleBadges(item, d, ui.media)
+                    RatingsLine(item.rating, ui.ratings)
+                    (ui.upTo()?.let { "S${it.first} · E${it.second}" } ?: item.subtitle)?.takeIf { parts.shows(TitleParts.UP_NEXT) }?.let { Text("Up next: $it", fontSize = 13.sp, color = AppColors.Accent, maxLines = 1) }
+                }
+                (if (hovered != null) hovered.overview else item.overview)?.let { Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = AppColors.TextPrimary, maxLines = if (show) 2 else 3, overflow = TextOverflow.Ellipsis) }
+                if (!other) Text(
                     detailLibraryLine(ui, show),
                     fontSize = 13.sp,
                     color = if (ui.copies.isNullOrEmpty()) AppColors.TextSecondary else AppColors.Accent,
@@ -1794,7 +1819,7 @@ private fun DetailScreen(
             if (cinemaPage) Modifier.weight(1f).fillMaxWidth() else Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = if (cinemaPage) Arrangement.Bottom else Arrangement.Top,
         ) {
-        if (inlineEpisodes) InlineEpisodes(ui, vm, free = sectionsFree && ui.episode == null, entry = episodesEntry, up = playFocus, down = tabFocus, onHover = { ep -> hover = "S${ep.season} E${ep.number} · ${ep.name}" to ep.overview }, onLeftEdge = onLeftEdge)
+        if (inlineEpisodes) InlineEpisodes(ui, vm, free = sectionsFree && ui.episode == null, entry = episodesEntry, up = playFocus, down = tabFocus, onHover = { ep -> hover = HoverText("S${ep.season} E${ep.number} · ${ep.name}", ep.overview) }, onLeftEdge = onLeftEdge)
         // "Episodes" (hold OK on a show, the guide's Go to show…): onto this page's episode row, once the season's in.
         // (Once per request: changing season afterwards mustn't pull focus down to the episodes again.)
         var focusedFor by remember { mutableStateOf(0L) }
@@ -1805,7 +1830,7 @@ private fun DetailScreen(
             runCatching { episodesEntry.requestFocus() }
         }
         Spacer(Modifier.height(16.dp))
-        DetailTabs(d, show, sectionsFree && ui.episode == null, tabFocus, onPerson = { c -> vm.openCastMember(c) }, onReview = { reading = it }, onSimilar = { vm.open(it) }, onHover = { m -> hover = m?.let { it.title to it.overview } }, onLeftEdge = onLeftEdge,
+        DetailTabs(d, show, sectionsFree && ui.episode == null, tabFocus, onPerson = { c -> vm.openCastMember(c) }, onReview = { reading = it }, onSimilar = { vm.open(it) }, onHover = { m -> hover = m?.let { HoverText(it.title, it.overview, otherTitle = true, year = it.year) } }, onLeftEdge = onLeftEdge,
             focusSimilar = vm.returnToSimilar, onFocusedSimilar = { vm.returnToSimilar = null })
                 }
 }
@@ -2334,6 +2359,7 @@ private enum class DetailTab(val label: String) { Cast("Cast & crew"), Reviews("
  * Below the header: a row of tabs; moving onto one shows its row underneath (cast & crew, reviews, more like this,
  * details). Down goes from a tab into its row.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DetailTabs(
     d: MediaDetail,
@@ -2435,15 +2461,35 @@ private fun DetailTabs(
             DetailTab.Reviews -> androidx.compose.foundation.lazy.LazyRow(modifier = Modifier.stopAtRight().then(leftOpensMenu), contentPadding = rowPadding, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(d.reviews.size) { i -> ReviewCard(d.reviews[i], free) { onReview(d.reviews[i]) } }
             }
-            DetailTab.Similar, DetailTab.Collection -> androidx.compose.foundation.lazy.LazyRow(
-                state = if (t == DetailTab.Collection) collectionState else similarState,
-                modifier = Modifier.stopAtRight().then(leftOpensMenu), contentPadding = rowPadding, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            DetailTab.Similar, DetailTab.Collection -> {
+                // As every other row: the highlight keeps its place and the posters slide under it (Row alignment not
+                // Free). It was a plain row, the highlight running along it. 2026-11-29.
+                val rowState = if (t == DetailTab.Collection) collectionState else similarState
+                val list = if (t == DetailTab.Collection) collectionItems else d.similar
+                val pinned = LocalRemote.current.rowAlign != RowAlign.Free
+                val glide = io.github.petebutty.viewarr.ui.common.rememberRowGlide(rowState)
+                CompositionLocalProvider(LocalBringIntoViewSpec provides (if (pinned) io.github.petebutty.viewarr.ui.common.RowGlide.NoScroll else LocalBringIntoViewSpec.current)) {
+                androidx.compose.foundation.lazy.LazyRow(
+                state = rowState,
+                // (The glide first: the Left-to-menu check takes every Left press, so the slide must see it before.)
+                // (Pinned: the row reaches [lead] further left, into the page's margin, its posters starting where they
+                // did: so the poster before the highlighted one is still in the row, just out of sight (clipped), and
+                // Left has somewhere to go. As the Movies rows.)
+                modifier = (if (pinned) Modifier.layout { m, c ->
+                        val lead = 48.dp.roundToPx()
+                        val p = m.measure(c.copy(minWidth = 0, maxWidth = if (c.hasBoundedWidth) c.maxWidth + lead else c.maxWidth))
+                        layout(minOf(p.width - lead, c.maxWidth).coerceAtLeast(0), p.height) { p.place(-lead, 0) }
+                    } else Modifier)
+                    .then(glide.modifier(pinned, list.lastIndex, 40.dp)).stopAtRight().then(leftOpensMenu),
+                contentPadding = if (pinned) PaddingValues(start = 48.dp, end = Tokens.Gutter) else rowPadding, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(if (t == DetailTab.Collection) collectionItems else d.similar, key = { it.key }) { m ->
+                itemsIndexed(list, key = { _, it -> it.key }) { index, m ->
                     Column(Modifier.width(AppColors.palette.rowPosterWidth.dp)) {
-                        PosterCard(m, Modifier.then(if (m.key == focusSimilar) Modifier.focusRequester(similarReturn) else Modifier).focusProperties { canFocus = free }.onFocusChanged { if (it.isFocused) onHover(m) }, onClick = { onSimilar(m) }, trailer = false)
+                        PosterCard(m, Modifier.then(if (m.key == focusSimilar) Modifier.focusRequester(similarReturn) else Modifier).focusProperties { canFocus = free }.onFocusChanged { if (it.isFocused) { glide.focused(index); onHover(m) } }, onClick = { onSimilar(m) }, trailer = false)
                         Text(m.title, fontSize = 11.sp, color = AppColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                     }
+                }
+            }
                 }
             }
             DetailTab.Details -> Surface(
@@ -2512,3 +2558,12 @@ private val CinemaNoScroll = object : BringIntoViewSpec {
 /** Nothing inside can take the highlight (the title page set aside under a full-screen film). */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 private fun Modifier.noFocusInside(): Modifier = focusProperties { canFocus = false; enter = { FocusRequester.Cancel } }.focusGroup()
+
+/** What the details beside the corner picture show while something below is highlighted: an episode of this title,
+ *  or [otherTitle] another title (More like this), whose own facts the page doesn't have beyond its [year]. */
+private data class HoverText(val title: String, val overview: String?, val otherTitle: Boolean = false, val year: Int? = null)
+
+/** TMDB's poster for a title whose own won't load (IPTV), set by the page from its model; read by the cards. */
+internal object PosterFallback {
+    @Volatile var lookup: (suspend (MediaItem) -> String?)? = null
+}

@@ -164,16 +164,19 @@ class HouseSync @Inject constructor(
     private suspend fun notice(s: Session, d: HouseData) {
         val key = seenKey(s)
         val seen = prefs.getStringSet(key, null)
-        val ids = (d.changes.map { "c:" + it.id } + d.needsPick.map { "p:" + it.reportId }).toSet()
+        // (Undone changes are remembered as seen too: kept out of this list, every other read thought an old undo was
+        // new and fetched the whole channel list and guide again, every 20 minutes. 2026-11-28.)
+        val ids = (d.changes.map { "c:" + it.id } + d.needsPick.map { "p:" + it.reportId } +
+            d.changes.filter { it.undone }.map { "c:" + it.id + ":undone" }).toSet()
         prefs.edit().putStringSet(key, ids).apply()
         // A guide, name or logo changed on the server (applied or undone) since this box last looked: the channel list
         // and guide are read again now, so the change shows without waiting for the next scheduled sync (Fox News's
         // new guide looked empty on the box until it was refreshed; 2026-11-19).
         val guideChanged = seen != null && d.changes.any { c -> ("c:" + c.id) !in seen && (c.what.startsWith("Guide changed") || c.what.startsWith("Renamed") || c.what.startsWith("Logo")) }
         val undoneChanged = seen != null && d.changes.any { it.undone && ("c:" + it.id + ":undone") !in seen }
+        // (The full update reads the channel list too: not fetched twice.)
         if (guideChanged || undoneChanged) {
-            prefs.edit().putStringSet(key, ids + d.changes.filter { it.undone }.map { "c:" + it.id + ":undone" }).apply()
-            runCatching { guide.syncChannels(s); guide.sync(s) }.onFailure { Log.w(TAG, "refresh after a house change: ${it.message}") }
+            runCatching { guide.sync(s) }.onFailure { Log.w(TAG, "refresh after a house change: ${it.message}") }
         }
         if (seen == null || !Notify.reports) return
         val c = if (Access.admin) d.changes.firstOrNull { !it.undone && ("c:" + it.id) !in seen } else null

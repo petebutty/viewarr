@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.key
@@ -213,6 +214,8 @@ fun VodHostLayer() {
                     val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(cw, ch))
                     layout(fw, fh) { placeable.place(((txPx + CornerPicture.pushPx()) * p).toInt(), (tyPx * p).toInt()) }
                 }
+                // Rounded in the corner, like the guide's window (8 dp).
+                .graphicsLayer { clip = shrinkAnim.value > 0.99f; shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp) }
                 .background(Color.Black)
             else Modifier
                 .fillMaxSize()
@@ -224,6 +227,9 @@ fun VodHostLayer() {
                     scaleY = k
                     translationX = (with(density) { tx.toPx() } + CornerPicture.pushPx()) * shrink
                     translationY = with(density) { ty.toPx() } * shrink
+                    // Rounded in the corner (8 dp once scaled down, like the guide's window).
+                    clip = shrink > 0.99f
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp / k)
                 }
                 .background(Color.Black),
         ) {

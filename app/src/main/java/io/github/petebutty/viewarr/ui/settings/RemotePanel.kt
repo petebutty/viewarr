@@ -164,8 +164,11 @@ fun RemoteSettingsScreen(onBack: () -> Unit, vm: RemoteViewModel = hiltViewModel
                 when {
                     // Back and Left step through the guide and pages first, so they have their own choices there.
                     screen == io.github.petebutty.viewarr.data.settings.BtnScreen.Guide && press == BtnPress.Back -> {
-                        add(item("In the TV guide: jump to now first", if (io.github.petebutty.viewarr.BuildConfig.LAUNCHER) "Scrolled away from what's on now, Back first comes back to now, and the next Back goes home. Off: Back goes home straight away." else "Scrolled away from what's on now, Back first comes back to now, and the next Back goes full screen (something playing) or does what's set below. Off: Back does its job straight away.", k.GUIDE_BACK_NOW, all<GuideBackNow>(), s.guideBackNow))
-                        // (Previewarr: Back in the guide is always home, no main menu to open; no choice here.)
+                        add(item("In the TV guide: jump to now first", if (io.github.petebutty.viewarr.BuildConfig.LAUNCHER) "Scrolled away from what's on now, Back first comes back to now, and the next Back does what's below. Off: Back does it straight away." else "Scrolled away from what's on now, Back first comes back to now, and the next Back goes full screen (something playing) or does what's set below. Off: Back does its job straight away.", k.GUIDE_BACK_NOW, all<GuideBackNow>(), s.guideBackNow))
+                        // (Previewarr: no choice to make, but shown, so nothing about Back is hidden. 2026-11-28.)
+                        if (io.github.petebutty.viewarr.BuildConfig.LAUNCHER) PlainChoice("Full screen, or home").let { fixed ->
+                            add(SettingItem(place, "With a channel playing, Back goes back to it full screen (Back there comes back to the guide). With nothing playing, Back goes to the home screen. To go home while a channel plays: hold Back (Hold Back, below), and it carries on in the corner.", listOf(fixed), fixed, action = {}, onSelect = {}))
+                        }
                         if (!io.github.petebutty.viewarr.BuildConfig.LAUNCHER) add(item(place, "With a channel or film playing, Back always goes back to it full screen. With nothing playing: ask to exit, or open the menu. (Ask to exit needs another way to the menu, such as Menu set to Main menu; without one, Back opens the menu.)", k.GUIDE_BACK, listOf(GuideBack.NowThenExit, GuideBack.Menu), s.guideBack))
                     }
                     // (Left in the guide and on the first poster work one way since 0.28.3: no choice to make.)

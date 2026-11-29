@@ -140,7 +140,14 @@ fun PlayerLayer(
     }
 
     Box(modifier.background(Color.Black).tapIsOk(fullscreen)) {
-        AndroidView(
+        // TV apps: the picture is the app's one live video view under the page (LiveVideo.kt); this is where it shows,
+        // with the subtitles over it. (Moving between the guide and the home screen no longer hands the picture from
+        // one view to another, which stopped it for half a second or more. 2026-11-28.)
+        if (LiveVideo.hosted) {
+            // (Rounded like the guide's window while it's one; square full screen: LiveVideoHost decides by size.)
+            Box(Modifier.fillMaxSize().videoBleed().liveVideoSlot(corner = 8.dp))
+            LiveSubtitles(vm, Modifier.fillMaxSize())
+        } else AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)

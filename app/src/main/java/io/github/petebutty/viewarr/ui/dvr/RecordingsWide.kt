@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -75,6 +76,8 @@ private class WideCard(
     val rule: SeriesRule? = null,
     /** A show with several recordings: OK opens its episodes as a row of their own. */
     val group: String? = null,
+    /** Its channel's logo: shown on the card when there's no picture (sport, news). */
+    val logo: String? = null,
 )
 
 private class WideRow(val key: String, val title: String, val cards: List<WideCard>)
@@ -107,8 +110,12 @@ fun RecordingsWide(
     // The show whose episodes are open as a row (its tag's TMDB id).
     var openShow by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { vm.refresh() }
+    val ruleArt by vm.ruleArt.collectAsStateWithLifecycle()
+    LaunchedEffect(rules, recordings) { vm.loadRuleArt(rules, recordings) }
+    // (For channel logos on cards without a picture.)
+    val server by androidx.compose.runtime.produceState<String?>(null) { value = runCatching { vm.serverUrl() }.getOrNull() }
 
-    val rows = remember(recordings, rules, channels, progressVersion, tagsVersion, openShow) {
+    val rows = remember(recordings, rules, channels, progressVersion, tagsVersion, openShow, server, ruleArt) {
         fun tagOf(r: DvrRecording) = RecordingTags.of(context, r.id)
         fun channel(r: DvrRecording) = channels[r.channelId]?.name ?: "Channel"
         fun recCard(r: DvrRecording, prefix: String, showName: Boolean = true): WideCard {
@@ -125,6 +132,7 @@ fun RecordingsWide(
                 live = r.state == DvrState.Recording,
                 watched = r.state == DvrState.Recorded && RecordingProgress.watched(context, r.id),
                 rec = r,
+                logo = server?.let { s -> channels[r.channelId]?.let { io.github.petebutty.viewarr.ui.guide.channelLogo(s, it) } },
             )
         }
         val now = recordings.filter { it.state == DvrState.Recording }.sortedBy { it.start }
@@ -148,6 +156,7 @@ fun RecordingsWide(
                             key = "group-${t?.tmdbId}", title = t?.name ?: g.first().title,
                             line = "${g.size} episodes" + (if (seen > 0) "  ·  $seen watched" else ""),
                             art = t?.backdrop ?: t?.poster, about = "OK: its episodes", group = "${t?.tmdbId}",
+                            logo = server?.let { s -> channels[g.first().channelId]?.let { io.github.petebutty.viewarr.ui.guide.channelLogo(s, it) } },
                         )
                     }
                 }))
@@ -163,7 +172,7 @@ fun RecordingsWide(
                 WideCard(
                     key = "rule-${r.title}-${r.tvgId}", title = r.label,
                     line = (if (r.mode == "new") "New episodes" else "Every episode") + (r.tvgId.takeIf { it.isNotEmpty() }?.let { "  ·  $it" } ?: "  ·  Any channel"),
-                    art = null, about = "A series recording. Hold OK to stop it.", rule = r,
+                    art = ruleArt[r.title.trim()], about = "A series recording. Hold OK to stop it.", rule = r,
                 )
             }))
         }
@@ -212,7 +221,7 @@ fun RecordingsWide(
         }
     }
     // The highlighted recording's artwork in the page's corner, once you've stopped on it.
-    LaunchedEffect(hovered?.art) { hovered?.art?.let { delay(250); Wallpaper.title = it } }
+    LaunchedEffect(hovered?.key, hovered?.art) { hovered?.let { delay(250); Wallpaper.title = it.art } }
 
     Box(Modifier.fillMaxSize().appBackground(titleArt = true)) {
         Column(Modifier.fillMaxSize()) {
@@ -301,7 +310,13 @@ private fun WideCardView(c: WideCard, modifier: Modifier, onClick: () -> Unit, o
             if (c.art != null) AsyncImage(model = c.art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             // No picture (sport, news, a series rule): a tinted card, so the row still reads as cards.
             else Box(Modifier.fillMaxSize().background(Brush.linearGradient(
-                if (c.rule != null) listOf(Color(0xFF3B2A6B), Color(0xFF16122E)) else listOf(Color(0xFF1F3A5F), Color(0xFF0E1A2C)))))
+                if (c.rule != null) listOf(Color(0xFF3B2A6B), Color(0xFF16122E)) else listOf(Color(0xFF1F3A5F), Color(0xFF0E1A2C))))) {
+                // Its channel's logo in the space above the name (sport recordings have no picture: 2026-11-29).
+                c.logo?.let { logo ->
+                    AsyncImage(model = logo, contentDescription = null, contentScale = ContentScale.Fit,
+                        modifier = Modifier.align(Alignment.Center).padding(bottom = 30.dp).fillMaxWidth(0.45f).fillMaxHeight(0.42f))
+                }
+            }
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f)))
                 .padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = if (c.progress != null) 10.dp else 6.dp)) {

@@ -687,7 +687,7 @@ fun MusicScreen(
     Column(Modifier.fillMaxSize()) {
     if (besidePreview) Row(Modifier.fillMaxWidth().height(200.dp)) {
         Spacer(Modifier.width(Tokens.BesideWindowStart))
-        Column(Modifier.padding(top = 26.dp, end = Tokens.Gutter)) {
+        Column(Modifier.weight(1f, fill = false).padding(top = 26.dp, end = Tokens.Gutter)) {
             // An album / artist / playlist open: its name and details here (the page below then leaves them out, so
             // they aren't shown twice); otherwise the highlighted card's. (2026-11-17.)
             val d = detail
@@ -697,6 +697,14 @@ fun MusicScreen(
             Text(d?.title ?: c?.title ?: "Your music", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             (if (d != null) d.sub else c?.sub)?.takeIf { it.isNotBlank() }?.let { Spacer(Modifier.height(6.dp)); Text(it, fontSize = 15.sp, color = AppColors.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             if (d == null) c?.let { Spacer(Modifier.height(4.dp)); Text(it.kind.name, fontSize = 13.sp, color = AppColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        // Its cover too, at the right (beside the window the page's own top panel, with the cover, is left out: there
+        // was no artwork at all. 2026-11-29).
+        (detail?.card ?: MusicHover.card)?.let { shown ->
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.padding(top = 26.dp, end = Tokens.Gutter).size(150.dp)
+                .clip(if (shown.kind == MusicKind.Artist) Tokens.RoundShape else Tokens.CardShape).background(AppColors.Panel),
+                contentAlignment = Alignment.Center) { CardFace(shown, large = true) }
         }
     }
     Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -1070,7 +1078,8 @@ internal fun MusicCardView(c: MusicCard, size: Dp?, modifier: Modifier, onClick:
             shape = if (round) Tokens.RoundShape else Tokens.CardShape,
             aspect = CardAspect.Square,
         ) {
-            CardFace(c)
+            // (At the card's own size: the rows' look-ahead loads the same picture at that size.)
+            CardFace(c, px = size?.let { with(androidx.compose.ui.platform.LocalDensity.current) { it.roundToPx() } })
         }
         Text(c.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = AppColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         if (c.sub.isNotBlank()) Text(c.sub, fontSize = 11.sp, color = AppColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)

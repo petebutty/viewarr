@@ -99,9 +99,10 @@ Everything else about films and shows (title pages, Play and sources, players, s
 
 - The **Live TV** tile opens the **TV guide**. **OK** on a channel plays it in the guide's window, and full screen.
 - **Back** from full screen goes back to the guide.
-- **Back** in the guide goes home, and the channel **keeps playing in the corner** of the home screen, with a **Now playing** tile to bring it back full screen.
+- **Back** in the guide, with a channel playing, goes back to it full screen. With nothing playing, Back goes home.
+- **Hold Back** in the guide goes home, and the channel **keeps playing in the corner** of the home screen, with a **Now playing** tile to bring it back full screen. (Settings → Remote buttons → Hold Back → In the TV guide; whatever you set, there's always a button that goes home.)
 - Open another page (Movies, a title, Sports…) and the channel keeps playing in that page's corner.
-- **Hold Back** stops it.
+- **Hold Back** on full screen, on the home screen or on those pages stops it.
 - Starting a film stops the channel, so there's only ever one picture in the corner.
 
 Going to the TV's home screen or into standby lets the channel go, and it picks up again when you come back.

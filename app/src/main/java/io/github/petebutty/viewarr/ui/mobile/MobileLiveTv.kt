@@ -168,15 +168,17 @@ internal fun MobileLiveTv(session: Session?, modifier: Modifier, vm: GuideViewMo
         } else LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 340.dp),
             state = grid,
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 110.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            // (Rows on the page itself, a thin line between them: no card under each. 2026-11-29.)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 110.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier.weight(1f),
         ) {
             items(shown, key = { it.id }) { ch ->
                 val onNow = programs[ch.id]?.firstOrNull { it.startTime <= now && it.endTime > now }
                 // A tap: the channel's page (it starts when you tap its picture). A swipe right: its guide, over the list.
-                ChannelCard(ch, onNow, now, serverUrl,
+                val next = onNow?.let { n -> programs[ch.id]?.firstOrNull { it.startTime >= n.endTime } }
+                ChannelCard(ch, onNow, next, now, serverUrl,
                     // Left: the channel's guide, in from the right. Right: the channel groups, in from the left.
                     onSwipe = { dx ->
                         if (dx <= 0f) {
@@ -214,18 +216,22 @@ private fun TopIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label
     }
 }
 
-/** One channel: logo, name, what's on now (its start time and title) and how far through it is. */
+/**
+ * One channel, as a row on the page (a thin line under it, no card): its logo in a small rounded tile, its name with the
+ * catch-up mark beside it, what's on now (start–end in the highlight colour, then its title), how far through it is, and
+ * what's next. (Tidied 2026-11-29: the big rounded card under each channel went, the times and Next were added.)
+ */
 @Composable
-private fun ChannelCard(ch: ChannelListItem, onNow: GuideProgram?, now: Long, serverUrl: String, onSwipe: (Float) -> Unit, onSwipeEnd: () -> Unit, onTap: () -> Unit) {
-    // A swipe on the card: left, the channel's guide slides in with the finger; right, the channel groups ([onSwipe]:
+private fun ChannelCard(ch: ChannelListItem, onNow: GuideProgram?, next: GuideProgram?, now: Long, serverUrl: String, onSwipe: (Float) -> Unit, onSwipeEnd: () -> Unit, onTap: () -> Unit) {
+    // A swipe on the row: left, the channel's guide slides in with the finger; right, the channel groups ([onSwipe]:
     // how far, in pixels, negative to the left).
     val swipe by androidx.compose.runtime.rememberUpdatedState(onSwipe)
     val swipeEnd by androidx.compose.runtime.rememberUpdatedState(onSwipeEnd)
+    fun hm(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(Dates.time)
+    Column(Modifier.fillMaxWidth()) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(MobileColors.Card)
             .pointerInput(Unit) {
                 var x = 0f
                 detectHorizontalDragGestures(
@@ -236,30 +242,40 @@ private fun ChannelCard(ch: ChannelListItem, onNow: GuideProgram?, now: Long, se
                 )
             }
             .clickable(onClick = onTap)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(84.dp).height(56.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(MobileColors.Card).padding(6.dp), contentAlignment = Alignment.Center) {
             val logo = channelLogo(serverUrl, ch)
-            if (logo != null) AsyncImage(model = logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().fillMaxHeight())
-            else Text(ch.name.take(3).uppercase(), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            if (logo != null) AsyncImage(model = logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            else Text(ch.name.take(3).uppercase(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(ch.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (ch.catchupDays > 0) Icon(AppIcons.History, contentDescription = "Catch-up", tint = AppColors.TextSecondary, modifier = Modifier.padding(start = 8.dp).size(22.dp))
+                Text(ch.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (ch.catchupDays > 0) Icon(AppIcons.History, contentDescription = "Catch-up", tint = AppColors.TextSecondary, modifier = Modifier.padding(start = 8.dp).size(18.dp))
             }
-            Spacer(Modifier.height(4.dp))
-            val line = onNow?.let { p -> Instant.ofEpochMilli(p.startTime).atZone(ZoneId.systemDefault()).format(Dates.time) + "   " + guideTitle(p) } ?: "No guide information"
-            Text(line, color = AppColors.TextSecondary, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(3.dp))
+            if (onNow != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(hm(onNow.startTime) + "–" + hm(onNow.endTime), color = AppColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Spacer(Modifier.width(8.dp))
+                Text(guideTitle(onNow), color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else Text("No guide information", color = AppColors.TextSecondary, fontSize = 14.sp, maxLines = 1)
             if (onNow != null) {
                 val f = ((now - onNow.startTime).toFloat() / (onNow.endTime - onNow.startTime).coerceAtLeast(1)).coerceIn(0f, 1f)
-                Spacer(Modifier.height(10.dp))
-                Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(MobileColors.Track)) {
-                    Box(Modifier.fillMaxWidth(f).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(AppColors.Accent))
+                Spacer(Modifier.height(7.dp))
+                Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(MobileColors.Track)) {
+                    Box(Modifier.fillMaxWidth(f).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(AppColors.Accent))
                 }
             }
+            next?.let { n ->
+                Spacer(Modifier.height(6.dp))
+                Text("Next: " + hm(n.startTime) + "  " + guideTitle(n), color = AppColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
+    }
+    // The thin line between channels.
+    Box(Modifier.fillMaxWidth().height(1.dp).background(MobileColors.Line))
     }
 }

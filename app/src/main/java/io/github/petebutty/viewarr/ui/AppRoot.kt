@@ -327,6 +327,9 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
                 // (No offscreen layer for the page while a film glides: switching it on cost one very slow frame at the
                 // start of every glide, more than it saved; measured on a Formuler.)
                 // (Drawn above the film while the menu is open over it: Left from the film controls' first button.)
+                // Live TV's one video view, under every page: pages show it through a see-through slot where the
+                // picture goes (ui/player/LiveVideo.kt), so moving between them never hands it to another view.
+                io.github.petebutty.viewarr.ui.player.LiveVideoHost(hiltViewModel())
                 if (!touring) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().zIndex(if (VodHost.behind) 2f else 0f)) {
                     // Viewarr launcher: its home screen, or Viewarr's screens opened from it (ui/launcher).
                     // (The TV guide's model made from the start, as Viewarr's home screen does under the splash: its
@@ -369,6 +372,8 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
                 // Settings → About → Changelog, or Full changelog on the What's new card.
                 ChangelogHost()
                 if (!splashShown) SyncOfferHost()
+                // Once on a weak box: Low-memory mode suggested (nothing changed unless chosen).
+                if (!splashShown) io.github.petebutty.viewarr.ui.common.WeakBoxAdviceHost(blocked = touring)
                 // Who's watching? (on start and from Settings), and the admin Users page.
                 if (!splashShown) ProfileHost()
                 // The tour: once, straight after setting up on this TV (and from Settings → About).

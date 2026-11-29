@@ -257,7 +257,12 @@ fun HomeScreen(
     LaunchedEffect(connectionNote) { if (connectionNote != null) { delay(12_000); playback.clearConnectionNote() } }
     val remote = LocalRemote.current
     hs.remote = remote
-    io.github.petebutty.viewarr.ui.launcher.LiveColoursOn(hs.page == Page.Tv && !hs.fullscreen)
+    // (Full-screen live TV too: its info bar, channel list and pop-ups in the guide's colours. Switching back to the
+    // standard look on full screen flashed it while the picture grew, and the info bar ignored the chosen accent.
+    // 2026-11-28.)
+    io.github.petebutty.viewarr.ui.launcher.LiveColoursOn(hs.page == Page.Tv)
+    // The guide opens on the channel being watched (GuideFollowsPlaying.kt).
+    GuideFollowsPlaying(hs)
     // Movies & Shows switched off (live TV only): don't leave a hidden page on screen.
     LaunchedEffect(AppColors.palette.hideMedia) {
         if (AppColors.palette.hideMedia && (hs.page == Page.Movies || hs.page == Page.Shows)) hs.page = Page.Tv
@@ -268,6 +273,8 @@ fun HomeScreen(
     val sportsFocus = remember { FocusRequester() }
     // (A film as the mini player counts too: the pages make room for it the same way.)
     SideEffect { LiveBehind.preview = hs.livePreview || (VodHost.active && VodHost.mini) }
+    // (Gone with this screen, e.g. Previewarr's home screen in its place: not left saying a channel's in the corner.)
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { LiveBehind.preview = false } }
     // Movies / Shows opened from the menu over full-screen live TV: the channel carries on full screen behind the page.
     SideEffect { LiveBehind.on = hs.liveBehind }
     // Menu on full-screen live TV: a tap (on release) opens audio & subtitles; holding it is search.
@@ -433,9 +440,8 @@ fun HomeScreen(
             // A channel playing in the guide's window: Back brings it full screen
             // (2026-11-15; a film in the mini player likewise, at the root). Back there shrinks it here again; hold Back
             // closes it.
-            // (Previewarr: Back is home, as from every page; OK on the channel or the Now playing tile is full screen.
-            // 2026-11-25: "I can't get out of the TV guide as pressing back is set to go back to full screen".)
-            playing != null && io.github.petebutty.viewarr.ui.launcher.Launcher.enabled -> hs.backOnPage()
+            // (Previewarr too, since 2026-11-28: as most TV apps do. The way out of the guide is holding Back: home,
+            // Remote buttons → Hold Back → In the TV guide, which always keeps a way home.)
             playing != null -> { if (!vm.isAtNow()) vm.goToNow(); hs.fullscreen = true; hs.showBanner() }
             // "Press Back again to exit" is up: this Back exits.
             hs.exitArmed != 0L -> hs.backOnPage()
@@ -740,7 +746,7 @@ private fun HomeButtonHints(hs: HomeState, remote: RemoteSettings, signedIn: Boo
         hs.page == Page.Tv && hs.fullscreen && !hs.osdVisible && !hs.channelListOpen && !hs.multiView -> ButtonHint(
             "live-back", "OK: controls  ·  ▲ ▼ channels  ·  Back: mini player  ·  Hold Back: close the player")
         hs.page == Page.Tv && !hs.fullscreen && signedIn -> ButtonHint(
-            if (playing) "guide-back" else "guide", "OK: watch  ·  Hold OK: more  ·  " + (if (remote.guideLeft == GuideLeft.NowMenu) "‹ menu  ·  Hold ‹ catch-up" else "‹ catch-up") + "  ·  Back: " + (if (playing && io.github.petebutty.viewarr.ui.launcher.Launcher.enabled) "home  ·  Hold Back: close the player" else if (playing) "full screen  ·  Hold Back: close the player" else if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled) "home" else if (guideBack == GuideBack.NowThenExit) "exit" else "menu"))
+            if (playing) "guide-back" else "guide", "OK: watch  ·  Hold OK: more  ·  " + (if (remote.guideLeft == GuideLeft.NowMenu) "‹ menu  ·  Hold ‹ catch-up" else "‹ catch-up") + "  ·  Back: " + (if (playing && io.github.petebutty.viewarr.ui.launcher.Launcher.enabled) "full screen  ·  Hold Back: " + ButtonMap.action(remote, BtnScreen.Guide, BtnPress.BackHold).label.replaceFirstChar { it.lowercase() } else if (playing) "full screen  ·  Hold Back: close the player" else if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled) "home" else if (guideBack == GuideBack.NowThenExit) "exit" else "menu"))
         hs.page == Page.Movies || hs.page == Page.Shows -> ButtonHint(
             "media",
             // (Previewarr has no side menu: Back goes home, and holding Back has nothing to open.)

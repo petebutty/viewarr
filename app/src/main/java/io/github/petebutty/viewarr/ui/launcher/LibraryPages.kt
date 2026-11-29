@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.launcher
 
+import kotlinx.coroutines.flow.collectLatest
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -532,7 +533,11 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
     var holdLetter by remember { mutableStateOf<Char?>(null) }
     val holdAt = remember { longArrayOf(0L) }
     // The page's corner artwork: the highlighted title's, once you've rested on it (it stayed on the last title opened).
-    LaunchedEffect(focused?.key) { focused?.backdrop?.let { kotlinx.coroutines.delay(300); io.github.petebutty.viewarr.ui.theme.Wallpaper.title = it } }
+    // (The highlight is followed inside these effects and the small parts that show it, not read by the page itself:
+    // each move rebuilt the whole wall, posters and all, which made holding a direction slow. 2026-11-28.)
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { focused }.collectLatest { f -> f?.let { kotlinx.coroutines.delay(300); io.github.petebutty.viewarr.ui.theme.Wallpaper.title = it.backdrop } }
+    }
     val folders = LauncherLibrary.folders
     // (A folder's own cards are folders too, on some servers: counted as folders, opened in place.)
     val ofFolders = b.items.isNotEmpty() && b.items.all { isFolder(it) }
@@ -561,12 +566,14 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
     }
     // Rested on a poster for a moment: its card (InfoCard). Gone as soon as the highlight moves.
     var cardFor by remember { mutableStateOf<MediaItem?>(null) }
-    LaunchedEffect(focused?.key, cellOn, panel, holdLetter) {
-        cardFor = null
-        val f = focused ?: return@LaunchedEffect
-        if (details || cellOn < 0 || panel != null || holdLetter != null || isFolder(f)) return@LaunchedEffect
-        kotlinx.coroutines.delay(CARD_AFTER_MS)
-        cardFor = f
+    LaunchedEffect(details) {
+        androidx.compose.runtime.snapshotFlow { listOf<Any?>(focused?.key, cellOn, panel, holdLetter) }.collectLatest {
+            cardFor = null
+            val f = focused ?: return@collectLatest
+            if (details || cellOn < 0 || panel != null || holdLetter != null || isFolder(f)) return@collectLatest
+            kotlinx.coroutines.delay(CARD_AFTER_MS)
+            cardFor = f
+        }
     }
     // Hold OK on a poster: its menu (WallMenu).
     var menuFor by remember { mutableStateOf<MediaItem?>(null) }
@@ -665,16 +672,14 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
                             })
                         }
                     }
-                    Text(
+                    WallLine({
                         when {
                             b.total == 0 && b.query.query.isNotBlank() -> "Nothing in this library matches \"${b.query.query}\"."
                             b.total == 0 && b.filtered -> "Nothing in this library matches these filters."
                             b.total == 0 -> "This library is empty."
                             else -> focused?.let { "${it.title}   ${metaLine(it)}" } ?: " "
-                        },
-                        fontSize = 14.sp, color = AppColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 48.dp, end = 48.dp, top = 8.dp, bottom = 6.dp),
-                    )
+                        }
+                    }, Modifier.padding(start = 48.dp, end = 48.dp, top = 8.dp, bottom = 6.dp))
                 }
             }
             Row(Modifier.fillMaxWidth().weight(1f)) {
@@ -781,7 +786,7 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
                     },
                 ) }
                 // Details view: the highlighted title's picture, facts and story beside the posters (LibraryCard.kt).
-                if (details) DetailsPanel(focused?.takeIf { cellOn >= 0 || landed }, vm, Modifier.weight(0.72f).fillMaxHeight())
+                if (details) WallDetails({ focused?.takeIf { cellOn >= 0 || landed } }, vm, Modifier.weight(0.72f).fillMaxHeight())
             }
         }
         // Moving along the A–Z strip: the letter, big, so you can see where you're going.
@@ -790,7 +795,7 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
             contentAlignment = Alignment.Center,
         ) { Text((holdLetter ?: railLetter).toString(), fontSize = 72.sp, fontWeight = FontWeight.Bold, color = AppColors.Accent, maxLines = 1, softWrap = false) }
         // (At the side away from the poster it's about.)
-        InfoCard(cardFor.takeIf { menuFor == null }, atEnd = cellOn < 0 || cellOn % cols < cols / 2, vm = vm)
+        WallInfoCard({ cardFor.takeIf { menuFor == null } }, { cellOn < 0 || cellOn % cols < cols / 2 }, vm)
         androidx.compose.runtime.SideEffect { LauncherLibrary.menuUp = menuFor != null }
         menuFor?.let { WallMenu(it, movies, shows) { menuFor = null } }
         WallPanels(b, vm, panel, changed = ::changed) { panel = null }
@@ -940,3 +945,33 @@ private fun WallPanels(b: MediaViewModel.LibraryBrowse, vm: MediaViewModel, pane
         }
     }
 }
+
+// The wall's parts that follow the highlight, each reading it itself (so a move redraws just them, not the wall).
+@Composable
+private fun WallLine(text: () -> String, modifier: Modifier) =
+    Text(text(), fontSize = 14.sp, color = AppColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+
+@Composable
+private fun WallDetails(item: () -> MediaItem?, vm: MediaViewModel, modifier: Modifier) = DetailsPanel(settledItem(item), vm, modifier)
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.WallInfoCard(item: () -> MediaItem?, atEnd: () -> Boolean, vm: MediaViewModel) = InfoCard(settledItem(item), atEnd = atEnd(), vm = vm)
+
+/**
+ * The highlighted title once the highlight has rested on it for over half a second (the first one at once): the details panel
+ * and info card don't fetch and redraw a picture, logo and text for every poster passed while scrolling fast (
+ * 2026-11-29: "if I'm scrolling through very fast it doesn't need to fetch everything"). Going to nothing is at once.
+ */
+@Composable
+internal fun settledItem(item: () -> MediaItem?): MediaItem? {
+    var shown by remember { mutableStateOf(androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { item() }) }
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { item() }.collectLatest { v ->
+            // (Nothing shown yet: at once. The info card's own wait already comes first. Code review, 2026-11-29.)
+            if (v != null && shown != null && v != shown) kotlinx.coroutines.delay(SETTLE_MS)
+            shown = v
+        }
+    }
+    return shown
+}
+private const val SETTLE_MS = 600L // (250 ms: still changed between quick presses. 2026-11-29.)

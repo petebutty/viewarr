@@ -103,6 +103,9 @@ class WatchSync @Inject constructor(
     private val prefs by lazy { context.getSharedPreferences("watch_sync", Context.MODE_PRIVATE) }
     @Volatile private var dirty = false
     private var started = false
+    /** When a sync last found nothing to share at all (no shared copy on the server, no IPTV or addon progress on this
+     *  TV): until something is watched here, it's only looked at again every [IDLE_RECHECK_MS]. 0: in use. */
+    @Volatile private var idleSince = 0L
 
     fun start() {
         if (started) return
@@ -125,7 +128,10 @@ class WatchSync @Inject constructor(
             while (true) {
                 val now = System.currentTimeMillis()
                 runCatching { applyServers() }
-                if (dirty || now - lastFull > 5 * 60_000L) {
+                // (Not in use (nothing shared, nothing to share): asked again when something's watched here, or every
+                // few hours in case another TV starts sharing, not every 5 minutes. 2026-11-28.)
+                val idle = idleSince != 0L && now - idleSince < IDLE_RECHECK_MS
+                if (dirty || (!idle && now - lastFull > 5 * 60_000L)) {
                     dirty = false
                     lastFull = now
                     runCatching { sync() }.onFailure { Log.w(TAG, "sync failed: ${it.message}") }
@@ -152,6 +158,8 @@ class WatchSync @Inject constructor(
             else -> { Log.w(TAG, "couldn't read the shared copy (${r.code})"); return@withLock }
         }
         val local = store.entries.value
+        if (r.code == 404 && local.isEmpty()) { idleSince = System.currentTimeMillis(); return@withLock }
+        idleSince = 0L
         val localByKey = local.groupBy { keyOf(it) }.mapValues { (_, v) -> v.maxBy { it.changed } }
         val snapKey = "seen|" + s.serverUrl.trimEnd('/') + "|" + s.username
         val seenBefore = prefs.getStringSet(snapKey, emptySet()).orEmpty()
@@ -300,6 +308,8 @@ class WatchSync @Inject constructor(
 
     companion object {
         const val KEY = "viewarr_vod_progress"
+        /** Progress sync not in use: looked at again this often (another TV may have started sharing). */
+        const val IDLE_RECHECK_MS = 6 * 3_600_000L
         const val SERVERS_KEY = "viewarr_watch_servers"
         /** Settings switch for the Emby / Jellyfin sync (a palette title part marked when ON: off by default). */
         const val SERVERS_SWITCH = "watchsrv:+on"

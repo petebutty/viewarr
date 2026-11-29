@@ -78,6 +78,8 @@ class GuideRepository @Inject constructor(
     private val xtream: XtreamClient,
     private val m3u: M3uClient,
     @ApplicationContext private val context: Context,
+    /** The Viewarr plugin's list of guide pictures for the main channel groups (asked first, see [prefetchImages]). */
+    private val pluginPictures: PluginGuidePictures,
 ) {
     private val prefs = context.getSharedPreferences("guide", Context.MODE_PRIVATE)
     /** How far ahead to fetch (Settings → Live TV → TV guide days ahead), read from the saved setting itself
@@ -382,7 +384,9 @@ class GuideRepository @Inject constructor(
     }
 
     /** The last channel watched on the active source. */
-    fun rememberChannel(id: Int) = prefs.edit().putInt(k("last_channel"), id).apply()
+    // (A small file of its own: in "guide", with the group lists, every channel change rewrote ~40 KB. 2026-11-29.)
+    fun rememberChannel(id: Int) = lastPrefs.edit().putInt(k("last_channel"), id).apply()
+    private val lastPrefs by lazy { context.getSharedPreferences("guide_last_channel", Context.MODE_PRIVATE) }
 
     /**
      * Makes [session]'s guide the one shown: its own database (kept for the three most recent sources), so a source
@@ -452,7 +456,8 @@ class GuideRepository @Inject constructor(
         val dao = dbs.get(sourceId(session)).guideDao(); fun k(key: String) = "$key|${sourceId(session)}"
         val age = System.currentTimeMillis() - prefs.getLong(k(KEY_LAST_SYNC), 0)
         val count = dao.programCount()
-        Log.i("Guide", "source ${activeSource.hashCode()}: guide ${age / 60_000} min old, $count programmes, ${runCatching { dao.programsWithDescription() }.getOrDefault(-1)} with a synopsis (${when { session.isXc -> "IPTV login"; session.isM3u -> "playlist"; else -> "Dispatcharr" }})")
+        // (No count of synopses here any more: it read every programme just for this line. 2026-11-29.)
+        Log.i("Guide", "source ${activeSource.hashCode()}: guide ${age / 60_000} min old, $count programmes (${when { session.isXc -> "IPTV login"; session.isM3u -> "playlist"; else -> "Dispatcharr" }})")
         if ((maxAgeMs != null && age > maxAgeMs) || count == 0) sync(session)
     }
 
@@ -987,10 +992,17 @@ class GuideRepository @Inject constructor(
         foundImages[p.rowId]?.let { return it }
         return runCatching {
             val tvgId = dao.tvgIdOf(p.rowId) ?: return null
-            val api = apiFactory.create(session.serverUrl, session.apiKey)
             imageBase = session.serverUrl
             // (Dispatcharr's time for it: the guide offset taken back off.)
             val rawStart = p.startTime - shifter(sourceId(session))(tvgId)
+            // (The plugin's list first: covered channels need no request.)
+            pluginPictures.refresh(session)
+            pluginPictures.lookup(tvgId, rawStart)?.let { hit ->
+                val img = hit.url?.let(::usableImage)
+                if (img != null) foundImages[p.rowId] = img else noImage += p.rowId
+                return img
+            }
+            val api = apiFactory.create(session.serverUrl, session.apiKey)
             val page = withTimeoutOrNull(5_000) {
                 api.searchPrograms(
                     tvgId = tvgId,
@@ -1015,11 +1027,20 @@ class GuideRepository @Inject constructor(
      */
     suspend fun prefetchImages(session: Session, items: List<Triple<Long, String, Long>>) {
         if (session.isDirect) return
-        val todo = items.filter { (row, _, _) -> row >= 0 && row !in noImage && !foundImages.containsKey(row) }
-        if (todo.isEmpty()) return
-        val api = apiFactory.create(session.serverUrl, session.apiKey)
+        val asked = items.filter { (row, _, _) -> row >= 0 && row !in noImage && !foundImages.containsKey(row) }
+        if (asked.isEmpty()) return
         imageBase = session.serverUrl
         val shift = shifter(sourceId(session))
+        // The plugin's list first (its main channel groups): no request at all for those. The rest are asked for below.
+        pluginPictures.refresh(session)
+        val todo = asked.filter { (row, tvgId, start) ->
+            val hit = pluginPictures.lookup(tvgId, start - shift(tvgId)) ?: return@filter true
+            val img = hit.url?.let(::usableImage)
+            if (img != null) foundImages[row] = img else noImage += row
+            false
+        }
+        if (todo.isEmpty()) return
+        val api = apiFactory.create(session.serverUrl, session.apiKey)
         val gate = kotlinx.coroutines.sync.Semaphore(6)
         kotlinx.coroutines.coroutineScope {
             todo.groupBy { it.second }.forEach { (tvgId, rows) ->
@@ -1039,9 +1060,10 @@ class GuideRepository @Inject constructor(
                             }
                         }.getOrNull() ?: return@withPermit
                         val byStart = page.results.mapNotNull { r -> parseTime(r.start)?.let { it to programImage(r.props) } }.toMap()
+                        // (One not in the answer at all is marked too: it was asked again on every screen.)
                         for ((row, _, start) in rows) {
                             val img = byStart[start - off]
-                            if (img != null) foundImages[row] = img else if (byStart.containsKey(start - off)) noImage += row
+                            if (img != null) foundImages[row] = img else noImage += row
                         }
                     }
                 }

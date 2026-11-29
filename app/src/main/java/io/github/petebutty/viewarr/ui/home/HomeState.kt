@@ -450,6 +450,8 @@ class HomeState(
         when (act) {
             BtnAction.Nothing, BtnAction.TimeTitle, BtnAction.SeekBar, BtnAction.Episodes, BtnAction.MediaInfo, BtnAction.SwitchPlayer -> Unit
             BtnAction.Movies, BtnAction.Shows, BtnAction.Recordings, BtnAction.Music, BtnAction.Exit -> hs.buttonRequest = act
+            // Previewarr: its home screen; a channel carries on in the corner there.
+            BtnAction.Home -> io.github.petebutty.viewarr.ui.launcher.Launcher.goHome()
             BtnAction.Settings -> { leaveForMenu(screen); hs.menuOnSettings = true; hs.menuOpen = true }
             // In the guide: the highlighted programme, as OK does (an aired one on a catch-up channel plays its catch-up).
             BtnAction.WatchInGuide, BtnAction.Watch -> vm.channels.value.getOrNull(vm.cursor.value.row)?.let { c ->
@@ -583,11 +585,8 @@ class HomeState(
         if (VodHost.active) return false
         val music = MusicPlayer
         if (music.active && !music.nowPlayingOpen) return false
-        // Viewarr launcher: hold Back in the TV guide stops the channel in its window (the mini player), whatever the
-        // button table says (2026-11-25: it went full screen, as a tap does).
-        if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled && hs.page == Page.Tv && !hs.fullscreen && playing != null) {
-            playback.stop(); return true
-        }
+        // (Previewarr used to stop the channel here whatever the button table said. The table decides, as everywhere:
+        // in its guide a tap of Back is the channel full screen and holding Back is home (ButtonMap). 2026-11-28.)
         val screen = when {
             hs.page == Page.Tv && hs.fullscreen -> if (hs.osdVisible || hs.channelListOpen || hs.multiView) return false else BtnScreen.Live
             hs.page == Page.Tv -> BtnScreen.Guide

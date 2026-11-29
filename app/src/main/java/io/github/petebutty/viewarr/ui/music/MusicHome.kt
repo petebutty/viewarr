@@ -32,6 +32,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import coil.imageLoader
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -87,10 +91,14 @@ internal fun MusicHomePage(
     rowState: (String) -> LazyListState, focusRequester: FocusRequester, onOpenMenu: () -> Unit,
 ) {
     LaunchedEffect(Unit) { vm.homeShown() }
+    // (Previewarr: no film's artwork left in the corner from the page before; the album's own is drawn behind the page.
+    // 2026-11-28.)
+    if (io.github.petebutty.viewarr.ui.launcher.LauncherLook.on) LaunchedEffect(Unit) { io.github.petebutty.viewarr.ui.theme.Wallpaper.title = null }
     // The card highlighted (once you've rested on it for a moment), else the first one: the hero and the background
     // follow it. (Moving along a row doesn't redraw the hero for every card passed.)
     val first = home.rows.firstOrNull()?.cards?.firstOrNull()
-    val hover = MusicHover.card ?: first
+    // (Only a card of this page: one last highlighted in Search stayed in the hero on arriving here. 2026-11-29.)
+    val hover = MusicHover.card?.takeIf { c -> home.rows.any { r -> r.cards.any { it.key == c.key } } } ?: first
     val settled by produceState(hover, hover?.key) { delay(150); value = hover }
     // An artist with no picture: one of their covers stands in (looked up once each).
     val art by produceState(settled?.art, settled?.key) {
@@ -104,7 +112,7 @@ internal fun MusicHomePage(
     // Beside the corner window the header above already names the highlighted card: no hero as well.
     val beside = LiveBehind.preview
     Box(Modifier.fillMaxSize()) {
-        HomeBackdrop(art?.large)
+        HomeBackdrop(art?.small ?: art?.large)
         LazyColumn(
             Modifier.fillMaxSize(), state = list,
             contentPadding = PaddingValues(top = if (beside) 24.dp else 0.dp, bottom = 110.dp),
@@ -131,9 +139,19 @@ private fun HomeBackdrop(url: String?) {
     var shown by remember { mutableStateOf<String?>(null) }
     url?.let { shown = it }
     val bg = AppColors.Scrim
-    Box(Modifier.fillMaxSize()) {
+    // Drawn into one picture of its own, kept and drawn as one each frame while it doesn't change: the cover and its two
+    // shades were three full-screen passes on every frame of a row's slide (Music's rows glide since 2026-11-29), and
+    // the graphics chip took 12-14 ms a frame. (~8 MB of graphics memory at 1080p.)
+    Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {
+        // A tiny copy of the cover stretched over the page: as soft as a blur, without blurring the whole screen on
+        // every frame of the cross-fade (it was the slowest part of scrolling Music at 4K, 2026-11-28).
+        val context = androidx.compose.ui.platform.LocalContext.current
         Crossfade(targetState = shown, animationSpec = tween(700), label = "music-backdrop") { u ->
-            if (u != null) AsyncImage(u, null, contentScale = ContentScale.Crop, alpha = 0.45f, modifier = Modifier.fillMaxSize().blur(28.dp))
+            if (u != null) AsyncImage(
+                model = remember(u) { coil.request.ImageRequest.Builder(context).data(u).size(48, 48).build() },
+                contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.45f,
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium, modifier = Modifier.fillMaxSize(),
+            )
         }
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to bg, 0.3f to bg.copy(alpha = bg.alpha * 0.55f), 1f to bg.copy(alpha = bg.alpha * 0.2f))))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.25f to Color.Transparent, 1f to bg)))
@@ -213,14 +231,23 @@ private fun HomeRow(
         val rowEntry = remember { FocusRequester() }
         // True only while the remembered card is composed (aiming focus at one that isn't crashed Movies once).
         val entryAttached = remember { booleanArrayOf(false) }
-        LazyRow(
+        // As Movies and Shows: the highlight keeps its place and the cards slide under it (Row alignment not Free).
+        // 2026-11-29: "the lack of smooth animations when moving".
+        val pinned = io.github.petebutty.viewarr.data.settings.LocalRemote.current.rowAlign != io.github.petebutty.viewarr.data.settings.RowAlign.Free
+        val glide = io.github.petebutty.viewarr.ui.common.rememberRowGlide(state)
+        // Covers loaded a few cards ahead, at the cards' size (they were fetched only as they slid on: late frames).
+        MusicRowLookAhead(state, row)
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
+                (if (pinned) io.github.petebutty.viewarr.ui.common.RowGlide.NoScroll else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current),
+        ) { LazyRow(
             state = state,
             modifier = Modifier.focusProperties {
                 enter = { if (entryAttached[0] && state.layoutInfo.visibleItemsInfo.any { it.index == entryIndex }) rowEntry else FocusRequester.Default }
-            },
-            contentPadding = PaddingValues(horizontal = Tokens.Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp),
+            }.then(glide.modifier(pinned, row.cards.lastIndex, Tokens.Gutter - 8.dp)),
+            contentPadding = PaddingValues(start = Tokens.Gutter, end = 48.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            itemsIndexed(row.cards, key = { _, c -> c.key }) { i, c ->
+            itemsIndexed(row.cards, key = { _, c -> c.key }, contentType = { _, _ -> row.look }) { i, c ->
                 if (i == entryIndex) DisposableEffect(entryIndex) {
                     entryAttached[0] = true
                     onDispose { entryAttached[0] = false }
@@ -229,7 +256,7 @@ private fun HomeRow(
                     .then(if (firstRow && i == 0) Modifier.focusRequester(focusRequester) else Modifier)
                     .then(if (i == entryIndex) Modifier.focusRequester(rowEntry) else Modifier)
                     .remembered(mem, page, "home|${row.id}|${c.key}")
-                    .onFocusChanged { if (it.isFocused) rowPos[row.id] = i }
+                    .onFocusChanged { if (it.isFocused) { rowPos[row.id] = i; glide.focused(i) } }
                     .then(if (i == 0) Modifier.leftOpens(onMenu = onOpenMenu) else Modifier)
                 when (row.look) {
                     // (A mix tile plays: hold OK for its options.)
@@ -237,6 +264,52 @@ private fun HomeRow(
                     RowLook.Cards -> MusicCardView(c, if (c.kind == MusicKind.Artist) ARTIST else ALBUM, m) { vm.open(c) }
                 }
             }
+        } }
+    }
+}
+
+/**
+ * The next cards' pictures past the row's right edge, loaded before they slide on, at the size the card shows them
+ * (cover, or each quarter of a mosaic), under the same key the card asks for: so the card finds them ready.
+ */
+@Composable
+private fun MusicRowLookAhead(state: LazyListState, row: MusicRow) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    LaunchedEffect(state, row) {
+        kotlinx.coroutines.delay(250)
+        val done = HashSet<String>()
+        snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+            .distinctUntilChanged().conflate()
+            .collect {
+                while (true) {
+                    val last = state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: break
+                    val end = minOf(last + 6, row.cards.lastIndex)
+                    var next: Pair<String, Int>? = null
+                    for (i in last + 1..end) {
+                        val c = row.cards[i]
+                        val (urls, px) = cardPictures(c, row.look, density)
+                        urls.firstOrNull { it !in done }?.let { next = it to px }
+                        if (next != null) break
+                    }
+                    val (url, px) = next ?: break
+                    done += url
+                    context.imageLoader.execute(io.github.petebutty.viewarr.ui.common.posterRequest(context, url, px, px))
+                }
+            }
+    }
+}
+
+/** What a card on the home rows shows, and the square size (px) each picture is drawn at. */
+private fun cardPictures(c: MusicCard, look: RowLook, density: androidx.compose.ui.unit.Density): Pair<List<String>, Int> = with(density) {
+    when (look) {
+        RowLook.Tiles -> (if (c.mosaic.size < 4) c.mosaic.take(1) else c.mosaic.take(4)) to
+            (if (c.mosaic.size < 4) TILE.roundToPx() else TILE.roundToPx() / 2)
+        RowLook.Cards -> {
+            val side = (if (c.kind == MusicKind.Artist) ARTIST else ALBUM).roundToPx()
+            val cover = c.cover
+            if (cover != null) listOf(cover) to side
+            else (if (c.mosaic.size < 4) c.mosaic.take(1) else c.mosaic.take(4)) to (if (c.mosaic.size < 4) side else side / 2)
         }
     }
 }
@@ -252,7 +325,7 @@ private fun PictureTile(c: MusicCard, modifier: Modifier, onLongClick: (() -> Un
         modifier = modifier.onFocusChanged { if (it.isFocused) MusicHover.card = c }.width(TILE),
         aspect = CardAspect.Wide, containerColor = tint,
     ) {
-        Mosaic(c.mosaic, Modifier.fillMaxSize())
+        Mosaic(c.mosaic, Modifier.fillMaxSize(), with(androidx.compose.ui.platform.LocalDensity.current) { TILE.roundToPx() })
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text(c.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -263,25 +336,33 @@ private fun PictureTile(c: MusicCard, modifier: Modifier, onLongClick: (() -> Un
 
 /** A card's face: its cover ([artUrl] when the caller has a better one), else its mosaic, else its first letter. */
 @Composable
-internal fun CardFace(c: MusicCard, large: Boolean = false, artUrl: String? = null) {
+internal fun CardFace(c: MusicCard, large: Boolean = false, artUrl: String? = null, px: Int? = null) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text(c.title.take(1).uppercase(), fontSize = if (large) 48.sp else 32.sp, color = AppColors.TextSecondary, maxLines = 1, softWrap = false)
         val art = artUrl ?: (if (large) c.art?.large else c.cover)
-        if (art != null) AsyncImage(art, c.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        else Mosaic(c.mosaic, Modifier.fillMaxSize())
+        if (art != null) AsyncImage(sizedArt(art, px), c.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else Mosaic(c.mosaic, Modifier.fillMaxSize(), px)
     }
+}
+
+/** [url] decoded at [px] square under the rows' picture key (what the look-ahead loads), or as is with no size. */
+@Composable
+private fun sizedArt(url: String, px: Int?): Any {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return remember(url, px) { if (px == null || px <= 0) url else io.github.petebutty.viewarr.ui.common.posterRequest(context, url, px, px) }
 }
 
 /** Four covers as a 2×2 grid; fewer than four, the first fills the space; none, nothing. */
 @Composable
-internal fun Mosaic(urls: List<String>, modifier: Modifier) {
+internal fun Mosaic(urls: List<String>, modifier: Modifier, px: Int? = null) {
     when {
         urls.isEmpty() -> Unit
-        urls.size < 4 -> AsyncImage(urls[0], null, contentScale = ContentScale.Crop, modifier = modifier)
+        urls.size < 4 -> AsyncImage(sizedArt(urls[0], px), null, contentScale = ContentScale.Crop, modifier = modifier)
         else -> Column(modifier) {
             repeat(2) { r ->
                 Row(Modifier.weight(1f).fillMaxWidth()) {
-                    repeat(2) { k -> AsyncImage(urls[r * 2 + k], null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxHeight()) }
+                    // (Each quarter at a quarter's size, not the whole card's.)
+                    repeat(2) { k -> AsyncImage(sizedArt(urls[r * 2 + k], px?.let { it / 2 }), null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxHeight()) }
                 }
             }
         }

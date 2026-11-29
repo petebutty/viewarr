@@ -382,10 +382,10 @@ class XtreamClient @Inject constructor(private val client: OkHttpClient, private
             var t = name.trim()
                 .replace(LANG_BARS, "")          // "|EN| Name"
                 .replace(LANG_DASH, "")          // "EN - Name", "NF - Name"
-            while (true) { val n = t.replace(END_TAG, "").replace(END_QUALITY, ""); if (n == t || n.isBlank()) break; t = n }
+            while (true) { val n = t.replace(END_TAG, "").replace(END_QUALITY, "").replace(END_DASH_YEAR, ""); if (n == t || n.isBlank()) break; t = n }
             return t.trim()
         }
-        fun yearIn(name: String): Int? = YEAR.find(name)?.groupValues?.get(1)?.toIntOrNull()
+        fun yearIn(name: String): Int? = (YEAR.find(name) ?: DASH_YEAR.find(name.trim()))?.groupValues?.get(1)?.toIntOrNull()
 
         // cleanTitle's patterns, made once (it runs for every title of a 20,000-title catalogue).
         private val LANG_BARS = Regex("^\\|[A-Z]{2,5}\\|\\s*")
@@ -395,5 +395,9 @@ class XtreamClient @Inject constructor(private val client: OkHttpClient, private
         // …and bare quality words left at the end: "Name 4K", "Name UHD HDR" (they stopped TMDB finding it).
         private val END_QUALITY = Regex("\\s+(4K|UHD|FHD|HD|SD|HDR|HDR10|DV|HEVC|H265|2160p|1080p|720p)$", RegexOption.IGNORE_CASE)
         private val YEAR = Regex("\\((\\d{4})\\)")
+        // A year after a dash at the end: "EN - Street Fighter - 2026" (some providers name films so; with it left on,
+        // TMDB never matched them and they had no story or wide picture. 2026-11-29).
+        private val END_DASH_YEAR = Regex("\\s+[-–]\\s*(19|20)\\d{2}\\s*$")
+        private val DASH_YEAR = Regex("\\s[-–]\\s*((?:19|20)\\d{2})\\s*$")
     }
 }

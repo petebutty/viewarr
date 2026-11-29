@@ -96,6 +96,8 @@ enum class BtnAction(val label: String) {
     Music("Music"),
     Settings("Settings"),
     Exit("Exit Viewarr"),
+    /** Previewarr: its home screen (the channel carries on in the corner). */
+    Home("Home screen"),
 }
 
 object ButtonMap {
@@ -128,7 +130,8 @@ object ButtonMap {
     val actions: Map<BtnScreen, List<BtnAction>> = mapOf(
         BtnScreen.Guide to listOf(BtnAction.Nothing, BtnAction.Watch, BtnAction.WatchInGuide, BtnAction.RecordOptions, BtnAction.RecordNow, BtnAction.Description, BtnAction.StartOver,
             BtnAction.GroupsMenu, BtnAction.MainMenu, BtnAction.FullScreen, BtnAction.Now, BtnAction.PageUp, BtnAction.PageDown, BtnAction.Earlier,
-            BtnAction.Later, BtnAction.DayBack, BtnAction.DayForward, BtnAction.Stop) + pages,
+            BtnAction.Later, BtnAction.DayBack, BtnAction.DayForward, BtnAction.Stop) + pages +
+            (if (io.github.petebutty.viewarr.BuildConfig.LAUNCHER) listOf(BtnAction.Home) else emptyList()),
         BtnScreen.Live to listOf(BtnAction.Nothing, BtnAction.Controls, BtnAction.Banner, BtnAction.ChannelList, BtnAction.GroupsMenu, BtnAction.MainMenu,
             BtnAction.Guide, BtnAction.NextChannel, BtnAction.PrevChannel, BtnAction.BrowseNext, BtnAction.BrowsePrev, BtnAction.LastChannel, BtnAction.SkipBack, BtnAction.SkipForward,
             BtnAction.PlayPause, BtnAction.GoLive, BtnAction.StartOver, BtnAction.Description, BtnAction.AudioSubs, BtnAction.RecordNow,
@@ -232,7 +235,12 @@ object ButtonMap {
     )
 
     fun default(s: RemoteSettings, screen: BtnScreen, press: BtnPress): BtnAction =
-        defaults[screen to press] ?: native(s, screen, press) ?: BtnAction.Nothing
+        // Previewarr's guide (2026-11-28): Back is the channel full screen, as in most TV apps; holding Back is home.
+        if (homeHold(screen, press)) BtnAction.Home
+        else defaults[screen to press] ?: native(s, screen, press) ?: BtnAction.Nothing
+
+    private fun homeHold(screen: BtnScreen, press: BtnPress) =
+        io.github.petebutty.viewarr.BuildConfig.LAUNCHER && screen == BtnScreen.Guide && press == BtnPress.BackHold
 
     /**
      * What [press] does on [screen], when it isn't the app's own handling of it (null: let that run). A free press
@@ -252,6 +260,12 @@ object ButtonMap {
     /** What [press] does on [screen] with these settings. */
     fun action(s: RemoteSettings, screen: BtnScreen, press: BtnPress): BtnAction {
         val a = chosen(s, screen, press)
+        // Previewarr's guide: with a channel playing, Back goes to it full screen, so the way home has to be on a button.
+        // Holding Back keeps it unless another button there is set to Home screen ("Back to full screen" on the hold is
+        // what a tap does already, so it counts as not set). No setting can leave the guide with no way home.
+        if (homeHold(screen, press) && a != BtnAction.Home && (a == BtnAction.FullScreen ||
+                presses[screen].orEmpty().none { it != press && claimedBy(s, it) == null && chosen(s, screen, it) == BtnAction.Home }))
+            return BtnAction.Home
         // OK keeps the screen's core job unless another button has it, so no setting can lock you out of it.
         val need = core[screen] ?: return a
         if (press == BtnPress.Ok && a !in need && !coreElsewhere(s, screen, need))

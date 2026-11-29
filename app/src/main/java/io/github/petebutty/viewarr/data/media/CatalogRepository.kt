@@ -634,6 +634,29 @@ class CatalogRepository @Inject constructor(
         }.onFailure { android.util.Log.w("JustAdded", "couldn't share with the plugin: ${it.message}") }
     }
 
+    @Volatile private var justAddedRead: Triple<String, Long, io.github.petebutty.viewarr.data.remote.services.JsonResponse>? = null
+    private val justAddedLock = kotlinx.coroutines.sync.Mutex()
+
+    /** The plugin's Just added lists: the copy kept on this box while it's under 12 hours old, else read again. */
+    private suspend fun justAddedFromServer(s: io.github.petebutty.viewarr.data.session.Session): io.github.petebutty.viewarr.data.remote.services.JsonResponse? = justAddedLock.withLock {
+        val now = System.currentTimeMillis()
+        val keep = 12 * 3_600_000L
+        // (Per server and user: each user's app data is their own. Code review, 2026-11-29.)
+        val who = s.serverUrl + "|" + s.username
+        justAddedRead?.takeIf { it.first == who && now - it.second < keep }?.let { return@withLock it.third }
+        val prefs = appContext.getSharedPreferences("just_added_server", android.content.Context.MODE_PRIVATE)
+        if (prefs.getString("server", null) == who && now - prefs.getLong("at", 0L) < keep) {
+            val saved = prefs.getString("body", null)?.let { runCatching { http.json.parseToJsonElement(it) }.getOrNull() }
+            if (saved != null) return@withLock io.github.petebutty.viewarr.data.remote.services.JsonResponse(200, saved).also { justAddedRead = Triple(who, prefs.getLong("at", 0L), it) }
+        }
+        val got = runCatching { http.get(s.serverUrl.trimEnd('/') + "/api/accounts/users/me/app-data/viewarr_just_added/", mapOf("X-API-Key" to s.apiKey)) }.getOrNull()
+        // (Only a real answer is kept: no plugin copy, or a failed read, is asked again next time.)
+        if (got != null && got.ok && got.body != null) {
+            justAddedRead = Triple(who, now, got)
+            prefs.edit().putString("server", who).putLong("at", now).putString("body", got.body.toString()).apply()
+        }
+        got
+    }
     private suspend fun justAddedRows(a: Accounts, type: MediaType): List<MediaRow> {
         // Switched off in the Viewarr plugin: no Just added rows for the house (and no fetching of our own).
         if (io.github.petebutty.viewarr.data.sync.ServerSports.offInPlugin(io.github.petebutty.viewarr.data.sync.ServerSports.F_JUST)) return emptyList()
@@ -642,7 +665,10 @@ class CatalogRepository @Inject constructor(
         // (2026-11-24: JustWatch refuses Dispatcharr's VPN address with 403, so the plugin's copy never came; the TVs
         // ask from the house's own connection.)
         val s = sessions.session.first()?.takeIf { !it.isDirect }
-        val r = s?.let { runCatching { http.get(it.serverUrl.trimEnd('/') + "/api/accounts/users/me/app-data/viewarr_just_added/", mapOf("X-API-Key" to it.apiKey)) }.getOrNull() }
+        // (The plugin's copy changes once a day: read from the server at most every 12 hours and kept on the box, so
+        // neither a page opening nor a restart asks again. It was read for every row of every page, ~90 KB a time.
+        // 2026-11-28.)
+        val r = s?.let { justAddedFromServer(it) }
         val o = (r?.body as? JsonObject)?.takeIf { r.ok && (it["at"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull()?.let { at -> System.currentTimeMillis() / 1000 - at < 3 * 86_400 } == true }
             ?: JustAddedLocal.lists(appContext, http)?.also { mine -> if (s != null) shareJustAdded(s, mine) } ?: return emptyList()
         if (o.int("v") != 1) return emptyList()
@@ -2278,13 +2304,19 @@ class CatalogRepository @Inject constructor(
         if (dispatcharrVod() != null) {
             // Opened from the IPTV library: its id is in the key. Otherwise look the title up by name, then match TMDB.
             val direct = item.key.takeIf { it.startsWith("xc:") }?.substringAfterLast(':')?.toIntOrNull()
-            val id = direct ?: run {
-                val hits = dvodGet(dvodPath(item.type), mapOf("name" to item.title, "page_size" to "50"))?.array("results").orEmpty()
-                hits.firstOrNull { h -> item.tmdbId != null && (h.str("tmdb_id")?.toIntOrNull() ?: h.int("tmdb_id")) == item.tmdbId }?.int("id")
+            // (The answer, found or not, remembered for a while: VodIdMemory.)
+            val memKey = VodIdMemory.key(item.type, item.title, item.year, item.tmdbId)
+            val id = direct ?: VodIdMemory.get(appContext, memKey)?.let { if (it < 0) return emptyList() else it } ?: run {
+                val found = dvodGet(dvodPath(item.type), mapOf("name" to item.title, "page_size" to "50"))?.array("results")
+                val hits = found.orEmpty()
+                val hit = hits.firstOrNull { h -> item.tmdbId != null && (h.str("tmdb_id")?.toIntOrNull() ?: h.int("tmdb_id")) == item.tmdbId }?.int("id")
                     ?: hits.firstOrNull { h ->
                         XtreamClient.cleanTitle(h.str("name").orEmpty()).equals(item.title, ignoreCase = true) &&
                             (item.year == null || h.int("year") == null || h.int("year") == item.year)
                     }?.int("id")
+                // (Only a real answer is remembered: a failed request is asked again next time.)
+                if (found != null) VodIdMemory.put(appContext, memKey, hit)
+                hit
             } ?: return emptyList()
             return listOf(if (item.type == MediaType.Movie) LibraryCopy(PROVIDER, null, "movie:$id:mp4") else LibraryCopy(PROVIDER, null, "series:$id"))
         }
@@ -3685,7 +3717,9 @@ class CatalogRepository @Inject constructor(
             type = type,
             title = XtreamClient.cleanTitle(raw),
             year = j.int("year") ?: XtreamClient.yearIn(raw),
-            poster = j.child("logo").str("url"),
+            // (Dispatcharr's own cached copy first: it fetches the provider's picture once and serves it to every TV,
+            // so a provider image host a box can't reach doesn't leave posters blank. Then the provider's own address.)
+            poster = j.child("logo").let { it.str("cache_url") ?: it.str("url") },
             overview = j.str("description")?.takeIf { it.isNotBlank() },
             rating = j.str("rating")?.toDoubleOrNull(),
             tmdbId = tmdbId,
@@ -3769,9 +3803,10 @@ class CatalogRepository @Inject constructor(
             return coroutineScope {
                 val newest = async { dvodPage(type, mapOf("ordering" to "-created_at", "page_size" to "40"))?.first.orEmpty() }
                 val latest = async { dvodPage(type, dvodOrder(LibrarySort.Released) + mapOf("page_size" to "40"))?.first.orEmpty() }
+                // (By name too: many provider films carry no TMDB id, and those had a blank top panel. 2026-11-29.)
                 listOf(
-                    MediaRow("xc-new-${type.name}", "New $what", enrich(a, newest.await())),
-                    MediaRow("xc-top-${type.name}", "Latest $what releases", enrich(a, latest.await())),
+                    MediaRow("xc-new-${type.name}", "New $what", enrich(a, newest.await(), byName = true)),
+                    MediaRow("xc-top-${type.name}", "Latest $what releases", enrich(a, latest.await(), byName = true)),
                 ).filter { it.items.isNotEmpty() }
             }
         }
@@ -3780,8 +3815,8 @@ class CatalogRepository @Inject constructor(
         val items: List<Pair<MediaItem, Long>> = if (type == MediaType.Movie) films.map { v -> providerFilm(v) to v.added }
         else series.map { v -> providerSeries(v) to v.lastModified }
         if (items.isEmpty()) return emptyList()
-        val newest = enrich(a, items.sortedByDescending { it.second }.map { it.first }.distinctBy { it.key }.take(40))
-        val best = enrich(a, items.map { it.first }.filter { it.rating != null }.sortedByDescending { it.rating }.distinctBy { it.key }.take(40))
+        val newest = enrich(a, items.sortedByDescending { it.second }.map { it.first }.distinctBy { it.key }.take(40), byName = true)
+        val best = enrich(a, items.map { it.first }.filter { it.rating != null }.sortedByDescending { it.rating }.distinctBy { it.key }.take(40), byName = true)
         val what = if (type == MediaType.Movie) "IPTV movies" else "IPTV shows"
         return listOf(
             MediaRow("xc-new-${type.name}", "New $what", newest),
@@ -3940,6 +3975,20 @@ class CatalogRepository @Inject constructor(
         return art
     }
     private val publicArtCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Boolean>>()
+
+    /** A title's poster from TMDB (by its TMDB id, else found by name and year): for a poster that won't load
+     *  (an IPTV provider's broken picture). Null without a TMDB key or when TMDB has none. Asked once per title. */
+    suspend fun tmdbPoster(item: MediaItem): String? {
+        val cacheKey = item.type.name + ":" + (item.tmdbId ?: item.imdbId ?: item.key)
+        tmdbPosterCache[cacheKey]?.let { return it.ifEmpty { null } }
+        val key = store.current().tmdbKey ?: return null
+        val id = runCatching { tmdbIdFor(item) }.getOrNull()
+        val r = id?.let { runCatching { http.get(tmdb.url(if (item.type == MediaType.Movie) "/movie/$it" else "/tv/$it", key), tmdb.headers(key)) }.getOrNull()?.takeIf { x -> x.ok } }
+        val poster = r?.body?.str("poster_path")?.let { "${TMDB_IMG}w342$it" }
+        tmdbPosterCache[cacheKey] = poster ?: ""
+        return poster
+    }
+    private val tmdbPosterCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /**
      * A streaming service's or TV network's logo from TMDB (the same ids Viewarr's AIOMetadata catalogues use), by the

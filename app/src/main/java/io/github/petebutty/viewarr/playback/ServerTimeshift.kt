@@ -65,6 +65,8 @@ class ServerTimeshift(private val http: HttpJson) {
 
     private val tvId = java.util.UUID.randomUUID().toString().replace("-", "").take(12)
     private var buffer: Buffer? = null
+    /** The channel whose buffer was last logged as ready (logged once per channel). */
+    private var loggedReady: String? = null
     private var asked: Want? = null
     private var askedAt = 0L
     private var stableSince = 0L
@@ -164,7 +166,8 @@ class ServerTimeshift(private val http: HttpJson) {
         val windowMs = (v.long("window_s") ?: 7200L) * 1000
         val fresh = buffer?.url != url
         buffer = Buffer(want.channelId, want.key, want.session.serverUrl.trimEnd('/') + url, (b.long("started_at") ?: 0L) * 1000, windowMs, now)
-        if (fresh) Log.i(TAG, "buffer ready for ${want.key}")
+        // (Once per channel: the buffer's address can change at each keep-alive, and it was logged every 20 s.)
+        if (fresh && loggedReady != want.key) { loggedReady = want.key; Log.i(TAG, "buffer ready for ${want.key}") }
     }
 
     // ---------------------------------------------------------------- what the player asks

@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -284,10 +285,69 @@ class PlaybackViewModel @Inject constructor(
     private fun results(body: JsonElement?): List<JsonElement> = (body as? JsonArray)?.toList() ?: body.array("results")
     /** A channel's stream ids, from its detail. */
     private fun streamIds(detail: JsonElement?): List<Int> = detail.array("streams").mapNotNull { (it as? JsonPrimitive)?.content?.toIntOrNull() }
+    /**
+     * Dispatcharr's provider accounts as the checks below read them: each with its profiles' limits and how many
+     * connections are in use now. The accounts and limits come from the copy kept on the box (ProviderList: read from
+     * the server once or twice a day, or when the user refreshes the channels); the connections in use are counted
+     * from the small live status call, so nothing big is fetched on a channel change.
+     */
+    @Volatile private var accountsKept: Triple<String, Long, JsonArray>? = null
+    private val accountsLock = kotlinx.coroutines.sync.Mutex()
+    private suspend fun accounts(s: Session): io.github.petebutty.viewarr.data.remote.services.JsonResponse {
+        val list = accountsLock.withLock { accountList(s) } ?: return io.github.petebutty.viewarr.data.remote.services.JsonResponse(0, null)
+        // In use now, per provider profile: one connection for each channel running on the server.
+        val running = runCatching { http.get(api(s, "proxy/ts/status"), apiHeaders(s)).body.array("channels") }.getOrDefault(emptyList())
+        val inUse = running.mapNotNull { it.int("m3u_profile_id") }.groupingBy { it }.eachCount()
+        val live = JsonArray(list.map { a ->
+            buildJsonObject {
+                (a as JsonObject).forEach { (k, v) -> if (k != "profiles") put(k, v) }
+                put("profiles", JsonArray(a.array("profiles").map { p ->
+                    buildJsonObject {
+                        (p as JsonObject).forEach { (k, v) -> put(k, v) }
+                        put("current_viewers", JsonPrimitive(inUse[p.int("id")] ?: 0))
+                    }
+                }))
+            }
+        })
+        return io.github.petebutty.viewarr.data.remote.services.JsonResponse(200, live)
+    }
+
+    /** The accounts (id, name, each profile's id, whether it's on and its limit): kept in memory and on the box. */
+    private suspend fun accountList(s: Session): JsonArray? {
+        val now = System.currentTimeMillis()
+        fun fresh(at: Long) = now - at < ProviderList.KEEP_MS && at >= ProviderList.asked
+        accountsKept?.takeIf { it.first == s.serverUrl && fresh(it.second) }?.let { return it.third }
+        val prefs = context.getSharedPreferences(ProviderList.PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString("server", null) == s.serverUrl && fresh(prefs.getLong("at", 0L))) {
+            (prefs.getString("body", null)?.let { runCatching { http.json.parseToJsonElement(it) }.getOrNull() } as? JsonArray)
+                ?.let { accountsKept = Triple(s.serverUrl, prefs.getLong("at", 0L), it); return it }
+        }
+        val r = runCatching { http.get(api(s, "api/m3u/accounts/"), apiHeaders(s)) }.getOrNull()
+        if (r == null || r.code !in 200..299) return accountsKept?.takeIf { it.first == s.serverUrl }?.third
+        // (Only what's used is kept: the full answer carries every account's settings.)
+        val slim = JsonArray(results(r.body).mapNotNull { a ->
+            val id = a.int("id") ?: return@mapNotNull null
+            buildJsonObject {
+                put("id", JsonPrimitive(id)); put("name", JsonPrimitive(a.str("name") ?: "Account $id"))
+                put("profiles", JsonArray(a.array("profiles").mapNotNull { p ->
+                    val pid = p.int("id") ?: return@mapNotNull null
+                    buildJsonObject {
+                        put("id", JsonPrimitive(pid))
+                        put("is_active", JsonPrimitive((p.child("is_active") as? JsonPrimitive)?.content != "false"))
+                        put("max_streams", JsonPrimitive(p.int("max_streams") ?: 0))
+                    }
+                }))
+            }
+        })
+        accountsKept = Triple(s.serverUrl, now, slim)
+        prefs.edit().putString("server", s.serverUrl).putLong("at", now).putString("body", slim.toString()).apply()
+        return slim
+    }
     /** Provider account id → name (asked once, then kept). */
-    private suspend fun providerNames(s: Session): Map<Int, String> = providers ?: results(http.get(api(s, "api/m3u/accounts/"), apiHeaders(s)).body)
+    private suspend fun providerNames(s: Session): Map<Int, String> = providers ?: results(accounts(s).body)
         .mapNotNull { a -> a.int("id")?.let { id -> id to (a.str("name") ?: "Account $id") } }.toMap()
-        .also { providers = it }
+        // (Kept only when there's something to keep: a failed read once left every provider nameless till a restart.)
+        .also { if (it.isNotEmpty()) providers = it }
 
     /** Loading the Sources list (cancelled by the next load, or leaving: one channel's list never lands on another). */
     private var sourcesJob: Job? = null
@@ -413,7 +473,7 @@ class PlaybackViewModel @Inject constructor(
                 val triedSwap = swapRefused
                 swapRefused = false
                 // Gap-free refused, then fine once the old one was let go: this provider allows fewer than it says.
-                if (stopThenPlay(src, ch, s, url, playingId, viewers) && triedSwap) learnLimit(s, src.provider)
+                if (stopThenPlay(src, ch, s, url, playingId, viewers, freesLine = sameProvider || playingFrom == null) && triedSwap) learnLimit(s, src.provider)
             } finally {
                 switching = false
             }
@@ -476,18 +536,24 @@ class PlaybackViewModel @Inject constructor(
     private var swapRefused = false
 
     /** No line to spare: what's playing let go first, then [src] (a second or two of loading). True: it started. */
-    private suspend fun stopThenPlay(src: LiveSource, ch: ChannelListItem, s: Session, url: String, playingId: String, viewers: Int): Boolean {
+    private suspend fun stopThenPlay(src: LiveSource, ch: ChannelListItem, s: Session, url: String, playingId: String, viewers: Int,
+                                     /** Stopping what's playing frees a line for [src]: the same provider (or not known). */
+                                     freesLine: Boolean = true): Boolean {
         val p = player ?: return false
         quietUntil = System.currentTimeMillis() + 25_000
         p.stop()
         _state.value = PlaybackState.Buffering
         // Stopped in Dispatcharr at once when this TV is its only viewer: left alone it keeps the provider's
         // connection for a grace period, and the new source is refused as over the limit.
-        if (viewers <= 1) stopInDispatcharr(s, playingId)
+        // (Only when it frees [src] a line: from another provider it freed nothing, and Dispatcharr then refused the
+        // channel for about a minute as "closing down", so going back to it when the other source failed sat stuck.
+        // 2026-11-29.)
+        if (viewers <= 1 && freesLine) stopInDispatcharr(s, playingId)
         val free = withTimeoutOrNull(5_000) {
             delay(250)
             while (true) {
-                val gone = runCatching { http.get(api(s, "proxy/ts/status/$playingId"), apiHeaders(s)) }.getOrNull()
+                // (Not stopped, being another provider's: only the new source's line is waited for.)
+                val gone = !freesLine || runCatching { http.get(api(s, "proxy/ts/status/$playingId"), apiHeaders(s)) }.getOrNull()
                     ?.let { it.code == 404 || it.body.str("state") in setOf(null, "unknown", "stopped", "stopping", "error") } ?: true
                 if (gone && (linesFree(s, src.provider) ?: 1) >= 1) break
                 delay(250)
@@ -994,7 +1060,7 @@ class PlaybackViewModel @Inject constructor(
     /** Dispatcharr's count for [provider]: its limit (0: none) and connections in use, over its active profiles. */
     private suspend fun providerCounts(s: Session, provider: String): Pair<Int, Int>? = runCatching {
         if (provider.isEmpty()) return null
-        val r = http.get(api(s, "api/m3u/accounts/"), apiHeaders(s))
+        val r = accounts(s)
         if (r.code !in 200..299) return null
         val acc = results(r.body).firstOrNull { it.str("name") == provider } ?: return null
         val profiles = acc.array("profiles").filter { (it.child("is_active") as? JsonPrimitive)?.content != "false" }
@@ -1156,6 +1222,9 @@ class PlaybackViewModel @Inject constructor(
 
     private fun startCatchup(channel: ChannelListItem, program: GuideProgram, s: Session, offsetMs: Long) {
         seekJob?.cancel(); seekTarget = null
+        // (A start asked for: the watchdog starts counting afresh. Start over at the same offset kept its old best and
+        // was taken for "lost its place", throwing the viewer back. Code review, 2026-11-29.)
+        cuKey = null
         if (serverTs.covers(channel) && shiftToBuffer(channel, program, s, program.startTime + offsetMs)) return
         val length = program.endTime - program.startTime
         val wanted = program.startTime + offsetMs.coerceIn(0, maxOf(0, length - 30_000))
@@ -1207,7 +1276,39 @@ class PlaybackViewModel @Inject constructor(
                     _position.value = (at - c.startTime) to (c.endTime - c.startTime)
                     if (onBuffer) followProgramme(_channel.value, at)
                 }
+                catchupWatch(p, c)
             }
+        }
+    }
+
+    // ---- Provider catch-up that lost its place. The server can close a catch-up stream part-way (seen after 6 to 9
+    // minutes); the player then carries on from the same byte of a new connection, which isn't the same moment of the
+    // programme: the sound went back half a minute and the picture stood still until it caught up (2026-11-28: "the
+    // screen went still for 30+ seconds"). Watched here: the place going backwards, or not moving while it should be
+    // playing, starts the programme again from where it had got to (asked for by its time, which is exact).
+    private var cuKey: Any? = null
+    private var cuBest = 0L
+    private var cuMovedAt = 0L
+    private var cuRestartedAt = 0L
+    private fun catchupWatch(p: ExoPlayer, c: GuideProgram?) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (c == null || onBuffer || seekTarget != null || _mpvLive.value != null) { cuKey = null; return }
+        val key = Triple(c.rowId, catchupOffset, System.identityHashCode(p))
+        val pos = p.currentPosition
+        if (key != cuKey) { cuKey = key; cuBest = pos; cuMovedAt = now; return }
+        val shouldPlay = p.playWhenReady && p.playbackState == Player.STATE_READY
+        val wentBack = pos < cuBest - 2_000
+        val stuck = shouldPlay && now - cuMovedAt > 5_000
+        if (pos > cuBest) { cuBest = pos; cuMovedAt = now }
+        if (!shouldPlay) cuMovedAt = now
+        if ((wentBack || stuck) && now - cuRestartedAt > 20_000) {
+            val ch = _channel.value ?: return
+            val s = session ?: return
+            cuRestartedAt = now
+            Log.w("Playback", "catch-up lost its place (${if (wentBack) "went back ${(cuBest - pos) / 1000} s" else "stood still"}): starting again from where it was")
+            val resumeAt = catchupOffset + cuBest
+            cuKey = null
+            startCatchup(ch, c, s, resumeAt)
         }
     }
 
@@ -1544,7 +1645,7 @@ class PlaybackViewModel @Inject constructor(
         connectionJob = viewModelScope.launch {
             runCatching {
                 val h = apiHeaders(s)
-                val accountsRes = http.get(api(s, "api/m3u/accounts/"), h)
+                val accountsRes = accounts(s)
                 if (accountsRes.code !in 200..299) return@launch
                 val accounts = results(accountsRes.body)
                 // Account id → (name, max, in use); max 0 means no limit.

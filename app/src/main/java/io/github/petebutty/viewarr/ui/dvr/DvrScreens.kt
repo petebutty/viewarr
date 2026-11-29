@@ -123,6 +123,28 @@ class DvrViewModel @Inject constructor(
     }
 
     fun refresh() = viewModelScope.launch { runCatching { repo.refresh() } }
+
+    /**
+     * A series recording's picture, by its title: a recorded episode's TMDB picture when there is one, else looked up on
+     * TMDB once (kept while the app runs). Its cards had none (2026-11-29). Rules that are patterns ("Celtic games")
+     * aren't looked up.
+     */
+    private val _ruleArt = MutableStateFlow<Map<String, String>>(emptyMap())
+    val ruleArt = _ruleArt.asStateFlow()
+    private val ruleArtAsked = HashSet<String>()
+    fun loadRuleArt(rules: List<SeriesRule>, recs: List<DvrRecording>) = viewModelScope.launch {
+        for (r in rules) {
+            val title = r.title.trim()
+            if (title.isEmpty() || title.any { it in "()|\\[]*" } || !ruleArtAsked.add(title)) continue
+            val fromRec = recs.asSequence().filter { it.title.equals(title, ignoreCase = true) }
+                .mapNotNull { RecordingTags.of(appContext, it.id) }.firstNotNullOfOrNull { it.backdrop ?: it.poster }
+            val art = fromRec ?: runCatching { programArt.tmdbFor(title) }.getOrNull()?.let { it.backdrop ?: it.poster }
+            if (art != null) _ruleArt.value = _ruleArt.value + (title to art)
+        }
+    }
+
+    /** Dispatcharr's address (null on a plain IPTV login): for channel logos. */
+    suspend fun serverUrl(): String? = repo.serverUrl()
     fun recordingFor(channelId: Int, p: GuideProgram) = repo.recordingFor(channelId, p)
     fun ruleFor(channel: ChannelListItem, p: GuideProgram) = repo.ruleFor(channel, p)
     fun clearMessage() { _message.value = null }

@@ -144,7 +144,7 @@ private fun MiniBar(position: Long) {
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(s.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(s.artist, fontSize = 12.sp, color = AppColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (MusicPlayer.isPlaying) "Hold Back: Now playing" else "Paused · ⏯ to play", fontSize = 10.sp, color = AppColors.TextSecondary.copy(alpha = 0.8f), modifier = Modifier.padding(top = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (MusicPlayer.isPlaying) "Hold Back: Now playing" else "Paused · ⏯ to play · hold Back: Now playing", fontSize = 10.sp, color = AppColors.TextSecondary.copy(alpha = 0.8f), modifier = Modifier.padding(top = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Progress(position, MusicPlayer.durationMs, Modifier.padding(top = 5.dp).height(3.dp))
         }
         Visualiser(Modifier.width(70.dp).height(44.dp).padding(end = 12.dp), bands = 12, reflection = false)

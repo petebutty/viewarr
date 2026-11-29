@@ -110,6 +110,11 @@ fun TrailerPreview(item: MediaItem?, active: Boolean, trailers: TrailerRepositor
                    audio: Boolean? = null) {
     val pb = LocalPlayback.current
     if (pb.trailerPreview == TrailerPreview.Off || !AppColors.palette.heavyExtras) return
+    // No trailer while the mini player is on (a live channel or a film in the corner): one picture and one sound at a
+    // time. Every trailer that starts by itself comes through here (home's corner, the pages' headers, the posters).
+    // 2026-11-28.
+    @Suppress("NAME_SHADOWING")
+    val active = active && !miniPlayerUp()
     val context = LocalContext.current
     var showing by remember { mutableStateOf(false) }
     var currentId by remember { mutableStateOf<String?>(null) }
@@ -415,3 +420,9 @@ private fun KeyPrompt(key: String, does: String) {
         androidx.tv.material3.Text(does, fontSize = 15.sp, color = Color.White, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
+
+/** A live channel or a film in the mini player (the corner window) now, anywhere in the app. */
+internal fun miniPlayerUp(): Boolean = io.github.petebutty.viewarr.ui.common.LiveBehind.preview ||
+    io.github.petebutty.viewarr.ui.common.LiveBehind.cornerLive || (VodHost.active && VodHost.mini) ||
+    // Music playing: no trailer either. A trailer took the sound and the music stopped for good (2026-11-29).
+    io.github.petebutty.viewarr.playback.MusicPlayer.isPlaying

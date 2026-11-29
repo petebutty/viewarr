@@ -15,6 +15,7 @@ class TvApp : Application(), ImageLoaderFactory {
         // the same moment, Compose threw "reading a state that was created after the snapshot was taken" at start
         // (2026-11-19, the first build with the house sync).
         io.github.petebutty.viewarr.data.sync.WatchSource.known
+        WeakBox.init(this)
     }
 
     /** Posters and backdrops on a 2 GB box: 16-bit bitmaps where possible, a capped memory cache, no crossfade. */
@@ -46,8 +47,10 @@ class TvApp : Application(), ImageLoaderFactory {
     private fun buildLoader(): ImageLoader = ImageLoader.Builder(this)
         .allowRgb565(true)
         .crossfade(false)
-        // 18% of the box's normal allowance, not of the large one the app asks for (that's a safety margin only).
-        .memoryCache { MemoryCache.Builder(this).maxSizeBytes((MemoryBudget.normalBytes * 0.18).toInt()).build() }
+        // 18% of the box's normal allowance, not of the large one the app asks for (that's a safety margin only), and
+        // never more than 64 MB: a box with a raised limit (the AM9's 768 MB) kept ~115 MB of pictures, plus their
+        // copies in graphics memory, on a box with little memory free for video and the system. 2026-11-28.
+        .memoryCache { MemoryCache.Builder(this).maxSizeBytes(minOf(MemoryBudget.normalBytes * 0.18, 64.0 * 1024 * 1024).toInt()).build() }
         .respectCacheHeaders(false)
         // Pictures at the size they're shown (smaller still on weak boxes): smaller downloads and less memory.
         .components { add(io.github.petebutty.viewarr.data.net.SmallerImages) }

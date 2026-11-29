@@ -561,6 +561,8 @@ class GuideViewModel @Inject constructor(
     }
 
     fun refresh() {
+        // (Asked for by the user: the provider list kept on the box is read again too, ProviderList.)
+        io.github.petebutty.viewarr.playback.ProviderList.refreshAsked()
         viewModelScope.launch { sessions.session.first()?.let { repo.sync(it) } }
     }
 

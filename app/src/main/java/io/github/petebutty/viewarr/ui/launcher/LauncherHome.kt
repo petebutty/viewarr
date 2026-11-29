@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.launcher
 
+import io.github.petebutty.viewarr.ui.player.liveVideoSlot
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -192,6 +193,9 @@ internal fun LauncherHome() {
     val playback: io.github.petebutty.viewarr.playback.PlaybackViewModel = hiltViewModel()
     val liveCh by playback.channel.collectAsStateWithLifecycle()
     val liveUp = liveCh != null && !vod.active
+    // (No trailers while the channel's in the corner: TrailerPreview.)
+    androidx.compose.runtime.SideEffect { io.github.petebutty.viewarr.ui.common.LiveBehind.cornerLive = liveUp }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { io.github.petebutty.viewarr.ui.common.LiveBehind.cornerLive = false } }
     // (A film started from here ends the channel: one picture in the corner.)
     LaunchedEffect(vod.active) { if (vod.active && playback.channel.value != null) playback.stop() }
     val nowItem = if (vod.active && vod.mini) vod.source?.item?.invoke() else null
@@ -333,9 +337,21 @@ internal fun LauncherHome() {
     }
     LaunchedEffect(Unit) {
         awaitFrame(); awaitFrame()
-        // (A film in the mini player or a live channel in the corner: its Now playing tile, first.)
+        // (A film in the mini player or a live channel in the corner: its Now playing tile, first; but back from a page
+        // opened from one of the tiles (Music, Recordings…), on that tile again. 2026-11-28: it went to Now playing.)
         val nowUp = (vod.active && vod.mini) || liveUp
-        val back = if (nowUp) null else Launcher.lastFocus?.let { requesters[it] }
+        val fromTile = Launcher.lastFocus?.startsWith("tiles|") == true
+        // (A tile further along the row isn't laid out yet when home comes back: the row is moved to it first, so
+        // there's a tile to put the highlight on.)
+        if (fromTile) {
+            val i = rowItems["tiles"]?.indexOf(Launcher.lastFocus!!.substringAfter('|')) ?: -1
+            if (i >= 0 && requesters[Launcher.lastFocus!!] == null) {
+                runCatching { Launcher.columnState.scrollToItem(0) }
+                Launcher.rowStates["tiles"]?.let { runCatching { it.scrollToItem(i) } }
+                awaitFrame(); awaitFrame()
+            }
+        }
+        val back = if (nowUp && !fromTile) null else Launcher.lastFocus?.let { requesters[it] }
         if (back == null && nowUp) { runCatching { Launcher.columnState.scrollToItem(0) }; Launcher.rowStates["tiles"]?.let { runCatching { it.scrollToItem(0) } }; awaitFrame() }
         if (back == null || runCatching { back.requestFocus() }.isFailure) runCatching { firstTile.requestFocus() }
     }
@@ -382,7 +398,7 @@ internal fun LauncherHome() {
         // The highlighted title's trailer, top right over its picture, once you've stopped on it (Settings →
         // Playback → Trailers, as Viewarr's pages), faded into the page at its left and lower edges.
         HomeTrailer(featuredState, carrying == null, movies)
-        Banner(featuredState, featuredTileState, movies)
+        Banner(featuredState, featuredTileState, movies, beside = (vod.active && vod.mini) || liveUp)
         TopCorner(Modifier.align(Alignment.TopEnd))
         if (liveUp) LiveCorner(playback, Modifier.padding(start = io.github.petebutty.viewarr.ui.theme.CornerPicture.inset.first, top = io.github.petebutty.viewarr.ui.theme.CornerPicture.inset.second))
         tileMenu?.let { t ->
@@ -584,9 +600,11 @@ private fun HomeWallpaper(itemState: androidx.compose.runtime.State<MediaItem?>,
     val icon = tileState.value?.icon
     val tileArt = if (f == null && icon != null) tiles.firstOrNull { it.icon == icon }?.art?.invoke() else null
     LaunchedEffect(f?.key, icon, tileArt) {
+        if (f == null && icon == null) return@LaunchedEffect
+        // (Nothing to show for it, e.g. Now playing or a title with no artwork: no picture, not the last one's.)
         val art = f?.let { it.backdrop ?: it.poster }
             ?: f?.let { runCatching { (if (it.type == MediaType.Show) shows else movies).publicArt(it)?.first }.getOrNull() }
-            ?: tileArt ?: return@LaunchedEffect
+            ?: tileArt
         delay(300); io.github.petebutty.viewarr.ui.theme.Wallpaper.title = art
     }
 }
@@ -604,7 +622,7 @@ private fun HomeTrailer(itemState: androidx.compose.runtime.State<MediaItem?>, a
 
 /** The top of the screen: the highlighted title's picture faded into the background, its name, facts and story. */
 @Composable
-private fun Banner(itemState: androidx.compose.runtime.State<MediaItem?>, tileState: androidx.compose.runtime.State<Tile?>, vm: MediaViewModel) {
+private fun Banner(itemState: androidx.compose.runtime.State<MediaItem?>, tileState: androidx.compose.runtime.State<Tile?>, vm: MediaViewModel, beside: Boolean = false) {
     val item = itemState.value
     val tile = tileState.value
     // (As Viewarr's own banner: the details slide in from the left, easing to a stop, once you've settled on something;
@@ -616,7 +634,9 @@ private fun Banner(itemState: androidx.compose.runtime.State<MediaItem?>, tileSt
     }
     Box(Modifier.fillMaxWidth().height(300.dp)) {
         // (The picture itself is the page's background, appBackground: the same corner artwork as every page.)
-        Column(Modifier.padding(start = 48.dp, top = 54.dp).width(460.dp).graphicsLayer {
+        // ([beside]: a channel or film in the corner window: the details start right of it, not underneath it.
+        // 2026-11-28.)
+        Column(Modifier.padding(start = if (beside) io.github.petebutty.viewarr.ui.theme.Tokens.BesideWindowStart else 48.dp, top = 54.dp).width(460.dp).graphicsLayer {
             val t = anim.value
             compositingStrategy = CompositingStrategy.ModulateAlpha
             alpha = (t * 2.5f).coerceAtMost(1f)
@@ -763,7 +783,13 @@ private fun TitleCard(item: MediaItem, vm: MediaViewModel, modifier: Modifier, o
 internal fun LiveCorner(playback: io.github.petebutty.viewarr.playback.PlaybackViewModel, modifier: Modifier) {
     val version by playback.playerVersion.collectAsStateWithLifecycle()
     val (w, h) = io.github.petebutty.viewarr.ui.theme.CornerPicture.size()
-    Box(modifier.size(w, h).background(Color.Black)) {
+    // The app's one live video view shows here (LiveVideo.kt), rounded like the guide's window (the same 8 dp): no
+    // second view, so coming home from the guide doesn't stop the picture while it's handed over.
+    if (io.github.petebutty.viewarr.ui.player.LiveVideo.hosted) {
+        Box(modifier.size(w, h).liveVideoSlot(8.dp))
+        return
+    }
+    Box(modifier.size(w, h).graphicsLayer { clip = true; shape = RoundedCornerShape(8.dp) }.background(Color.Black)) {
         androidx.compose.ui.viewinterop.AndroidView(
             factory = { ctx ->
                 androidx.media3.ui.PlayerView(ctx).apply {

@@ -430,8 +430,6 @@ object UiOpts {
     const val CATCHUP_ICONS = "catchup_icons"
     /** Guide: the part of an on-now programme that's already gone, shaded. */
     const val GUIDE_SHADE = "guide_shade"
-    /** The TV guide: the rotating glow ring round the highlighted programme (off in Viewarr to start, on in the launcher). */
-    const val GUIDE_GLOW = "guide_glow"
     /** Rows: how much the posters that aren't highlighted fade (0 none … 60%). */
     const val POSTER_DIM = "poster_dim"
     /** Rows: the highlighted poster grows a little. */
@@ -483,7 +481,6 @@ object UiOpts {
     const val TIME_FORMAT = "time_format"
     /** Defaults other than the first choice (anyone who never chose). Stored choices are kept as they are. */
     val defaults = mapOf(
-        GUIDE_GLOW to if (io.github.petebutty.viewarr.BuildConfig.LAUNCHER) 0 else 1, // (Viewarr: off to start, 2026-11-25)
         EVENT_ONLY_LISTED to 1, // off until switched on (2026-11-19: app-side hiding is opt-in)
         POSTER_DIM to 2, // (20% faded to start: 2026-11-18)
         // (The Viewarr look: light glass, as "Info bar: glass" Light was.)
@@ -575,7 +572,6 @@ object UiOpts {
         SET_ROWS_HOME to listOf("Only through their shortcuts", "On the home page too"),
         CATCHUP_ICONS to listOf("Programmes and channels", "Channel names only", "Off", "Highlighted channel only"),
         GUIDE_SHADE to listOf("On", "Off"),
-        GUIDE_GLOW to listOf("On", "Off"),
         POSTER_DIM to listOf("Off", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"),
         POSTER_ZOOM to listOf("Slight", "Off", "More"),
         BANNER_NUMBER to listOf("On", "Off"),

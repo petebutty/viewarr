@@ -92,6 +92,9 @@ internal fun LauncherSettings(session: Session?, onSignOut: () -> Unit) {
     val slide = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(miniUp) { slide.animateTo(if (miniUp) 1f else 0f, androidx.compose.animation.core.tween(350)) }
     val cp = io.github.petebutty.viewarr.ui.theme.CornerPicture
+    // (No film's artwork behind Settings: it showed whatever title was last highlighted, and through the picture in
+    // the corner. Home puts its own back when it comes up again. 2026-11-28.)
+    LaunchedEffect(Unit) { io.github.petebutty.viewarr.ui.theme.Wallpaper.title = null }
     fun pushNow(): Int = with(density) { ((view.width - (cp.size().first + cp.inset.first * 2).toPx()) * slide.value).toInt() }
     androidx.compose.runtime.DisposableEffect(filmUp) {
         val before = cp.pushPx
@@ -128,9 +131,10 @@ internal fun LauncherSettings(session: Session?, onSignOut: () -> Unit) {
         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
-            // How see-through Settings is over the picture: the film shows through at this much.
+            // Settings is cut away over the picture, so the film or channel shows clearly (at 60% the page's background
+            // was drawn over it, and looked like a ghost on the video. 2026-11-28).
             val (w, h) = cp.size()
-            drawRect(Color.Black.copy(alpha = 0.6f * slide.value),
+            drawRect(Color.Black.copy(alpha = slide.value),
                 topLeft = androidx.compose.ui.geometry.Offset(cp.inset.first.toPx() + pushNow(), cp.inset.second.toPx()),
                 size = androidx.compose.ui.geometry.Size(w.toPx(), h.toPx()),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstOut)

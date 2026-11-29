@@ -83,8 +83,10 @@ private fun ExoPlayer.setAudio(on: Boolean) {
 }
 
 /** One window. The first is the main player (the channel you were watching); the rest have their own players. */
-private class Tile(channel: ChannelListItem, val player: ExoPlayer?, val main: Boolean) {
+private class Tile(channel: ChannelListItem, player: ExoPlayer?, val main: Boolean) {
     var channel by mutableStateOf(channel)
+    /** (The main window's follows the main player when that's replaced: another source, a reconnect.) */
+    var player by mutableStateOf(player)
     /** "Loading…", an error, or null while playing. Not used for the main window (the main player says). */
     var status by mutableStateOf<String?>("Loading…")
 }
@@ -111,6 +113,10 @@ fun MultiView(
     val first = mainChannel ?: return
     val tiles = remember { mutableStateListOf(Tile(first, vm.player, main = true)) }
     LaunchedEffect(first) { tiles[0].channel = first }
+    val playerVersion by vm.playerVersion.collectAsStateWithLifecycle()
+    LaunchedEffect(playerVersion) { tiles.firstOrNull { it.main }?.player = vm.player }
+    // The app's one live video view hands the main player over while this is open (LiveVideo.lent).
+    DisposableEffect(Unit) { LiveVideo.lent = true; onDispose { LiveVideo.lent = false } }
     var selected by remember { mutableIntStateOf(0) }
     /** Where focus goes when a pop-up closes (the window it was for, or the one just added). */
     var focusTo by remember { mutableIntStateOf(0) }
@@ -152,6 +158,8 @@ fun MultiView(
         onDispose {
             tiles.filter { !it.main }.forEach { it.player?.release() }
             vm.player?.setAudio(true)
+            // (The main channel's picture back to the app's one live video view, LiveVideo.kt.)
+            LiveVideo.reclaim()
         }
     }
     // Sent to the background: back to one channel (the box shouldn't keep several streams running unseen).

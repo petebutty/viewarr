@@ -87,6 +87,8 @@ internal fun SearchPage(
     onMusic: (io.github.petebutty.viewarr.ui.music.MusicCard) -> Unit = {},
 ) {
     var fieldFocused by remember { mutableStateOf(false) }
+    // (Previewarr: no film's artwork behind Search; it showed whatever title was last highlighted. 2026-11-28.)
+    if (io.github.petebutty.viewarr.ui.launcher.LauncherLook.on) LaunchedEffect(Unit) { io.github.petebutty.viewarr.ui.theme.Wallpaper.title = null }
     // The mic button (it took two Backs to leave: one to the box, one out).
     var micFocused by remember { mutableStateOf(false) }
     // Typing in the box (else read-only: no keyboard just for focus passing through).
@@ -123,8 +125,9 @@ internal fun SearchPage(
     val filter by media.searchFilter.collectAsStateWithLifecycle()
     // Catch-up: its own pill shows only past programmes; All and Live TV show them alongside the rest.
     val catchupOnly = filter == io.github.petebutty.viewarr.ui.media.SearchFilter.Catchup
-    val searchFocus by media.searchFocus.collectAsStateWithLifecycle()
-    val catchupFirst = searchFocus == io.github.petebutty.viewarr.ui.media.SearchFilter.Catchup
+    // Films and shows come first; TV or music only once its pill is chosen (OK), not just passed over on the way along
+    // the pills (that stuck: catch-up stayed on top) or because a channel's name matched. 2026-11-29.
+    val catchupFirst = filter == io.github.petebutty.viewarr.ui.media.SearchFilter.Catchup
     val showTv = filter == io.github.petebutty.viewarr.ui.media.SearchFilter.All || filter == io.github.petebutty.viewarr.ui.media.SearchFilter.LiveTv || catchupOnly
     val showMusic = filter == io.github.petebutty.viewarr.ui.media.SearchFilter.All || filter == io.github.petebutty.viewarr.ui.media.SearchFilter.Music
     val musicVm: io.github.petebutty.viewarr.ui.music.MusicViewModel = hiltViewModel()
@@ -299,13 +302,8 @@ internal fun SearchPage(
                 }
             }
     }
-    val mediaRowsNow by media.rows.collectAsStateWithLifecycle()
-    val q0 = query.trim()
-    val titleHit = mediaRowsNow.rows.any { r -> r.items.any { it.title.equals(q0, ignoreCase = true) } }
-    val musicFirst = searchFocus == io.github.petebutty.viewarr.ui.media.SearchFilter.Music
-    // Live TV / Catch-up looked at: the TV results move above the rest (music too, when its pill is looked at).
-    val tvFirst = musicFirst || searchFocus == io.github.petebutty.viewarr.ui.media.SearchFilter.LiveTv || catchupFirst ||
-        (q0.length >= 2 && !titleHit && (channels.any { it.name.startsWith(q0, ignoreCase = true) } || onTv.any { it.second.title.equals(q0, ignoreCase = true) }))
+    val musicFirst = filter == io.github.petebutty.viewarr.ui.media.SearchFilter.Music
+    val tvFirst = musicFirst || filter == io.github.petebutty.viewarr.ui.media.SearchFilter.LiveTv || catchupFirst
     MediaScreen(
         type = MediaType.Movie,
         focusRequester = rowsFocus,
@@ -453,13 +451,14 @@ internal fun SearchPage(
                         }
                     }
                 }
-                if (tvFirst) {
-                    if (musicFirst && showMusic && query.trim().length >= 2) io.github.petebutty.viewarr.ui.music.MusicSearchResults(query, fieldFree && focusEnabled, onMusic)
-                    tvSections()
-                    if (!musicFirst && showMusic && query.trim().length >= 2) io.github.petebutty.viewarr.ui.music.MusicSearchResults(query, fieldFree && focusEnabled, onMusic)
-                }
             }
         },
+        // TV (and music) first: above the film and show rows, in the list so they scroll with it.
+        searchLead = if (!tvFirst) null else ({ Column(Modifier.padding(horizontal = 48.dp)) {
+            if (musicFirst && showMusic && query.trim().length >= 2) io.github.petebutty.viewarr.ui.music.MusicSearchResults(query, fieldFree && focusEnabled, onMusic)
+            tvSections()
+            if (!musicFirst && showMusic && query.trim().length >= 2) io.github.petebutty.viewarr.ui.music.MusicSearchResults(query, fieldFree && focusEnabled, onMusic)
+        } }),
         searchFooter = if (tvFirst) null else ({ Column(Modifier.padding(horizontal = 48.dp)) { tvSections(); if (showMusic && query.trim().length >= 2) io.github.petebutty.viewarr.ui.music.MusicSearchResults(query, fieldFree && focusEnabled, onMusic) } }),
         vm = media,
     )

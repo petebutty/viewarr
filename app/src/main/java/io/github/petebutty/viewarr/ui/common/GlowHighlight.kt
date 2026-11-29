@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -34,6 +35,8 @@ import io.github.petebutty.viewarr.ui.theme.AppColors
 object GlowClock {
     /** One turn in this long (slow: 2026-11-25 "make rotation slower"). */
     const val TURN_MS = 4_500L
+    /** The ring moves on about this often (30 steps a second). */
+    internal const val STEP_MS = 33L
     var angle by mutableFloatStateOf(0f)
         internal set
     /** Rings showing now: the clock runs only while there's one. */
@@ -46,8 +49,13 @@ fun GlowClockHost() {
     val on = GlowClock.users > 0
     LaunchedEffect(on) {
         if (!on) return@LaunchedEffect
+        // About 30 steps a second, not every frame: at one turn in 4.5 s that's 2.4° a step, still smooth, and half the
+        // redraws (2026-11-28: the ring moving every frame was a large share of the home screen's work on the AM9).
         val start = withFrameMillis { it }
-        while (true) withFrameMillis { t -> GlowClock.angle = ((t - start) % GlowClock.TURN_MS) / GlowClock.TURN_MS.toFloat() * 360f }
+        while (true) {
+            kotlinx.coroutines.delay(GlowClock.STEP_MS - 10)
+            withFrameMillis { t -> GlowClock.angle = ((t - start) % GlowClock.TURN_MS) / GlowClock.TURN_MS.toFloat() * 360f }
+        }
     }
 }
 
@@ -61,7 +69,8 @@ fun Modifier.glowHighlight(on: Boolean, shape: Shape, grow: Float = 1f): Modifie
     if (on && moving) DisposableEffect(Unit) { GlowClock.users++; onDispose { GlowClock.users-- } }
     val accent = AppColors.Accent
     val ring = remember { GlowRingPaint() }
-    drawWithContent {
+    // A turning ring on a layer of its own (with its card): each step redraws only this card, not the page round it.
+    (if (on && moving) Modifier.graphicsLayer() else Modifier).drawWithContent {
         drawContent()
         if (on) ring.draw(this, shape, grow, accent, if (moving) GlowClock.angle else 0f)
     }

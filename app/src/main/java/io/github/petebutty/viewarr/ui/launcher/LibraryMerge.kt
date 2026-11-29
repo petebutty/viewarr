@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -386,12 +387,16 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
     var menuFor by remember { mutableStateOf<MediaItem?>(null) }
     // Rested on a poster for a moment: its card (InfoCard). Gone as soon as the highlight moves.
     var cardFor by remember { mutableStateOf<MediaItem?>(null) }
-    LaunchedEffect(focused?.key, cellOn, panel, holdLetter) {
-        cardFor = null
-        val f = focused ?: return@LaunchedEffect
-        if (details || cellOn < 0 || panel != null || holdLetter != null) return@LaunchedEffect
-        kotlinx.coroutines.delay(CARD_AFTER_MS)
-        cardFor = f
+    // (The highlight read here, not by the page: read by the page, the whole wall was rebuilt on every press.
+    // 2026-11-29.)
+    LaunchedEffect(Unit) {
+        snapshotFlow { Triple(focused?.key, cellOn, details || panel != null || holdLetter != null) }.collectLatest { (_, c, busy) ->
+            cardFor = null
+            val f = focused ?: return@collectLatest
+            if (busy || c < 0) return@collectLatest
+            kotlinx.coroutines.delay(CARD_AFTER_MS)
+            cardFor = f
+        }
     }
     // Surprise me: the poster to go to once the wall has it.
     var goTo by remember { mutableStateOf<Int?>(null) }
@@ -418,7 +423,7 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
         if (count == 0 || (landed && (barOn || railOn))) return@LaunchedEffect
         focusAt(LauncherLibrary.index)
     }
-    LaunchedEffect(focused?.key) { focused?.backdrop?.let { kotlinx.coroutines.delay(300); io.github.petebutty.viewarr.ui.theme.Wallpaper.title = it } }
+    LaunchedEffect(Unit) { snapshotFlow { focused }.collectLatest { f -> f?.let { kotlinx.coroutines.delay(300); io.github.petebutty.viewarr.ui.theme.Wallpaper.title = it.backdrop } } }
     LaunchedEffect(goTo, m.version, count > 0) { val g = goTo ?: return@LaunchedEffect; if (count > 0) { goTo = null; focusAt(g.coerceAtMost(count - 1)) } }
     val shownLetter by remember(m.version) {
         derivedStateOf { m.items.getOrNull(gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.index ?: 0)?.title?.let { firstLetter(it) } }
@@ -504,15 +509,13 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
                             }
                         }
                     }
-                    Text(
+                    MergeLine({
                         when {
                             m.done && count == 0 && (m.query.active > 0 || m.query.text.isNotEmpty()) -> "Nothing in these libraries matches."
                             m.done && count == 0 -> "Nothing in these libraries."
                             else -> focused?.let { "${it.title}   ${metaLine(it)}" } ?: " "
-                        },
-                        fontSize = 14.sp, color = AppColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 48.dp, end = 48.dp, top = 8.dp, bottom = 6.dp),
-                    )
+                        }
+                    }, Modifier.padding(start = 48.dp, end = 48.dp, top = 8.dp, bottom = 6.dp))
                 }
             }
             Row(Modifier.fillMaxWidth().weight(1f)) {
@@ -603,7 +606,7 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
                     )
                 }
                 // Details view: the highlighted title's details beside the posters (LibraryCard.kt).
-                if (details) DetailsPanel(focused?.takeIf { cellOn >= 0 || landed }, if (focused?.type == MediaType.Show) shows else movies, Modifier.weight(0.72f).fillMaxHeight())
+                if (details) MergeDetails({ focused?.takeIf { cellOn >= 0 || landed } }, { if (it?.type == MediaType.Show) shows else movies }, Modifier.weight(0.72f).fillMaxHeight())
             }
         }
         // Moving along the A–Z strip: the letter, big, so you can see where you're going.
@@ -611,7 +614,7 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
             Modifier.align(Alignment.Center).size(140.dp).background(AppColors.Panel.copy(alpha = 0.92f), RoundedCornerShape(24.dp)),
             contentAlignment = Alignment.Center,
         ) { Text((holdLetter ?: railLetter).toString(), fontSize = 72.sp, fontWeight = FontWeight.Bold, color = AppColors.Accent, maxLines = 1, softWrap = false) }
-        InfoCard(cardFor.takeIf { menuFor == null }, atEnd = cellOn < 0 || cellOn % cols < cols / 2, vm = movies)
+        MergeInfoCard({ cardFor.takeIf { menuFor == null } }, { cellOn < 0 || cellOn % cols < cols / 2 }, movies)
         menuFor?.let { WallMenu(it, movies, shows) { menuFor = null } }
         // A filter's choices, from every library here.
         panel?.let { label ->
@@ -664,3 +667,19 @@ internal fun holdKey(e: androidx.compose.ui.input.key.KeyEvent, letter: Char?, a
     }
     return true
 }
+
+// The parts that follow the highlight, each reading it itself (passed as a lambda): a press then redraws only them, not
+// the whole merged wall (as the library's own wall, LibraryPages. 2026-11-29).
+@Composable
+private fun MergeLine(text: () -> String, modifier: Modifier) =
+    Text(text(), fontSize = 14.sp, color = AppColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+
+@Composable
+private fun MergeDetails(item: () -> MediaItem?, vmFor: (MediaItem?) -> MediaViewModel, modifier: Modifier) {
+    val shown = settledItem(item)
+    DetailsPanel(shown, vmFor(shown), modifier)
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.MergeInfoCard(item: () -> MediaItem?, atEnd: () -> Boolean, vm: MediaViewModel) =
+    InfoCard(item(), atEnd = atEnd(), vm = vm)

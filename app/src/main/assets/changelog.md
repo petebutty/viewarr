@@ -1,10 +1,37 @@
 # Viewarr changelog (built by tools/changelog.py from the GitHub releases; don't edit by hand)
 
-## 0.30.0 · 28 Nov 2026
+## 0.30.1 · 29 Nov 2026
 
-Previewarr 0.30.0 and Previewarr Mobile 0.30.0: a Details view and pinned libraries on the TV, colours for the TV guide, and a Home page on your phone. Viewarr has no update this time.
+Viewarr 0.30.1 and Previewarr 0.30.1: smoother live TV, a quicker guide and libraries, and a round of fixes.
+
+### Viewarr
+- **Live TV keeps playing as you move about**: no pause between the guide, full screen and other pages; the guide window has rounded corners
+- **Smoother browsing**: the TV guide's top panel catches up once you stop moving fast; library walls fill in the details when you rest on a title; Music rows slide, with covers loaded ahead; More like this slides too
+- **Search**: films and shows come first, and every result can be scrolled to. Live TV, catch-up or music go first when you choose their filter
+- **IPTV films and shows** have their picture, description and rating
+- **Multi-view**: fixed the first window going green or stuttering
+- **Catch-up** picks up where it was if the stream loses its place; a failed backup source no longer leaves a channel stuck for a minute
+- **Recordings**: sport shows its channel's logo, series recordings have a picture
+- **Music**: no trailers while music plays; the album's cover beside the corner window
+- The guide's description stays on screen with the menu open
+- **Less data and memory**: with the Viewarr plugin 0.6.15 the guide gets its pictures in one list; Just added and the provider list are kept for 12 hours; a background sync no longer re-downloads everything every 20 minutes
+- On a box with little memory, Viewarr suggests Low-memory mode once
 
 ### Previewarr (preview)
+- Everything above, and:
+- **TV guide: Back for full screen, hold Back for home**. The guide also opens on the channel you're watching. Both are shown in Settings → Remote buttons
+- The mini player always has rounded corners
+- **Music**: the paused card says hold Back opens Now playing
+- The mic no longer starts listening each time the app opens
+
+Viewarr: Downloader code **7623981**, or download `viewarr.apk` below.
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+
+## 0.30.0 · 28 Nov 2026
+
+### Previewarr
+Previewarr 0.30.0 (preview), built from the same code as Viewarr. Viewarr itself has no update this time.
+
 - **Library: Details view**: four posters across with a panel beside them for the highlighted title (its picture and logo, year, length, seasons, genres, what's left to watch and the summary). **View: Wall** on the library's top row switches back to a full screen of posters
 - **Pin libraries to the home screen**: hold OK on a library on the Library page → **Pin to home screen**. It joins the home screen's tiles after the streaming services and opens straight into that library. Hold OK on it at home to move or unpin it
 - **Remove from Continue watching**: hold OK on any film or show in Continue watching. It comes off at the source too (Plex, Jellyfin / Emby and Trakt), so other apps drop it as well; watching it again brings it back
@@ -14,7 +41,15 @@ Previewarr 0.30.0 and Previewarr Mobile 0.30.0: a Details view and pinned librar
 - If a film's sound keeps failing on the built-in player, Previewarr carries on in the backup player by itself
 - The Hardware video path option is gone (it could leave some boxes without sound until they were restarted)
 
-### Previewarr Mobile (preview)
+Install: Downloader code **6733457**, or download `previewarr.apk` below.
+
+On a phone or tablet: **Previewarr Mobile**, https://github.com/petebutty/previewarr-mobile/releases
+
+Full guide: https://github.com/petebutty/viewarr/blob/main/docs/PREVIEWARR.md
+
+### Previewarr Mobile
+Previewarr Mobile 0.30.0 (preview), built from the same code as Viewarr and Previewarr.
+
 - **Home**: Previewarr Mobile now opens on a Home page, with rows that show when there's something in them: Continue watching, what's on now on your favourite channels, your teams' next games, today's recordings, your streaming services and what's newly added. The bar along the bottom is Home · Live TV · Films · Shows · Music · Recordings
 - **Remove from Continue watching**: long press a card in Continue watching. It comes off at the source too (Plex, Jellyfin / Emby and Trakt); **Drop show** is there for shows
 - **Sports**: your teams' fixtures and next games, from My teams on Home (choose teams in Settings → Sports)
@@ -23,8 +58,9 @@ Previewarr 0.30.0 and Previewarr Mobile 0.30.0: a Details view and pinned librar
 - **Where it is**: a title's About says which of your libraries and servers have it
 - **Catch-up**: tap or drag along the bar to move through a catch-up programme
 
-Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
-Previewarr Mobile: Downloader code **9555036** (on a phone, open aftv.news/9555036), or https://github.com/petebutty/previewarr-mobile/releases
+Install: Downloader code **9555036** (or open **aftv.news/9555036** on your phone), or `https://github.com/petebutty/previewarr-mobile/releases/latest/download/previewarr-mobile.apk`, or download `previewarr-mobile.apk` below, and allow your browser to install it.
+
+Guide: https://github.com/petebutty/viewarr/blob/main/docs/PREVIEWARR-MOBILE.md
 
 ## 0.29.9.8 · 27 Nov 2026
 

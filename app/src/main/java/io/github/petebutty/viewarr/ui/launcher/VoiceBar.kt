@@ -52,6 +52,12 @@ object VoiceBar {
     var asks by mutableIntStateOf(0)
         private set
     fun ask() { asks++ }
+    /**
+     * The press last answered. The bar is made again each time the app opens, and it took the count it found (any
+     * press since the app started) for a new press: the mic listened at every opening after one real press
+     * (2026-11-29).
+     */
+    internal var answered = 0
 }
 
 @Composable
@@ -78,7 +84,8 @@ fun VoiceBarHost(modifier: Modifier = Modifier) {
     )
     val asks = VoiceBar.asks
     LaunchedEffect(asks) {
-        if (asks == 0) return@LaunchedEffect
+        if (asks == 0 || asks == VoiceBar.answered) return@LaunchedEffect
+        VoiceBar.answered = asks
         open = true
         voice.heard = ""
         awaitFrame()

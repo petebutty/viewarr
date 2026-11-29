@@ -205,16 +205,21 @@ fun WallpaperLoader() {
     // 3.6 MB bitmaps, the decoded one and the shaded one, so moving along a row kept the memory cleaner busy).
     val spare = androidx.compose.runtime.remember { ArrayList<android.graphics.Bitmap>(3) }
     suspend fun show(layer: PictureLayer, url: String?) {
-        if (url == null) return
         val titleArt = layer === Wallpaper.titleArt
+        // No picture for what's highlighted now: the title artwork goes, rather than the last title's staying behind
+        // (2026-11-28: a title with no artwork, Settings and Search all showed the film last highlighted).
+        if (url == null) { if (titleArt) layer.clear(); return }
         val result = runCatching {
             context.imageLoader.execute(ImageRequest.Builder(context).data(url).size(1280, 720).allowHardware(false)
                 // (The artwork's decoded copy is only an ingredient of the shaded one: kept out of the picture cache, where
                 // each 3.6 MB copy pushed out a dozen posters that then had to load again.)
                 .apply { if (titleArt) memoryCachePolicy(coil.request.CachePolicy.DISABLED) }
                 .build())
-        }.getOrNull() as? SuccessResult ?: return
-        val raw = runCatching { result.drawable.toBitmap() }.getOrNull() ?: return
+        }.getOrNull() as? SuccessResult
+        // (A picture that won't load, e.g. a broken address on the server: the title artwork goes too, rather than
+        // the last title's staying behind. 2026-11-28.)
+        val raw = result?.let { r -> runCatching { r.drawable.toBitmap() }.getOrNull() }
+        if (raw == null) { if (titleArt) layer.clear(); return }
         // The Movies / Shows artwork comes ready-shaded (one picture, drawn once a frame): at 4K the backdrop plus its
         // background colour and two shading gradients were four full-screen passes on every frame of a row's slide,
         // and the graphics chip ran at ~45 ms a frame (2026-11-19: Cinema's slide looked jerky).

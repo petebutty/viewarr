@@ -29,7 +29,6 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.layout
-import io.github.petebutty.viewarr.ui.common.glowHighlight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.aspectRatio
@@ -103,6 +102,8 @@ import io.github.petebutty.viewarr.ui.theme.UiOpts
 import io.github.petebutty.viewarr.ui.theme.Wallpaper
 import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.runtime.snapshotFlow
 import coil.compose.AsyncImage
 import java.time.Instant
 import java.time.ZoneId
@@ -357,7 +358,11 @@ private fun GuideTop(
     serverUrl: String,
     recordedByChannel: Map<Int, List<LongRange>>,
 ) {
-    val cursor = cursorState.value
+    // The top follows the highlight at once for a single press; while presses come quickly (held, or tapped fast) it
+    // catches up a moment after they stop, rather than laying out its title, times and three lines of text again for
+    // every programme passed. (Measured 2026-11-29: a quarter of the guide's moves were late, up to ~110 ms, nearly
+    // all of it this panel and its picture; the grid itself redraws only the two rows concerned.)
+    val cursor = rememberSettledCursor(cursorState)
     val selectedChannel = channels.getOrNull(cursor.row)
     val focused = selectedChannel?.let { GuideViewModel.programAt(programs[it.id].orEmpty(), cursor.focusTime) }
     // The highlighted programme's picture (looked up once you rest on it a moment), else the channel logo.
@@ -368,9 +373,12 @@ private fun GuideTop(
         // The guide's own picture first (from Dispatcharr / the guide source), else a lookup by title.
         // Settings → Appearance → Programme pictures off (or low-memory mode) and no picture wallpaper: none.
         if (!AppColors.palette.guideArt && !wallSelected) { value = null; return@produceState }
-        focused?.image?.let { value = it; return@produceState }
+        // (A moment's rest first even when the picture is known: since the plugin's guide pictures most are, and the
+        // full-screen picture was swapped and faded on every press. 2026-11-29.)
+        val known = focused?.image
         val t = focused?.title ?: run { value = null; return@produceState }
-        delay(350)
+        delay(if (known != null) 300 else 350)
+        if (known != null) { value = known; return@produceState }
         // Dispatcharr's own picture for it (the grid the guide syncs from leaves pictures out), else TMDB by title.
         value = focused?.let { vm.pictureFor(it) } ?: vm.artFor(t)
     }
@@ -581,7 +589,10 @@ private fun InfoPanel(
         else -> 0.dp
     }
     val bannerFits = spare >= 180.dp * 16 / 9 + 16.dp
-    Row(Modifier.fillMaxWidth().height(180.dp)) {
+    // With the menu open the guide slides right by its width, partly off the screen: the panel keeps that much clear at
+    // its end so its text wraps inside what's still visible (the description ran off the edge: 2026-11-29).
+    val pushDp = with(androidx.compose.ui.platform.LocalDensity.current) { io.github.petebutty.viewarr.ui.theme.CornerPicture.pushPx().toDp() }
+    Row(Modifier.fillMaxWidth().padding(end = pushDp).height(180.dp)) {
         Box(
             Modifier
                 .width(320.dp)
@@ -957,7 +968,9 @@ private fun GuideRow(
             shift
         } else null
         Box(Modifier.weight(1f).fillMaxHeight()) {
-        Canvas(Modifier.matchParentSize()) {
+        // (On a layer of its own: the list scrolling moves the row's finished drawing rather than drawing every
+        // programme and name again on each frame of the scroll. 2026-11-28.)
+        Canvas(Modifier.matchParentSize().graphicsLayer()) {
             val pxPerMs = size.width / GuideViewModel.VISIBLE_MS
             val gap = 3.dp.toPx()
             val pad = 8.dp.toPx()
@@ -1061,21 +1074,6 @@ private fun GuideRow(
                 }
             }
         }
-        // The highlighted programme: the rotating glow ring every highlight has (GlowHighlight), round its block.
-        // (Settings → Appearance → TV guide → Glow round the highlight: off in Viewarr to start.)
-        if (focusedP != null && AppColors.palette.opt(UiOpts.GUIDE_GLOW) == 0 && focusedP.endTime > windowStart && focusedP.startTime < windowEnd) {
-            val fp = focusedP
-            Box(Modifier.matchParentSize()) {
-                Box(Modifier.layout { measurable, c ->
-                    val pxPerMs = c.maxWidth.toFloat() / GuideViewModel.VISIBLE_MS
-                    val x0 = (maxOf(fp.startTime, windowStart) - windowStart) * pxPerMs
-                    val x1 = (minOf(fp.endTime, windowEnd) - windowStart) * pxPerMs - 3.dp.toPx()
-                    val w = (x1 - x0).toInt().coerceAtLeast(1)
-                    val placeable = measurable.measure(Constraints.fixed(w, c.maxHeight))
-                    layout(c.maxWidth, c.maxHeight) { placeable.place(x0.toInt(), 0) }
-                }.glowHighlight(true, if (square) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(Tokens.RowRadius)))
-            }
-        }
         // The scrolling name, on its own layer (so each step redraws only it, not the whole row's programmes).
         if (marqueeText != null && marquee != null) Canvas(Modifier.matchParentSize().graphicsLayer()) {
             marqueeRoom.intValue
@@ -1161,3 +1159,25 @@ fun channelLogo(serverUrl: String, channel: ChannelListItem): String? =
     channel.logoUrl ?: channel.logoId?.let { logoUrl(serverUrl, it) }
 
 fun formatNumber(n: Double): String = if (n % 1.0 == 0.0) n.toLong().toString() else n.toString()
+
+/**
+ * [cursorState] as the guide's top shows it: a single press at once; presses coming quickly (within [QUICK_MS] of the
+ * last) shown [SETTLE_MS] after they stop.
+ */
+@Composable
+private fun rememberSettledCursor(cursorState: State<GuideCursor>): GuideCursor {
+    val shown = remember { mutableStateOf(androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { cursorState.value }) }
+    LaunchedEffect(cursorState) {
+        var lastAt = 0L
+        snapshotFlow { cursorState.value }.collectLatest { c ->
+            val t = android.os.SystemClock.uptimeMillis()
+            val quick = t - lastAt < QUICK_MS
+            lastAt = t
+            if (quick) delay(SETTLE_MS)
+            shown.value = c
+        }
+    }
+    return shown.value
+}
+private const val QUICK_MS = 300L
+private const val SETTLE_MS = 150L
