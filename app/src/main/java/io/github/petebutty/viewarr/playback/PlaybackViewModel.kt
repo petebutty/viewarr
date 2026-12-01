@@ -165,8 +165,10 @@ class PlaybackViewModel @Inject constructor(
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             // Providers' archives run a little behind: within ~45 s of now, just play live.
-            if (time >= now - serverTs.liveGap(channel)) { play(channel, s); return@launch }
-            val program = programAt(channel, time) ?: serverTs.standIn(channel, time).takeIf { serverTs.covers(channel) } ?: run { play(channel, s); return@launch }
+            if (time >= now - serverTs.liveGap(channel)) { Log.i("Playback", "rewind to ${(now - time) / 1000} s ago: that close is live"); play(channel, s); return@launch }
+            val program = programAt(channel, time) ?: serverTs.standIn(channel, time).takeIf { serverTs.covers(channel) }
+                ?: run { Log.w("Playback", "rewind to ${(now - time) / 1000} s ago on ${channel.name}: no programme in the guide then (key ${channel.guideKey}): live"); play(channel, s); return@launch }
+            Log.i("Playback", "rewind to ${(now - time) / 1000} s ago: ${program.title}, ${(time - program.startTime) / 1000} s in (catch-up ${channel.catchupDays} d, buffer ${serverTs.covers(channel)})")
             startCatchup(channel, program, s, time - program.startTime)
         }
     }

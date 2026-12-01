@@ -27,6 +27,9 @@ object InfoRows {
         FAVOURITES("favourites", "Favourite channels", "Your ★ favourites, with what's on now.", live = true, film = true),
         ON_NOW("on_now", "On now in this group", "What's on the other channels of the group you're watching.", live = true, film = false),
         COMING_UP("coming_up", "Coming up on this channel", "The next programmes on the channel you're watching.", live = true, film = false),
+        // (Films and shows you play only: they're known by their id, so the cast is right. On live TV the film had to be
+        // guessed from the guide's title, and "It" (1990) got the 2017 film's cast: taken off live TV, 2026-11-30.)
+        CAST("cast", "Cast", "The lead actors of the film or show playing, with their photos. Rest on one and their films and shows are listed in the row below.", live = false, film = true, onFilm = true),
         RECORDINGS("recordings", "Recordings", "Your latest recordings.", live = true, film = true),
         RECENTLY_ADDED("recent_added", "Recently added", "The newest films and shows on your servers.", live = true, film = true),
         WATCHLIST("watchlist", "Your watchlist", "Your Trakt watchlist.", live = true, film = true),
@@ -57,7 +60,10 @@ object InfoRows {
     fun ordered(player: String): List<Kind> {
         val saved = PendingOrder.get("rows_$player", AppColors.palette.barOrder["rows_$player"].orEmpty())
         val all = kinds(player)
-        val base = saved.mapNotNull { id -> all.firstOrNull { it.id == id } } + all.filter { it.id !in saved }
+        // (Cast comes first until you've placed it yourself: it's what's on screen right now, so it's the first row Down
+        // from the buttons, 2026-11-30. The other rows not placed yet follow your saved order, as before.)
+        val lead = all.filter { it == Kind.CAST && it.id !in saved }
+        val base = lead + saved.mapNotNull { id -> all.firstOrNull { it.id == id } } + all.filter { it.id !in saved && it !in lead }
         return base.filter { shown(player, it) } + base.filterNot { shown(player, it) }
     }
 

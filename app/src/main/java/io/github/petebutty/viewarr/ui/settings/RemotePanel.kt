@@ -174,8 +174,9 @@ fun RemoteSettingsScreen(onBack: () -> Unit, vm: RemoteViewModel = hiltViewModel
                     // (Left in the guide and on the first poster work one way since 0.28.3: no choice to make.)
                     screen == io.github.petebutty.viewarr.data.settings.BtnScreen.Guide && press == BtnPress.Left -> Unit
                     screen == io.github.petebutty.viewarr.data.settings.BtnScreen.Pages && press == BtnPress.Back -> {
-                        add(item(place, "Ask to exit, open the menu, or go to the TV guide.", k.MEDIA_BACK, all<MediaBack>(), s.mediaBack))
-                        add(item("In the menu", "Press twice to exit, or close the menu.", k.MENU_BACK, all<MenuBack>(), s.menuBack))
+                        // (Previewarr: Back on a page always goes home, and it has no side menu: no choices to show. 2026-11-30.)
+                        if (!io.github.petebutty.viewarr.BuildConfig.LAUNCHER) add(item(place, "Ask to exit, open the menu, or go to the TV guide.", k.MEDIA_BACK, all<MediaBack>(), s.mediaBack))
+                        if (!io.github.petebutty.viewarr.BuildConfig.LAUNCHER) add(item("In the menu", "Press twice to exit, or close the menu.", k.MENU_BACK, all<MenuBack>(), s.menuBack))
                     }
                     screen == io.github.petebutty.viewarr.data.settings.BtnScreen.Pages && press == BtnPress.Left -> Unit
                     press in bm.presses[screen].orEmpty() -> add(placeRow(screen, press, place))
@@ -199,10 +200,9 @@ fun RemoteSettingsScreen(onBack: () -> Unit, vm: RemoteViewModel = hiltViewModel
         ),
     ) + perButton + listOf(
         SettingCategory(
-            "Other buttons", "Skipping, changing channel quickly, the search button, and spare buttons your remote has.",
+            "Other buttons", "Skipping, the search button, and spare buttons your remote has. (Channel change delay: Live TV → Watching.)",
             listOf(
-                item("Skip size", "How far each skip goes (catch-up, paused live TV, films and recordings).", k.SEEK, all<SeekStep>(), s.seek),
-                optSlider(opts, "Channel change delay", "Zapping through channels: how long one has to stay chosen before Viewarr asks for its stream (Left / Right, a tenth of a second at a time), so passing quickly over channels doesn't use up your provider's connections. No wait: every channel starts at once.", UiOpts.ZAP_DELAY, AppColors.palette.zapDelayMs.toInt() / 100),
+                item("Skip length", "How far each skip goes (catch-up, paused live TV, films and recordings).", k.SEEK, all<SeekStep>(), s.seek),
                 searchItem,
             ) + buttonItems,
         ),

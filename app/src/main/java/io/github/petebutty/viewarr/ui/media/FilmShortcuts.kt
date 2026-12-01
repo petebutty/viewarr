@@ -25,9 +25,11 @@ internal object FilmShortcuts {
     fun downRows(withNext: Boolean = false): List<OsdRow> {
         val next = NextUp.cards().takeIf { NextUp.upcoming.isNotEmpty() && it.isNotEmpty() }?.let { OsdRow(NEXT_TITLE, it) }
         val kinds = InfoRows.active(InfoRows.FILM)
-        val rows = kinds.mapNotNull { k ->
-            if (k == InfoRows.Kind.NEXT) next
-            else PlayerBridge.filmRows.firstOrNull { it.first == k.id }?.second
+        val rows = kinds.flatMap { k ->
+            if (k == InfoRows.Kind.NEXT) listOfNotNull(next)
+            // (Cast: the picked actor's films and shows are a second row, right under it.)
+            else listOfNotNull(PlayerBridge.filmRows.firstOrNull { it.first == k.id }?.second,
+                if (k == InfoRows.Kind.CAST) PlayerBridge.filmRows.firstOrNull { it.first == "cast_films" }?.second else null)
         }
         return if (withNext && next != null && rows.none { it.title == NEXT_TITLE }) listOf(next) + rows else rows
     }

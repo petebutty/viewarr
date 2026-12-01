@@ -1,8 +1,8 @@
 # Shown once, the first time a new version opens (not on a fresh install). Written by tools/changelog.py
 # from the release notes. Lines starting with "- " are the points; the first other line is the heading.
-# hand-written for 0.30.1
-Viewarr 0.30.1: smoother live TV, a quicker guide and libraries, and a round of fixes.
-- Live TV keeps playing as you move between the guide, full screen and other pages
-- Search shows films and shows first, and every result can be scrolled to
-- Multi-view, catch-up and IPTV film pictures fixed
-- Less data and memory used (guide pictures from the Viewarr plugin 0.6.15)
+# hand-written for 0.30.2
+Viewarr 0.30.2: tidier settings, and the guide and info bar changed on the real thing.
+- Customise on the guide: colours, rows and badges, changed as you look at them
+- Customise the info bar: its style, size and buttons, with the bar on screen
+- Settings tidied: plainer names, no doubles; search finds the old names
+- Film ratings in the guide, and the cast under the info bar for films and shows

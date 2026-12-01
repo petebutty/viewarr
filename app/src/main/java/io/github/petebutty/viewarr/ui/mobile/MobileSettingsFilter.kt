@@ -9,11 +9,11 @@ package io.github.petebutty.viewarr.ui.mobile
 internal object MobileSettingsFilter {
     private val hidden = setOf(
         "Appearance/Colours & text/Text size", "Appearance/Colours & text/Clock",
-        "Appearance/Colours & text/App scaling", "Appearance/Colours & text/List scrolling",
-        "Playback/Live TV/Up / Down while watching", "Playback/Live TV/Highlight the corner picture", "Playback/Live TV/Browsing channels",
-        "Playback/Player/Player", "Playback/Player/Video view", "Playback/Player/mpv decoding",
+        "Appearance/Colours & text/Overscan correction", "Appearance/Colours & text/List scrolling",
+        "Playback/Live TV/Up / Down buttons", "Playback/Live TV/Select the mini player", "Playback/Live TV/Browse: change after",
+        "Playback/Player/Player", "Playback/Player/Video output", "Playback/Player/Video decoding (mpv)",
         "Playback/Player/Player controls size", "Playback/Player/Controls stay up for",
-        "Playback/Audio/Surround passthrough", "Playback/Audio/Sound channels",
+        "Playback/Audio/Audio passthrough", "Playback/Audio/Downmix to stereo",
         "Playback/Troubleshooting/Touch controls", "Playback/Troubleshooting/Low-memory mode",
     )
     private val hiddenSections = listOf(

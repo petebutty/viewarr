@@ -280,7 +280,7 @@ fun WallpaperLoader() {
  */
 fun Modifier.appBackground(titleArt: Boolean = false, readable: Boolean = false): Modifier = drawBehind {
     // (Viewarr launcher: always the highlighted title's artwork in the corner, faded in: its one look, LauncherLook.)
-    // (Its TV guide: just its own background colour, Settings → Appearance → TV guide colours.)
+    // (Its TV guide: just its own background colour, Settings → Appearance → Colours.)
     val titleArt = titleArt || (io.github.petebutty.viewarr.ui.launcher.LauncherLook.on && !io.github.petebutty.viewarr.ui.launcher.LauncherLook.liveUp)
     val p = AppColors.palette
     val sh = p.shade

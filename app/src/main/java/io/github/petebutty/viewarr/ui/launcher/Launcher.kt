@@ -149,6 +149,7 @@ internal object Launcher {
         }
         awaitFrame(); awaitFrame(); awaitFrame()
         arriving = false
+        android.util.Log.i("LauncherVeil", "arrived: page=${hs.page} fullscreen=${hs.fullscreen} menu=${hs.menuOpen} customise=${io.github.petebutty.viewarr.ui.guide.GuideCustomise.open}")
     }
 
     // ---- Where you were on the home screen (kept while the app runs, so coming back home lands there) ----
@@ -268,6 +269,14 @@ internal fun LauncherVeil(content: @Composable () -> Unit) {
     val mp by movies.personPage.collectAsState()
     val sp by shows.personPage.collectAsState()
     val hide = Launcher.titleOnly && m == null && s == null && mp == null && sp == null || Launcher.arriving
+    // Never left covered (2026-11-30: a blank page that stayed blank after Customise on the guide, opened from Settings
+    // reached through the guide): whatever was meant to uncover it, six seconds is the limit. Logged, to find the cause.
+    androidx.compose.runtime.LaunchedEffect(hide) {
+        if (!hide) return@LaunchedEffect
+        kotlinx.coroutines.delay(6_000)
+        android.util.Log.w("LauncherVeil", "still covered after 6 s (arriving=${Launcher.arriving} titleOnly=${Launcher.titleOnly}): uncovered")
+        if (Launcher.arriving) Launcher.cover(false) else Launcher.goHome()
+    }
     // (The home screen's background behind them while they're covered.)
     androidx.compose.foundation.layout.Box(
         androidx.compose.ui.Modifier.fillMaxSize()

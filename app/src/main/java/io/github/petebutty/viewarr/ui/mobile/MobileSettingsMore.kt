@@ -410,7 +410,7 @@ internal fun MobileSearchSettings(onBack: () -> Unit) {
     val hits = if (words.isEmpty()) emptyList() else pages.flatMap { id ->
         val title = SettingsMap.page(id).title
         SettingsMap.categories(id, pool).flatMap { c ->
-            c.items.filter { s -> val t = (s.title + " " + s.description + " " + c.name).lowercase(); words.all { it in t } }.map { "$title › ${c.name}" to it }
+            c.items.filter { s -> val t = (s.title + " " + s.description + " " + c.name + " " + SettingsMap.oldNames[s.title].orEmpty()).lowercase(); words.all { it in t } }.map { "$title › ${c.name}" to it }
         }
     }.distinctBy { it.second.title + it.first }.take(60)
     PhonePage("Search settings", onBack) {

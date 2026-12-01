@@ -9,44 +9,53 @@ import io.github.petebutty.viewarr.ui.theme.UiOpts
 
 /**
  * The launcher build's one look: no themes or wallpapers to choose. A dark background with the highlighted title's
- * artwork in the top-right corner, faded into it, behind every page (appBackground); the orange highlight. The
- * colour, wallpaper and glass-colour settings aren't listed (SettingsMap); whatever was chosen in them is ignored.
+ * artwork in the top-right corner, faded into it, behind every page (appBackground); the orange highlight unless
+ * another is chosen. The wallpaper settings aren't listed; whatever was chosen in them is ignored.
  */
 internal object LauncherLook {
     val on: Boolean get() = BuildConfig.LAUNCHER
     private val Background = Color(0xFF0B0E14)
     private val Highlight = Color(0xFFF97316)
 
-    /** Settings that choose a look ("Source/Section/Title"; every one in Appearance → Wallpaper too). */
-    private val hidden = setOf(
-        "Appearance/Colours & text/Background colour",
-        "Appearance/Colours & text/Highlight colour",
-        "Appearance/Transparency/Wallpaper dimming",
-    )
-
     /**
-     * Whole sections Previewarr leaves out (2026-11-25: Viewarr's options had become hard to follow; the basics only):
-     * glass, the menu (it has none), the news ticker, browsing style, posters (its rows are always wide), title-page
-     * parts, ratings order, and Menu & navigation's start / menu / poster-row choices. The TV guide's look, the info
-     * bars, auto-play, subtitles, audio and video stay. Hidden settings keep their defaults.
+     * Settings Previewarr leaves out because they do nothing in it ("Source/Section/Title"). 2026-11-30: every other
+     * setting Viewarr has is listed here too (they had been hidden to keep pages short; most of them work the same).
      */
-    private val hiddenSections = listOf(
-        "Appearance/Wallpaper/", "Appearance/Transparency/", "Appearance/Main menu/", "Appearance/News ticker/",
-        "Appearance/Browsing style/", "Appearance/Posters/", "Appearance/Title pages/", "Appearance/Ratings/",
-        "Navigation/Start/", "Navigation/Menu/", "Navigation/Main menu/", "Navigation/Poster rows/",
+    private val hidden = setOf(
+        // Its own Background / Highlight / Selection colour (Live TV's) are used everywhere instead.
+        "Appearance/Colours & text/Background colour", "Appearance/Colours & text/Highlight colour",
+        // It has no wallpaper: the highlighted title's artwork is its background.
+        "Appearance/Transparency/Wallpaper dimming",
+        // "Background" needs a wallpaper and "Banner" repeats the picture at the top left (GuideScreen).
+        "Appearance/Live TV/Programme picture shows as",
+        // Its rows are always wide cards, as its home screen.
+        "Appearance/Posters/Row cards",
+        // Listed as "Channel groups: colour tint / edge" under Channel list already.
+        "Appearance/Main menu/Colour edge", "Appearance/Main menu/Colour tint",
+        // Trailers here always play in the corner window (wide cards can't play them in the poster: PosterTrailer).
+        "Playback/Trailers/Where trailers play", "Playback/Trailers/Expand trailer after",
     )
 
-    fun hides(key: String): Boolean = on && (key in hidden || hiddenSections.any { key.startsWith(it) })
+    /** Whole sections it leaves out: the wallpaper (see above), and the page the app opens on (its own: System → Start). */
+    private val hiddenSections = listOf("Appearance/Wallpaper/", "Navigation/Start/")
+
+    /** Of Main menu's settings, the ones for the channel groups list beside the guide; the rest pick what Viewarr's side menu lists, which Previewarr hasn't got. */
+    private val groupsList = setOf("List headings", "Source in the Live TV heading", "TV mark on channel groups", "LIVE mark", "Hidden groups row", "Left / Right hints")
+
+    fun hides(key: String): Boolean = on && (key in hidden || hiddenSections.any { key.startsWith(it) } ||
+        (key.startsWith("Appearance/Main menu/") && key.removePrefix("Appearance/Main menu/") !in groupsList))
 
     /** The TV guide is up (Live TV, not full screen): HomeScreen says so. */
     var tvPage by androidx.compose.runtime.mutableStateOf(false)
-    /** The guide is what's on screen: its own colours then (Settings → Appearance → TV guide colours). */
+    /** The guide is what's on screen: its Selection colour then (Settings → Appearance → Colours). */
     val liveUp: Boolean get() = on && tvPage && !Launcher.home
 
     /** The chosen look, with the launcher's in place of the theme and wallpaper parts (Viewarr: as chosen). */
     fun fix(p: Palette, live: Boolean = false): Palette = if (!on) p else p.copy(
-        main = if (live) io.github.petebutty.viewarr.ui.theme.LiveColours.backgrounds.getOrNull(p.opt(UiOpts.LIVE_BG))?.second ?: Background else Background,
-        highlight = if (live) io.github.petebutty.viewarr.ui.theme.LiveColours.accents.getOrNull(p.opt(UiOpts.LIVE_ACCENT))?.second ?: Highlight else Highlight,
+        // (Its Background and Highlight colour everywhere, 2026-11-30: they were the guide's only, beside a second pair
+        // for the rest. Left at the defaults: its dark blue-black and orange, as before.)
+        main = io.github.petebutty.viewarr.ui.theme.LiveColours.backgrounds.getOrNull(p.opt(UiOpts.LIVE_BG))?.second ?: Background,
+        highlight = io.github.petebutty.viewarr.ui.theme.LiveColours.accents.getOrNull(p.opt(UiOpts.LIVE_ACCENT))?.second ?: Highlight,
         selection = if (live) io.github.petebutty.viewarr.ui.theme.LiveColours.selections.getOrNull(p.opt(UiOpts.LIVE_SELECT))?.second else null,
         wallpaper = 0,
         // (Its rows always wide, 16:9, as its home screen: no Posters / Wide choice.)

@@ -2374,7 +2374,7 @@ class CatalogRepository @Inject constructor(
         val target = (watch ?: WatchTarget(MediaType.Movie)).copy(plexRatingKey = ref)
         val quality = playbackStore.current().plexQuality
         val transcode = VodStream(plexTranscodeUrl(a, p, ratingKey, quality.maxKbps ?: 20_000, idx), "$title (converted by Plex)", headers, resume, watch = target, thumbs = thumbs, markers = markers, from = "your library: ${p.serverName} · transcoding", fps = fps)
-        // Settings → Playback → Plex quality: anything but Original always converts at that bitrate.
+        // Settings → Playback → Plex conversion quality: anything but Original always converts at that bitrate.
         if (quality.maxKbps != null) return transcode
         val direct = VodStream("${p.serverUrl}$part?X-Plex-Token=${enc(p.token)}", title, headers, resume, fallback = transcode, watch = target, thumbs = thumbs, markers = markers, from = "your library: ${p.serverName} · direct play", fps = fps)
         val playable = DeviceCodecs.canPlay(media.str("videoCodec"), media.str("container"))
@@ -2688,6 +2688,59 @@ class CatalogRepository @Inject constructor(
             resumeMs = resumeMs,
             watch = (watch ?: WatchTarget(MediaType.Movie)).copy(serverSource = source, serverItemId = itemId),
         )
+    }
+
+    /**
+     * A film's or episode's file to download (Previewarr Mobile's downloads, 2026-11-29): [original] the file itself
+     * (resumable, its real size), else a smaller copy the server makes as it goes: 720p H.264 at about 2.8 Mbps,
+     * roughly 1.3 GB an hour (Plex: its decision asked first, as Plex's own apps do, or the copy is refused; size an
+     * estimate from the length). [plexMedia] / [sourceId]: the version, when there are several. Null: not available.
+     */
+    suspend fun downloadSource(source: String, ref: String, original: Boolean, plexMedia: Int?, sourceId: String?): io.github.petebutty.viewarr.data.downloads.DownloadSource? {
+        val a = store.current()
+        if (source == "Plex") {
+            val (p, ratingKey) = plexResolve(a, ref) ?: return null
+            val m = plexGet(a, p, "/library/metadata/$ratingKey")?.array("Metadata")?.firstOrNull() ?: return null
+            val idx = plexMedia?.takeIf { it in m.array("Media").indices } ?: 0
+            val media = m.array("Media").getOrNull(idx) ?: return null
+            val part = media.array("Part").firstOrNull() ?: return null
+            val duration = m.long("duration") ?: media.long("duration")
+            if (original) {
+                val key = part.str("key") ?: return null
+                return io.github.petebutty.viewarr.data.downloads.DownloadSource("${p.serverUrl}$key?download=1&X-Plex-Token=${enc(p.token)}", emptyMap(),
+                    part.long("size"), part.str("container") ?: media.str("container") ?: "mkv", duration)
+            }
+            val session = "viewarr-dl-" + UUID.randomUUID().toString().take(8)
+            val q = linkedMapOf(
+                "path" to "/library/metadata/$ratingKey", "mediaIndex" to idx.toString(), "partIndex" to "0",
+                "protocol" to "http", "fastSeek" to "1", "directPlay" to "0", "directStream" to "0", "directStreamAudio" to "0",
+                "videoQuality" to "90", "maxVideoBitrate" to "3000", "videoResolution" to "1280x720", "subtitles" to "burn",
+                "location" to "lan", "session" to session, "X-Plex-Token" to p.token, "X-Plex-Client-Identifier" to a.deviceId + "-dl",
+                // (The profile Plex converts a single progressive file for; its phone profiles answered 400.)
+                "X-Plex-Product" to "Plex Web", "X-Plex-Platform" to "Chrome", "X-Plex-Device" to "Linux",
+            )
+            val query = q.entries.joinToString("&") { "${enc(it.key)}=${enc(it.value)}" }
+            runCatching { http.get("${p.serverUrl}/video/:/transcode/universal/decision?$query", mapOf("Accept" to "application/json")) }
+            val bytes = duration?.let { it / 1000 * (2_835 + 128) * 125L }
+            return io.github.petebutty.viewarr.data.downloads.DownloadSource("${p.serverUrl}/video/:/transcode/universal/start.mp4?$query", emptyMap(),
+                bytes, "mkv", duration, stopUrl = "${p.serverUrl}/video/:/transcode/universal/stop?session=$session&X-Plex-Token=${enc(p.token)}")
+        }
+        val (s, emby) = serverFor(source) ?: return null
+        val info = runCatching { http.get("${s.serverUrl}/Users/${s.userId}/Items/$ref", mediaServers.headers(emby, a.deviceId, s.token)) }
+            .getOrNull()?.takeIf { it.ok }?.body ?: return null
+        val src = info.array("MediaSources").let { l -> l.firstOrNull { sourceId != null && it.str("Id") == sourceId } ?: l.firstOrNull() }
+        val duration = (info.long("RunTimeTicks") ?: src.long("RunTimeTicks"))?.div(10_000)
+        val ms = (sourceId ?: src.str("Id"))?.let { "&MediaSourceId=${enc(it)}" }.orEmpty()
+        if (original) {
+            return io.github.petebutty.viewarr.data.downloads.DownloadSource("${s.serverUrl}/Items/$ref/Download?api_key=${enc(s.token)}$ms", emptyMap(),
+                src.long("Size"), src.str("Container")?.substringBefore(',') ?: "mkv", duration)
+        }
+        val session = UUID.randomUUID().toString().replace("-", "")
+        val url = "${s.serverUrl}/Videos/$ref/stream.mkv?static=false$ms&VideoCodec=h264&AudioCodec=aac&MaxWidth=1280&MaxHeight=720" +
+            "&VideoBitrate=2800000&AudioBitrate=128000&MaxAudioChannels=2&TranscodingMaxAudioChannels=2&DeviceId=${enc(a.deviceId + "-dl")}" +
+            "&PlaySessionId=$session&api_key=${enc(s.token)}"
+        // (Jellyfin / Emby end the conversion themselves once the connection closes.)
+        return io.github.petebutty.viewarr.data.downloads.DownloadSource(url, emptyMap(), duration?.let { it / 1000 * (2_800 + 128) * 125L }, "mkv", duration)
     }
 
     private val introDbCache = BoundedCache<String, Timed<List<SkipMarker>>>(500)

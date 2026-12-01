@@ -25,6 +25,10 @@ data class OsdPoster(
     val unreleased: Boolean = false,
     /** A third line under the card (an episode's release date). */
     val note: String? = null,
+    /** Told when the highlight lands on the card (the Cast row: that actor's films load as the row below). */
+    val onFocus: (() -> Unit)? = null,
+    /** OK doesn't leave the rows: it goes to the row below (the Cast row: into that actor's films). */
+    val stays: Boolean = false,
     val onClick: () -> Unit,
 )
 

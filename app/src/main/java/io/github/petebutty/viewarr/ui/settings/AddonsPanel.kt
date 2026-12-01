@@ -44,7 +44,7 @@ fun AddonsSettingsScreen(onBack: () -> Unit, vm: AddonsSettingsViewModel = hiltV
         val host = runCatching { android.net.Uri.parse(addon.baseUrl).host }.getOrNull() ?: addon.baseUrl
         onOffItem(addon.name, "From $host", addon.enabled) { vm.setEnabled(addon.baseUrl, it) }
     }
-    val blurb = if (addons.isEmpty()) "No addons yet. Add them in Settings → Accounts & sources."
+    val blurb = if (addons.isEmpty()) "No addons yet. Add them in Accounts & sources."
     else "An addon that's off adds no rows, search results or streams. Add or remove addons in Accounts & sources."
     SettingsPage(
         title = "Addons",

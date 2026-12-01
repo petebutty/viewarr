@@ -93,7 +93,7 @@ private class SwatchChoice(override val label: String, val index: Int, override 
     override fun hashCode() = index
 }
 
-/** Settings → Appearance → TV guide colours (Previewarr): the guide only. */
+/** Settings → Appearance → Colours (Previewarr): its colours, used everywhere. */
 private fun liveColourItems(opts: UiOptsViewModel, palette: io.github.petebutty.viewarr.ui.theme.Palette): List<SettingItem> {
     val lc = io.github.petebutty.viewarr.ui.theme.LiveColours
     fun item(title: String, about: String, name: String, list: List<Pair<String, Color?>>, fallback: Color, dot: (Color) -> Color = { it }): SettingItem {
@@ -103,9 +103,13 @@ private fun liveColourItems(opts: UiOptsViewModel, palette: io.github.petebutty.
     }
     val accent = lc.accents.getOrNull(palette.opt(UiOpts.LIVE_ACCENT))?.second ?: lc.accents[0].second
     return listOf(
-        item("Background colour", "The guide's colour: its programme boxes and channel list are shades of it. Dark is the usual Previewarr look.", UiOpts.LIVE_BG, lc.backgrounds, lc.backgrounds[0].second, lc::backgroundDot),
-        item("Accent colour", "Live TV's progress bars, buttons, times and touches of colour: in the guide, and on full screen in the info bar, channel list and pop-ups.", UiOpts.LIVE_ACCENT, lc.accents, lc.accents[0].second),
-        item("Selection colour", "The guide's highlighted programme and channel. Same as accent, or a colour of its own.", UiOpts.LIVE_SELECT, lc.selections, accent),
+        item("Background colour", "The colour behind everything: the TV guide (its programme boxes and channel list are shades of it), pages and pop-ups. Dark is the usual Previewarr look.", UiOpts.LIVE_BG, lc.backgrounds, lc.backgrounds[0].second, lc::backgroundDot),
+        item("Highlight colour", "What's selected, progress bars, buttons, times and touches of colour: the home screen, pages, the guide, the info bar, channel list and pop-ups.", UiOpts.LIVE_ACCENT, lc.accents, lc.accents[0].second),
+        item("Selection colour", "The guide's highlighted programme and channel: the same as the highlight colour, or a colour of its own.", UiOpts.LIVE_SELECT, lc.selections, accent),
+        // (Previewarr hides the Main menu settings, it has no side menu, but the channel groups list beside the guide
+        // uses these two: they were stuck as they were. 2026-11-30.)
+        optItem(opts, "Channel groups: colour tint", "The channel groups list (Left from the guide) faintly tinted in Live TV's colour.", UiOpts.MENU_TINT),
+        optItem(opts, "Channel groups: colour edge", "A thin bar down the channel groups list's edge, in your accent colour.", UiOpts.MENU_EDGE),
     )
 }
 
@@ -117,13 +121,29 @@ private class Choice(override val label: String, val value: Any) : RemoteChoice 
 private val MainColourNames = listOf("Charcoal (Viewarr)", "Classic blue", "Graphite", "Deep teal", "Plum", "Oxblood", "Forest", "Slate", "Aubergine", "OLED black", "Ocean blue", "Sky blue")
 private val HighlightNames = listOf("Cyan", "Pink", "Sky blue", "Blue", "Teal", "Lilac", "Orange", "Green", "Amber", "Rose", "Bright cyan")
 
+// Previewarr's own guide colours: the first ones in LiveColours' lists (Viewarr's were added after them).
+private const val LIVE_OWN_BACKGROUNDS = 14
+private const val LIVE_OWN_ACCENTS = 14
+// Previewarr's colours whose names Viewarr's lists already use for a different shade.
+private val ExtraNames = mapOf("Charcoal" to "Soft charcoal", "Slate" to "Night slate", "Forest" to "Pine", "Plum" to "Dark plum",
+    "Teal" to "Dark teal", "Rose" to "Dusk rose", "Sky blue" to "Light sky blue")
+
+private fun extraColours(list: List<Pair<String, Color>>, own: List<Choice>): List<Choice> =
+    list.filter { (_, c) -> own.none { it.value == c } }.map { (n, c) -> Choice(if (own.any { it.label == n }) ExtraNames[n] ?: "$n (2)" else n, c) }
+
 /** Settings → Appearance, full screen like the other settings pages. */
 @Composable
 fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOptsViewModel = hiltViewModel()): List<SettingCategory> {
     val palette = AppColors.palette
+    // Viewarr's own colours, then Previewarr's TV guide colours (2026-11-30: both apps have every colour). A colour
+    // already in the list isn't repeated; a name already taken gets one of its own (ExtraNames).
     val highs = HighlightChoices.mapIndexed { i, c -> Choice(HighlightNames.getOrElse(i) { "Colour ${i + 1}" }, c) }
+        .let { own -> own + extraColours(io.github.petebutty.viewarr.ui.theme.LiveColours.accents.take(LIVE_OWN_ACCENTS), own) }
     val mains = MainColourChoices.mapIndexed { i, c -> Choice(MainColourNames.getOrElse(i) { "Colour ${i + 1}" }, c) }
+        .let { own -> own + extraColours(io.github.petebutty.viewarr.ui.theme.LiveColours.backgrounds.take(LIVE_OWN_BACKGROUNDS), own) }
     val corners = listOf(Choice("Rounded", false), Choice("Square", true))
+    // (In this order: episode on/off is worth 2, catch-up on/off 1; see Badges at the top.)
+    val topBadges = listOf(Choice("Episode and catch-up", 0), Choice("Episode only", 1), Choice("Catch-up only", 2), Choice("Off", 3))
     val transparencies = (0..100 step 10).map { Choice("$it%", it) }
     val currentT = ((palette.transparency * 100).roundToInt() / 10 * 10).coerceIn(0, 100)
     val currentG = ((palette.guideTransparency * 100).roundToInt() / 10 * 10).coerceIn(0, 100)
@@ -157,8 +177,8 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
                     highs.firstOrNull { it.value == palette.highlight } ?: Choice("Custom", palette.highlight)) { c ->
                     vm.apply(palette.main, (c as Choice).value as Color)
                 },
-                optSlider(opts, "Tone down highlight", "Left / Right: blends the highlight colour into the background if it looks too bright on your TV, from off (full colour) to 80%. Whatever is selected, the guide's highlighted programme and channel, buttons and progress bars all follow it.", UiOpts.HIGHLIGHT_STRENGTH, palette.opt(UiOpts.HIGHLIGHT_STRENGTH)),
-                optItem(opts, "App scaling", "Shrinks the whole picture a little, for a TV that cuts off the edges of the screen. Pages keep exactly the same layout; video still fills the screen.", UiOpts.PICTURE_SIZE),
+                optSlider(opts, "Highlight dimming", "Left / Right: blends the highlight colour into the background if it looks too bright on your TV, from off (full colour) to 80%. Whatever is selected, the guide's highlighted programme and channel, buttons and progress bars all follow it.", UiOpts.HIGHLIGHT_STRENGTH, palette.opt(UiOpts.HIGHLIGHT_STRENGTH)),
+                optItem(opts, "Overscan correction", "Shrinks the whole picture a little, for a TV that cuts off the edges of the screen. Pages keep exactly the same layout; video still fills the screen.", UiOpts.PICTURE_SIZE),
                 optItem(opts, "Text size", "How big the words are. Only the text changes; pages, posters and the guide keep their layout. Larger text can crowd the guide's top panel.", UiOpts.TEXT_SIZE_V2),
                 optItem(opts, "Font", "The lettering for all text, from the fonts built into your box (a box without one shows the standard font).", UiOpts.FONT),
                 optItem(opts, "List scrolling", "How lists follow the highlight. Instant: the list moves with it in one go (no trail when you go through quickly). Smooth: it slides there. (Poster rows and library grids always glide.)", UiOpts.LIST_SCROLL),
@@ -187,10 +207,10 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
         SettingCategory(
             "Transparency", "Left / Right on each: how much shows through, from 0% (solid) to 100% (clear). It shows most over live TV, a film or a wallpaper; over a plain background there's little behind to see.",
             buildList {
-                add(SettingItem("Glass", "The menu strip on the left and the channel list, on every page and over video.", transparencies,
+                add(SettingItem("Menu and channel list transparency", "The menu and channel lists (the channel list over live TV, the channel groups beside the guide), on every page and over video.", transparencies,
                     transparencies.first { it.value == currentT }, slider = true) { c -> vm.setTransparency(((c as Choice).value as Int) / 100f) })
                 add(optItem(opts, "Glass colour", "A colour through the glass: the menu, the channel list, the info bar and every pop-up. Plain is the Viewarr look.", UiOpts.GLASS_TINT))
-                add(SettingItem("Guide", "The guide's channel names and programmes (the one you're on stays solid). Shows more of the wallpaper behind.", transparencies,
+                add(SettingItem("Guide transparency", "The guide's channel names and programmes (the one you're on stays solid). Shows more of the wallpaper behind.", transparencies,
                     transparencies.first { it.value == currentG }, slider = true) { c -> vm.setGuideTransparency(((c as Choice).value as Int) / 100f) })
                 if (palette.wallpaper != 0) add(SettingItem("Wallpaper dimming", "How dark the wallpaper is under the menus and text.", dims,
                     dims.firstOrNull { it.value == (palette.wallpaperDim * 100).roundToInt() / 10 * 10 } ?: dims[3], slider = true) { c ->
@@ -204,7 +224,7 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
                 onOffItem("Channel numbers", "Show each channel's number next to its name.", palette.showNumbers) { on -> vm.setShowNumbers(on) },
                 SettingItem("Programme corners", "The guide's programmes and channel names: rounded, or square-cornered boxes.", corners,
                     if (palette.squareCorners) corners[1] else corners[0]) { c -> vm.setSquareCorners((c as Choice).value == true) },
-                SettingItem("Progress bars", "The bar showing how far through each programme on now is: on every channel, only the channel you're watching, or none.", progressChoices,
+                SettingItem("Guide progress bars", "The bar showing how far through each programme on now is: on every channel, only the channel you're watching, or none.", progressChoices,
                     progressChoices[palette.progressBars.coerceIn(0, 2)]) { c -> vm.setProgressBars((c as Choice).value as Int) },
                 optItem(opts, "Channel list width", "How wide the channel list is over live TV (Left while watching): Medium, Narrow or Wide.", UiOpts.CHLIST_WIDTH),
                 optItem(opts, "Channel list progress", "A bar under the programme in the channel list, showing how far through it is: on every channel, on the highlighted channel only, or off.", UiOpts.CHLIST_PROGRESS),
@@ -217,21 +237,27 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
                 optItem(opts, "Info bar width", "How wide the info bar is: the whole screen, or narrower and centred at the bottom (live TV and films alike).", UiOpts.INFOBAR_WIDTH),
                 optItem(opts, "Preview cards", "The size of the cards in the info bar's rows (next episodes, shortcuts).", UiOpts.CARD_SIZE),
                 optItem(opts, "Episode numbers", "Series and episode numbers after programme names (\"S15E4\") in the guide and the channel list.", UiOpts.GUIDE_EPISODE),
-                optItem(opts, "End of a list", "The TV guide, the channel list and its groups, past the last channel (or above the first). Jump to the other end: one more press goes to the top (holding the button stops at the end, so a long scroll doesn't fly round). Stop: nothing more.", UiOpts.LIST_ENDS),
-                optItem(opts, "Timeline", "How much time the TV guide shows across the screen. More time: more programmes at once, each one narrower.", UiOpts.GUIDE_SPAN),
+                optItem(opts, "List wrap-around", "The TV guide, the channel list and its groups, past the last channel (or above the first). Jump to the other end: one more press goes to the top (holding the button stops at the end, so a long scroll doesn't fly round). Stop: nothing more.", UiOpts.LIST_ENDS),
+                optItem(opts, "Hours shown", "How much time the TV guide shows across the screen. More time: more programmes at once, each one narrower.", UiOpts.GUIDE_SPAN),
                 optItem(opts, "Catch-up icons", "The replay icon on past programmes you can watch again, and beside channels that have catch-up (or beside the highlighted channel only, so the list stays calm). Catch-up still works with it off.", UiOpts.CATCHUP_ICONS),
-                optItem(opts, "Elapsed shading", "On a programme that's on now: the part that's already gone is lightly shaded up to the time line.", UiOpts.GUIDE_SHADE),
+                optItem(opts, "Shade time already passed", "On a programme that's on now: the part that's already gone is lightly shaded up to the time line.", UiOpts.GUIDE_SHADE),
                 // Low-memory mode: no programme pictures at all, so these are locked.
                 optItem(opts, "Programme pictures", "The highlighted programme's picture at the top of the guide. Off: no pictures are looked up (the channel's logo shows instead).", UiOpts.GUIDE_ART).locked(lowLock),
                 optItem(opts, "Programme picture shows as", "Background: it fills the screen behind the guide (with the \"What's selected\" wallpaper). Banner: a picture card at the right of the programme details, and the background stays as it is.", UiOpts.GUIDE_ART_PLACE).locked(lowLock),
                 optItem(opts, "Channel rows", "How many channels the guide shows at once. More rows are thinner.", UiOpts.GUIDE_ROWS),
-                optItem(opts, "Next and Then", "At the top of the guide, what's on the highlighted channel next and after that. Off: just the programme's details.", UiOpts.GUIDE_NEXT),
-                optItem(opts, "Episode badge at the top", "The series and episode badge (\"S12 E4\") at the top right of the guide, under Next and Then. Off hides it; Catch-up and Recording badges stay.", UiOpts.GUIDE_EPISODE_BADGE),
-                optItem(opts, "Catch-up badge at the top", "The \"Catch-up\" badge at the top right of the guide, on programmes that can be replayed. Off hides it (the channel column's catch-up marks stay).", UiOpts.GUIDE_CATCHUP_BADGE),
+                optItem(opts, "Upcoming programmes", "At the top of the guide, what's on the highlighted channel next and after that. Off: just the programme's details.", UiOpts.GUIDE_NEXT),
+                optItem(opts, "Film ratings", "A film's score from TMDB (out of 10) and its year, beside its times at the top of the guide. Only for programmes that look like films: no episode number, 70 minutes or more, and a film of that name on TMDB.", UiOpts.GUIDE_FILM_RATING),
+                // (One setting for both badges, 2026-12-01: they were two switches beside Episode numbers and Catch-up icons.
+                // Still stored as the two, so a choice made before is kept.)
+                SettingItem("Badges at the top", "The small badges at the top right of the guide, under the upcoming programmes: the series and episode (\"S12 E4\") and \"Catch-up\" on programmes that can be replayed. The Recording badge always shows.", topBadges,
+                    topBadges[(if (palette.opt(UiOpts.GUIDE_EPISODE_BADGE) == 0) 0 else 2) + (if (palette.opt(UiOpts.GUIDE_CATCHUP_BADGE) == 0) 0 else 1)]) { c ->
+                    val v = (c as Choice).value as Int
+                    opts.set(UiOpts.GUIDE_EPISODE_BADGE, if (v < 2) 0 else 1); opts.set(UiOpts.GUIDE_CATCHUP_BADGE, if (v % 2 == 0) 0 else 1)
+                },
                 // The info bar over live TV.
                 // The glass: the info bar and controls, and every pop-up (next episode, skip intro, reminders, notes).
-                optSlider(opts, "Pop-up glass", "Left / Right: how see-through the info bar, the player's controls and every pop-up and notice are (record options, next episode, skip intro, reminders, notes), from solid (0%) to clear (100%).", UiOpts.POPUP_SEE, AppColors.palette.popupSee),
-                optItem(opts, "Info bar: border", "The thin light edge round the glass.", UiOpts.BANNER_BORDER),
+                optSlider(opts, "Pop-up transparency", "Left / Right: how see-through the info bar, the player's controls and every pop-up and notice are (record options, next episode, skip intro, reminders, notes), from solid (0%) to clear (100%).", UiOpts.POPUP_SEE, AppColors.palette.popupSee),
+                optItem(opts, "Glass border", "The thin light edge round the glass: the info bar and every pop-up.", UiOpts.BANNER_BORDER),
                 optItem(opts, "Info bar: channel number", "The channel's number at the left of the info bar.", UiOpts.BANNER_NUMBER),
                 optItem(opts, "Info bar: episode numbers", "Series and episode numbers after programme names (\"S2026E180\") in the info bar.", UiOpts.BANNER_EPISODE),
                 optItem(opts, "Info bar: picture quality", "Badges for the channel's picture (HD, FHD, 4K, or 720p, 1080p, 2160p) and 5.1 sound, from the stream itself.", UiOpts.BANNER_BADGES),
@@ -279,7 +305,7 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
                             opts.set(UiOpts.TRAILER_GROW, 4)
                         } else playbackVm.set(io.github.petebutty.viewarr.data.settings.PlaybackStore.TRAILER_DELAY, io.github.petebutty.viewarr.data.settings.TrailerDelay.S3) // (back to the usual 3 s)
                     },
-                    optItem(opts, "Top panel", "The highlighted title's details at the top of Movies and Shows: normal, big, or off (more rows on screen).", UiOpts.HERO_STYLE),
+                    optItem(opts, "Details panel", "The highlighted title's details at the top of Movies and Shows: normal, big, or off (more rows on screen).", UiOpts.HERO_STYLE),
                     optItem(opts, "Row posters", "How big the posters in the rows are.", UiOpts.ROW_POSTERS),
                 ),
             )
@@ -289,8 +315,8 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
             listOf(
                 optItem(opts, "Row cards", "The rows on Movies, Shows and the services' pages: posters, or wide pictures (16:9) with the name under them.", UiOpts.ROW_CARDS),
                 optItem(opts, "Library posters", "How big the posters are in a library's grid (Plex, Jellyfin, Emby, IPTV). Small is the same size as the posters in the rows; as many fit across as there's room for, with the mini player or menu beside it too.", UiOpts.LIBRARY_POSTERS),
-                optItem(opts, "Where it's from", "The label saying which of your servers has it (e.g. \"Plex · Living room\").", UiOpts.BADGE_SOURCE),
-                optItem(opts, "Progress bars", "How far through you are, along the bottom of posters and episodes.", UiOpts.BADGE_PROGRESS),
+                optItem(opts, "Server label", "The label saying which of your servers has it (e.g. \"Plex · Living room\").", UiOpts.BADGE_SOURCE),
+                optItem(opts, "Progress on posters", "How far through you are, along the bottom of posters and episodes.", UiOpts.BADGE_PROGRESS),
                 optSlider(opts, "Other posters faded", "Left / Right: how much the posters you're not on fade in the rows, so the highlighted one stands out. Off: all solid.", UiOpts.POSTER_DIM, palette.opt(UiOpts.POSTER_DIM)),
                 optItem(opts, "Highlight zoom", "The highlighted poster grows a little (Slight), more, or stays its size.", UiOpts.POSTER_ZOOM),
             ),
@@ -348,7 +374,7 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
                 optItem(opts, "Colour tint", "Each list's glass faintly tinted in its section's colour.", UiOpts.MENU_TINT),
                 optItem(opts, "LIVE mark", "A red ● LIVE on the channel groups' All channels.", UiOpts.MENU_LIVE_MARK),
                 optItem(opts, "Hidden groups row", "A \"Hidden groups\" row at the end of the channel groups. Off: hold OK on any group → Show hidden groups.", UiOpts.MENU_HIDDEN),
-                optItem(opts, "Left / Right hints", "What Right does under the logo (Right › go into Movies), how to edit the menu, and ‹ Left: main menu at the top of a list.", UiOpts.MENU_HINTS),
+                optItem(opts, "Left / Right hints", "Small hints in the list: what Left and Right do there, and how to move or hide an entry.", UiOpts.MENU_HINTS),
                 menuItem("Sports", "menu:Sports", "Your teams' and leagues' games: what's on, coming up and results, and where to watch them."),
                 menuItem("Movies", "menu:Movies", "Your films: libraries, catalogues and rows.") { vm.setHideMedia(false) },
                 menuItem("Shows", "menu:Shows", "Your TV shows: libraries, catalogues and rows.") { vm.setHideMedia(false) },

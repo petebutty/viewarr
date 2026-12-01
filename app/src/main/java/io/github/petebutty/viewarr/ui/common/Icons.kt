@@ -79,6 +79,9 @@ object AppIcons {
     val Movie: ImageVector by lazy { icon("movie", "M18,4l2,4h-3l-2,-4h-2l2,4h-3l-2,-4H8l2,4H7L5,4H4c-1.1,0 -1.99,0.9 -1.99,2L2,18c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V4h-4z") }
 
     /** Bookmark outline (add to watchlist). */
+    // Previewarr Mobile downloads (2026-11-29).
+    val Download: ImageVector by lazy { icon("download", "M19,9h-4V3H9v6H5l7,7 7,-7zM5,18v2h14v-2H5z") }
+    val DownloadDone: ImageVector by lazy { icon("download_done", "M5,18h14v2H5v-2zM9.6,15.3L5,10.7l2,-1.9 2.6,2.6L17,4l2,2 -9.4,9.3z") }
     val Bookmark: ImageVector by lazy { icon("bookmark", "M17,3H7c-1.1,0 -1.99,0.9 -1.99,2L5,21l7,-3 7,3V5c0,-1.1 -0.9,-2 -2,-2zM17,18l-5,-2.18L7,18V5h10v13z") }
 
     /** Bookmark filled (on your watchlist). */

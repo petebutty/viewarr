@@ -59,6 +59,8 @@ internal fun MobileMediaPage(type: MediaType, modifier: Modifier) {
     // A collection (or a library) open: its titles as a wall of posters (2026-11-27: tapping one did nothing on a phone).
     val browse by vm.browse.collectAsStateWithLifecycle()
     browse?.let { b -> MobileCollectionPage(vm, b, type, modifier); return }
+    // "All my films / shows" (MobileLibraries.kt).
+    if (MobileLibraryNav.merged == type) { MobileMergedPage(vm, type, modifier); return }
     val rows by vm.rows.collectAsStateWithLifecycle()
     // The search box at the top: while it has words in it, the page shows what matches (this page's kind only).
     var query by androidx.compose.runtime.saveable.rememberSaveable(type) { androidx.compose.runtime.mutableStateOf("") }
@@ -71,7 +73,7 @@ internal fun MobileMediaPage(type: MediaType, modifier: Modifier) {
     val searching = query.trim().length >= 2
     androidx.activity.compose.BackHandler(enabled = query.isNotEmpty()) { query = "" }
     Column(modifier) {
-        BrandBar(if (type == MediaType.Movie) "Films" else "Shows") { TopBarIcon(AppIcons.Person, "Settings") { MobileSettingsNav.open = true } }
+        BrandBar(if (type == MediaType.Movie) "Films" else "Shows") { TopBarIcon(AppIcons.Download, "Downloads") { openDownloads() }; TopBarIcon(AppIcons.Person, "Settings") { MobileSettingsNav.open = true } }
         SearchBox(query, { query = it }, if (type == MediaType.Movie) "Search films" else "Search shows")
         val list = (if (searching) results.rows.filter { it.id != "search-people" } else rows.rows).filter { it.items.isNotEmpty() }
         if (list.isEmpty()) {
@@ -85,6 +87,8 @@ internal fun MobileMediaPage(type: MediaType, modifier: Modifier) {
             // About three posters across a phone (see posterWidth).
             val tileWidth: Dp = posterWidth(maxWidth, maxHeight)
             LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
+                // Your libraries first (not while searching): MobileLibraries.kt.
+                if (!searching) item(key = "libraries") { LibrariesRow(vm, type) }
                 items(list, key = { it.id }) { row ->
                     Column(Modifier.padding(top = 14.dp)) {
                         Text(row.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
@@ -160,37 +164,36 @@ internal fun PosterTile(item: MediaItem, width: Dp, onLongPress: (() -> Unit)? =
     }
 }
 
-/** A collection's (or a library's) titles: big posters in a grid, more loaded as you scroll; a tap opens one. */
+/**
+ * A collection's (or a library's) titles: big posters in a grid, more loaded as you scroll; a tap opens one. A library
+ * also has its search, sort, filters, A–Z strip and a pin to Home (MobileLibraries.kt, 2026-11-29).
+ */
 @Composable
 private fun MobileCollectionPage(vm: MediaViewModel, b: MediaViewModel.LibraryBrowse, type: MediaType, modifier: Modifier) {
     val back = { if (!vm.libraryBack(type)) vm.openLibrary(null, type) }
     androidx.activity.compose.BackHandler(onBack = back)
     val count = if (b.total >= 0) b.total else b.items.size
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val isLibrary = b.library.kind == io.github.petebutty.viewarr.data.media.LibKind.Library
+    var pinning by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (pinning) PinSheet(type, b.library.key, b.library.title) { pinning = false }
     LaunchedEffect(b.version) { grid.scrollToItem(0) }
+    // A–Z picked: to where that letter starts.
+    LaunchedEffect(b.jump) { b.jump?.let { runCatching { grid.scrollToItem(it) }; vm.letterJumpDone() } }
     // The stretch in view (and a little either side) loaded as you go.
     LaunchedEffect(grid, b.version) {
         androidx.compose.runtime.snapshotFlow { grid.firstVisibleItemIndex to (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) }
             .collect { (a, z) -> vm.ensureRange(a, maxOf(z, a + 20)) }
     }
     Column(modifier) {
-        BrandBar(b.library.title, onBack = back) { TopBarIcon(AppIcons.Person, "Settings") { MobileSettingsNav.open = true } }
-        if (count == 0) {
-            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                Text(if (b.failed) "Couldn't load this." else if (b.total == 0) "Nothing in here." else "Loading…", color = AppColors.TextSecondary, fontSize = 16.sp)
-            }
-            return@Column
+        BrandBar(b.library.title, onBack = back) {
+            if (isLibrary) TopBarIcon(AppIcons.Bookmark, "Pin to Home") { pinning = true }
+            TopBarIcon(AppIcons.Person, "Settings") { MobileSettingsNav.open = true }
         }
-        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-            androidx.compose.foundation.lazy.grid.GridCells.Adaptive(108.dp), state = grid, modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 110.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            items(count) { i ->
-                val item = b.item(i)
-                if (item == null) Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)).background(MobileColors.Card))
-                else PosterTile(item, androidx.compose.ui.unit.Dp.Unspecified) { openTitle(vm, item, item.type) }
-            }
-        }
+        if (isLibrary) LibraryTools(vm, b)
+        PosterGrid(grid, count, { b.item(it) },
+            if (b.failed) "Couldn't load this." else if (b.total == 0) (if (b.query.filtered) "Nothing matches." else "Nothing in here.") else null,
+            letters = if (isLibrary && b.canLetters) (b.letters ?: emptyMap()) else null,
+            onLetter = { vm.jumpToLetter(it) }) { item -> openTitle(vm, item, item.type) }
     }
 }

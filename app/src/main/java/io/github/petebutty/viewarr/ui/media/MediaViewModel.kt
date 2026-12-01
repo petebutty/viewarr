@@ -1744,6 +1744,43 @@ class MediaViewModel @Inject constructor(
     /**
      * One episode, from the best place that has it, in Settings → Playback → Play order, as a film's Play. (Holding OK on an episode lists the sources instead.)
      */
+    /**
+     * Previewarr Mobile: download this film ([season] null) or episode from your own servers (Plex, Jellyfin, Emby;
+     * not IPTV for now), [original] the file itself else a smaller copy. [done]: what to say.
+     */
+    fun download(context: android.content.Context, season: Int?, episode: Int?, original: Boolean, done: (String) -> Unit) {
+        val d = _detail.value ?: return
+        val item = d.detail.item
+        viewModelScope.launch {
+            val copies = d.copies.orEmpty().filter { (it.source == "Plex" || it.source == "Jellyfin" || it.source == "Emby") && it.ref != null }
+            var source: String? = null
+            var ref: String? = null
+            var version: io.github.petebutty.viewarr.data.media.CopyVersion? = null
+            if (season == null || episode == null) {
+                val c = copies.firstOrNull() ?: return@launch done("This isn't on any of your servers, so it can't be downloaded.")
+                source = c.source; ref = c.ref; version = c.version
+            } else {
+                for (c in copies) {
+                    val id = if (c.source == "Plex") runCatching { repo.plexEpisodes(c.ref!!) }.getOrNull().orEmpty()[season to episode]?.ratingKey
+                        else d.serverEpisodes[season to episode]?.ratingKey
+                    if (id != null) { source = c.source; ref = id; break }
+                }
+                if (ref == null) return@launch done("This episode isn't on any of your servers, so it can't be downloaded.")
+            }
+            val base = watchTarget(item, season, episode)
+            val watch = if (source == "Plex") base.copy(plexRatingKey = ref) else base.copy(serverSource = source, serverItemId = ref)
+            val line = if (season != null && episode != null) "S$season · E$episode" else item.year?.toString()
+            val existing = io.github.petebutty.viewarr.data.downloads.Downloads.find(item.key, season, episode)
+            if (existing != null) return@launch done("Already in Downloads")
+            io.github.petebutty.viewarr.data.downloads.Downloads.add(context, io.github.petebutty.viewarr.data.downloads.Download(
+                id = java.util.UUID.randomUUID().toString(), title = item.title, line = line, poster = item.poster ?: item.backdrop,
+                type = item.type, itemKey = item.key, source = source!!, ref = ref!!, original = original,
+                plexMedia = version?.plexMedia, sourceId = version?.sourceId, watch = watch,
+            ))
+            done(if (io.github.petebutty.viewarr.data.downloads.Downloads.wifiOnly(context)) "Downloading (on Wi-Fi only: see Downloads)" else "Downloading")
+        }
+    }
+
     fun playBestEpisode(season: Int, episode: Int) {
         val d = _detail.value ?: return
         val item = d.detail.item

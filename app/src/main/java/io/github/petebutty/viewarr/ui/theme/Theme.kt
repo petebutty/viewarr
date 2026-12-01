@@ -73,7 +73,9 @@ data class Palette(val main: Color, val highlight: Color, val transparency: Floa
     val posterZoom get() = floatArrayOf(1.06f, 1f, 1.12f)[opt(UiOpts.POSTER_ZOOM).coerceIn(0, 2)]
     val cardScale get() = floatArrayOf(1f, 0.8f, 0.65f, 1.15f)[opt(UiOpts.CARD_SIZE).coerceIn(0, 3)]
     /** Player controls (seek bar area and buttons) scale: Medium, Small, Large (the original size). */
-    val controlsScale get() = floatArrayOf(0.8f, 0.65f, 1f)[opt(UiOpts.CONTROLS_SIZE).coerceIn(0, 2)] * io.github.petebutty.viewarr.ui.common.TouchScreen.controls
+    // (One size now: the bar's buttons and seek bar at what was "Medium"; the whole bar is sized by Info bar size, which
+    // covers films too. The old Player controls size was a second setting for the same thing, 2026-12-01.)
+    val controlsScale get() = 0.8f * io.github.petebutty.viewarr.ui.common.TouchScreen.controls
     val controlsMs get() = longArrayOf(4_000, 3_000, 6_000, 10_000)[opt(UiOpts.CONTROLS_TIME).coerceIn(0, 3)]
     /** Settings → Remote buttons → Live TV → Channel change delay, in milliseconds. */
     val zapDelayMs get() = opt(UiOpts.ZAP_DELAY).coerceIn(0, 20) * 100L
@@ -138,6 +140,12 @@ object LiveColours {
         "Navy" to Color(0xFF0F1A2E), "Ocean" to Color(0xFF0E2233), "Teal" to Color(0xFF0E2526), "Forest" to Color(0xFF12221A),
         "Olive" to Color(0xFF1E2014), "Bronze" to Color(0xFF241C12), "Wine" to Color(0xFF261216), "Plum" to Color(0xFF22142A),
         "Indigo" to Color(0xFF181634), "Rose" to Color(0xFF2A1720),
+        // Viewarr's background colours (MainColourChoices), the same shades, added at the end so a saved choice keeps
+        // its place (2026-11-30). Named apart from the ones above where a name was already taken.
+        "Viewarr charcoal" to Color(0xFF0E1016), "Classic blue" to Color(0xFF1B2766), "Graphite" to Color(0xFF121418),
+        "Deep teal" to Color(0xFF0D3640), "Deep plum" to Color(0xFF2A1B4D), "Oxblood" to Color(0xFF2B1515),
+        "Deep forest" to Color(0xFF10301F), "Grey slate" to Color(0xFF2E2E36), "Aubergine" to Color(0xFF3A1D33),
+        "OLED black" to Color(0xFF000000), "Ocean blue" to Color(0xFF173F80), "Sky blue" to Color(0xFF2357B0),
     )
     /** How a background colour looks in the guide (its programmes are drawn a little lighter than it): its dot. */
     fun backgroundDot(c: Color): Color = androidx.compose.ui.graphics.lerp(c, Color.White, 0.12f)
@@ -146,9 +154,14 @@ object LiveColours {
         "Lavender" to Color(0xFFB394F0), "Periwinkle" to Color(0xFF7F9CF5), "Sky blue" to Color(0xFF4FB3F0), "Aqua" to Color(0xFF3CCBC8),
         "Sage" to Color(0xFF6CCB82), "Olive gold" to Color(0xFFD4C04A), "Sand" to Color(0xFFE8C57A), "Peach" to Color(0xFFFBAE8C),
         "Warm grey" to Color(0xFFC9C1B6), "Silver" to Color(0xFFDCE1E8),
+        // Viewarr's highlight colours (HighlightChoices), the same shades, added at the end so a saved choice keeps its
+        // place (2026-11-30). Its Orange is the one above already; its Sky blue is named apart from the one above.
+        "Cyan" to Color(0xFF2AAFC4), "Pink" to Color(0xFFE0577A), "Deep sky blue" to Color(0xFF4A9FD4), "Blue" to Color(0xFF5B82D6),
+        "Teal" to Color(0xFF2E9E91), "Lilac" to Color(0xFFA47ED8), "Green" to Color(0xFF3E9E66), "Amber" to Color(0xFFD9A93A),
+        "Rose" to Color(0xFFD9566C), "Bright cyan" to Color(0xFF20C6E8),
     )
     /** Null: the same as the accent. */
-    val selections: List<Pair<String, Color?>> = listOf("Same as accent" to null, "Soft white" to Color(0xFFE6E8EC)) + accents
+    val selections: List<Pair<String, Color?>> = listOf("Same as highlight" to null, "Soft white" to Color(0xFFE6E8EC)) + accents
 }
 
 data class ThemePreset(val name: String, val main: Color, val highlight: Color)
@@ -393,6 +406,8 @@ object UiOpts {
     const val GUIDE_ART_PLACE = "guide_art_place"
     /** The guide's top panel: the "Next" and "Then" lines on the right (a tester, 2026-11-19: a way to hide them). */
     const val GUIDE_NEXT = "guide_next"
+    /** A film's TMDB score in the guide's top panel (0 on). */
+    const val GUIDE_FILM_RATING = "guide_film_rating"
     const val GUIDE_ROWS = "guide_rows"
     const val SNOW = "snow"
     /** Movies / Shows background: the highlighted title's artwork, or the wallpaper (a tester, 2026-11-19). */
@@ -552,6 +567,7 @@ object UiOpts {
         REMIND_LEAD to listOf("When it starts", "2 minutes before", "5 minutes before", "10 minutes before", "15 minutes before"),
         GUIDE_ART_PLACE to listOf("Background", "Banner"),
         GUIDE_NEXT to listOf("On", "Off"),
+        GUIDE_FILM_RATING to listOf("On", "Off"),
         GUIDE_ROWS to listOf("10 rows", "12 rows", "9 rows", "8 rows"),
         SNOW to listOf("On", "Off"),
         TITLE_BG to listOf("What's selected", "Your wallpaper", "None"),

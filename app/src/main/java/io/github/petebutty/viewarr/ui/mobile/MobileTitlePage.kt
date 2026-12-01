@@ -189,6 +189,8 @@ private fun Actions(ui: DetailUi, vm: MediaViewModel, show: Boolean) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (ui.canWatchlist) Pill(if (ui.watchlisted) AppIcons.BookmarkFilled else AppIcons.Bookmark, if (ui.watchlisted) "On your watchlist" else "Add to watchlist") { vm.toggleWatchlist() }
             if (resuming && canPlay) Pill(AppIcons.Replay, "Start over") { vm.playFromStart() }
+            // A film on one of your servers: Download (episodes: hold one). MobileDownloads.kt.
+            if (!show && canDownload(ui)) DownloadPill(ui, vm)
         }
         ui.message?.let { Text(it, color = AppColors.TextSecondary, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp)) }
     }

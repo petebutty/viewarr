@@ -46,32 +46,31 @@ import io.github.petebutty.viewarr.ui.common.MenuItem
 import io.github.petebutty.viewarr.ui.common.OptionsPopup
 import io.github.petebutty.viewarr.ui.common.PopupOption
 import io.github.petebutty.viewarr.ui.guide.GuideViewModel
-import io.github.petebutty.viewarr.ui.home.MenuGroupLabel
 import io.github.petebutty.viewarr.ui.settings.AboutSettingsScreen
-import io.github.petebutty.viewarr.ui.settings.AdvancedPage
-import io.github.petebutty.viewarr.ui.settings.HomeAssistantItem
-import io.github.petebutty.viewarr.ui.settings.HomeRowsSettingsScreen
 import io.github.petebutty.viewarr.ui.settings.MappedSettingsScreen
 import io.github.petebutty.viewarr.ui.settings.OtherSettingsPage
 import io.github.petebutty.viewarr.ui.settings.PluginsSettingsScreen
 import io.github.petebutty.viewarr.ui.settings.RemoteSettingsScreen
+import io.github.petebutty.viewarr.ui.settings.SettingsJump
 import io.github.petebutty.viewarr.ui.settings.SettingsMap
 import io.github.petebutty.viewarr.ui.settings.SettingsSearchScreen
 import io.github.petebutty.viewarr.ui.settings.SportsSettingsScreen
-import io.github.petebutty.viewarr.ui.settings.WatchlistItem
 import io.github.petebutty.viewarr.ui.setup.SetupMode
 import io.github.petebutty.viewarr.ui.setup.SetupWizard
 import io.github.petebutty.viewarr.ui.theme.AppColors
 import io.github.petebutty.viewarr.ui.theme.appBackground
 import kotlinx.coroutines.android.awaitFrame
 
+/** How much of the corner picture shows through Settings (the rest is the settings page over it). */
+private const val PICTURE_SHOWS = 0.5f
+
 /** One entry on the Settings page: [key] names the page it opens (LauncherSettings' [open]). */
 private class SettingsEntry(val key: String, val title: String, val about: String)
 
 /**
  * The launcher build's Settings (the gear on the home screen): one full page of its own, not Viewarr's side menu.
- * The list of settings pages on the left, what the highlighted one covers on the right; OK opens that page (the same
- * pages Viewarr's Settings open), Back from it comes back here on it, Back here goes home.
+ * The menus on the left, what the highlighted one covers on the right; OK opens its page (submenus down its left,
+ * laid out by SettingsMap), Back from it comes back here on it, Back here goes home.
  */
 @Composable
 internal fun LauncherSettings(session: Session?, onSignOut: () -> Unit) {
@@ -134,7 +133,10 @@ internal fun LauncherSettings(session: Session?, onSignOut: () -> Unit) {
             // Settings is cut away over the picture, so the film or channel shows clearly (at 60% the page's background
             // was drawn over it, and looked like a ghost on the video. 2026-11-28).
             val (w, h) = cp.size()
-            drawRect(Color.Black.copy(alpha = slide.value),
+            // (2026-11-30: half see-through again, not cut away altogether. Cut away, the picture hid the settings rows
+            // under it, the first rows of every page: "live TV covers the settings, we managed to make the mini player
+            // transparent before". Half and half: the rows can be read through the picture, and the picture still seen.)
+            drawRect(Color.Black.copy(alpha = slide.value * PICTURE_SHOWS),
                 topLeft = androidx.compose.ui.geometry.Offset(cp.inset.first.toPx() + pushNow(), cp.inset.second.toPx()),
                 size = androidx.compose.ui.geometry.Size(w.toPx(), h.toPx()),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstOut)
@@ -149,29 +151,59 @@ private fun LauncherSettingsBody(session: Session?, onSignOut: () -> Unit, miniU
     var open by remember { mutableStateOf<String?>(null) }
     var start by remember { mutableStateOf<Pair<String, String>?>(null) }
     var returnTo by remember { mutableStateOf<String?>(null) }
+    // A row on a menu's page that opened a screen of its own (Sports from Live TV, About from System…): the page it
+    // is on and the row, which Back from that screen returns to.
+    var cameFrom by remember { mutableStateOf<Pair<String, Pair<String, String>?>?>(null) }
+    var askSignOut by remember { mutableStateOf(false) }
+    var showBackup by remember { mutableStateOf(false) }
     val requesters = remember { HashMap<String, FocusRequester>() }
     fun req(key: String) = requesters.getOrPut(key) { FocusRequester() }
-    fun close() { returnTo = open; open = null; start = null; AdvancedPage.open = false }
-
-    val page = open
-    if (page != null) {
-        SettingsSubPage(page, start, ::close, onOpen = { key, s -> start = s; open = key })
-        return
+    fun close() {
+        val back = cameFrom
+        cameFrom = null
+        if (back != null && back.first != open) { start = back.second; open = back.first }
+        else { returnTo = open; open = null; start = null }
     }
-    var askSignOut by remember { mutableStateOf(false) }
-    BackHandler(enabled = !askSignOut) { Launcher.settingsOpen = false }
-    val vm: GuideViewModel = hiltViewModel()
-    val sync by vm.sync.collectAsStateWithLifecycle()
     val canAccounts = Access.can(Lock.ACCOUNTS)
     val canSettings = Access.can(Lock.SETTINGS)
     val canSignOut = Access.can(Lock.SIGNOUT)
-    val admin = session != null && !session.isDirect && io.github.petebutty.viewarr.ui.profiles.isAdmin()
-    val groups = settingsGroups(canAccounts, canSettings, admin)
+    val onServer = session != null && !session.isDirect
+    val admin = onServer && io.github.petebutty.viewarr.ui.profiles.isAdmin()
+    androidx.compose.runtime.SideEffect { SettingsJump.canSync = onServer; SettingsJump.admin = admin }
+    // The rows that open a screen or a pop-up (SettingsMap's links).
+    val jump = SettingsJump.open
+    LaunchedEffect(jump) {
+        when (jump) {
+            null -> return@LaunchedEffect
+            "signout" -> askSignOut = true
+            "backup" -> showBackup = true
+            else -> { cameFrom = open?.let { it to SettingsJump.from }; start = null; open = jump }
+        }
+        SettingsJump.open = null
+    }
+    if (askSignOut) OptionsPopup(
+        title = "Sign out of everything?",
+        description = "This TV is signed out of all your accounts and sources.",
+        options = listOf(PopupOption("Sign out") { Launcher.settingsOpen = false; onSignOut() }),
+        onClose = { askSignOut = false },
+    )
+    if (showBackup) io.github.petebutty.viewarr.ui.sync.BackupSyncPopup { showBackup = false }
+    io.github.petebutty.viewarr.ui.settings.HomeAssistantPopupHost()
+
+    val page = open
+    if (page != null) {
+        SettingsSubPage(page, start, ::close, onOpen = { key, s -> cameFrom = null; start = s; open = key })
+        return
+    }
+    BackHandler(enabled = !askSignOut && !showBackup) { Launcher.settingsOpen = false }
+    val vm: GuideViewModel = hiltViewModel()
+    val sync by vm.sync.collectAsStateWithLifecycle()
+    val entries = settingsMenus(canAccounts || canSignOut, canSettings)
     var about by remember { mutableStateOf("") }
     // On the entry you came back from; else the first.
     LaunchedEffect(Unit) {
         awaitFrame(); awaitFrame()
-        val key = returnTo ?: groups.firstOrNull()?.second?.firstOrNull()?.key
+        val key = returnTo?.takeIf { k -> entries.any { it.key == k } } ?: entries.firstOrNull()?.key
         key?.let { runCatching { req(it).requestFocus() } }
     }
 
@@ -185,69 +217,35 @@ private fun LauncherSettingsBody(session: Session?, onSignOut: () -> Unit, miniU
             }
             Spacer(Modifier.height(14.dp))
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                groups.forEachIndexed { gi, (group, entries) ->
-                    MenuGroupLabel(group, first = gi == 0)
-                    entries.forEach { e ->
-                        MenuItem(text = e.title, selected = false, onClick = { returnTo = e.key; open = e.key },
-                            modifier = Modifier.focusRequester(req(e.key)).onFocusChanged { if (it.isFocused) about = e.about })
-                    }
-                    // The settings that are a single choice, changed right here.
-                    when (group) {
-                        "Watching" -> if (canSettings) WatchlistItem(Modifier.onFocusChanged { if (it.isFocused) about = "Which watchlist Add / Remove and \"Your watchlist\" use: Trakt, Plex, Jellyfin or Emby favourites." })
-                        "Live TV server" -> MenuItem(text = "Refresh channels & guide", selected = false, onClick = { vm.refresh() },
-                            modifier = Modifier.onFocusChanged { if (it.isFocused) about = "Loads the channel list and TV guide again now." })
-                        "This TV" -> {
-                            if (canSignOut && session != null && !session.isDirect) io.github.petebutty.viewarr.ui.sync.BackupSyncItem()
-                            if (canSettings) HomeAssistantItem(Modifier.onFocusChanged { if (it.isFocused) about = "Optional: tell Home Assistant what's playing (for lights and scenes), and show its pop-ups, like a doorbell camera." })
-                            if (canSignOut) MenuItem(text = "Sign out of everything", selected = false, onClick = { askSignOut = true },
-                                modifier = Modifier.onFocusChanged { if (it.isFocused) about = "Signs this TV out of all your accounts and sources." })
-                        }
-                    }
+                entries.forEach { e ->
+                    MenuItem(text = e.title, selected = false, onClick = { returnTo = e.key; open = e.key },
+                        modifier = Modifier.focusRequester(req(e.key)).onFocusChanged { if (it.isFocused) about = e.about })
                 }
             }
         }
-        // What the highlighted entry covers, large, beside the list.
+        // What the highlighted menu covers, large, beside the list.
         // (Under the mini player, over at the top right, while a film plays.)
         Box(Modifier.padding(start = 56.dp, top = if (miniUp) 210.dp else 120.dp).width(420.dp)) {
             Text(about, fontSize = 18.sp, lineHeight = 26.sp, color = AppColors.TextPrimary.copy(alpha = 0.9f))
         }
     }
-    if (askSignOut) OptionsPopup(
-        title = "Sign out of everything?",
-        description = "This TV is signed out of all your accounts and sources.",
-        options = listOf(PopupOption("Sign out") { Launcher.settingsOpen = false; onSignOut() }),
-        onClose = { askSignOut = false },
-    )
 }
 
-/** The Settings page's entries, grouped as Viewarr's Settings list (each group's single choices are added by the page). */
-private fun settingsGroups(canAccounts: Boolean, canSettings: Boolean, admin: Boolean): List<Pair<String, List<SettingsEntry>>> = listOfNotNull(
-    "Find" to listOfNotNull(
-        if (canSettings) SettingsEntry("search", "Search settings", "Find any setting by name: type a word (frame rate, subtitles, buttons…) and OK opens it.") else null,
-    ),
-    "Accounts" to listOfNotNull(
-        if (canAccounts) SettingsEntry("accounts", "Accounts & sources", "Your live TV (Dispatcharr or IPTV), Plex, Jellyfin, Emby, Trakt, addons and music sign-ins.") else null,
-    ),
-    if (canSettings) "Look & controls" to listOf(
-        SettingsEntry(SettingsMap.APPEARANCE, "Appearance", "How things look: text and dates, glass, the TV guide, the info bar, posters, title pages, ratings, subtitles and music."),
-        SettingsEntry("tiles", "Home screen tiles", "Which tiles show on the home screen. (Hold OK on a tile there to move or hide it.)"),
-        SettingsEntry("remote", "Remote buttons", "Every button on your remote, and what it does in the guide, on live TV, in films and shows. The search button and extra buttons."),
-        SettingsEntry(SettingsMap.NAVIGATION, "Notifications", "Everything Previewarr pops up by itself: switch it all off, or choose each kind (new episodes, live games…)."),
-    ) else null,
-    "Watching" to listOfNotNull(
-        if (canSettings) SettingsEntry(SettingsMap.LIVE, "Live TV", "Watching live TV: Up / Down and browsing channels, the TV guide (days ahead, refresh), channel groups and Still watching?") else null,
-        if (canSettings) SettingsEntry(SettingsMap.PLAYBACK, "Playback", "Films, shows and players: built-in player or mpv, frame rate matching, audio, subtitles, streams, play order, episodes and trailers.") else null,
-        if (canSettings) SettingsEntry("sports", "Sports", "Your teams and leagues: their games, and the channel showing each.") else null,
-    ),
-    "Live TV server" to listOfNotNull(
-        if (admin) SettingsEntry("plugins", "Dispatcharr plugins", "Plugins on your Dispatcharr server (admins only).") else null,
-    ),
-    "This TV" to listOfNotNull(
-        if (canSettings) SettingsEntry(SettingsMap.SYSTEM, "Troubleshooting", "Playback info on screen, and Low-memory mode for boxes that struggle.") else null,
-        if (canSettings) SettingsEntry(SettingsMap.ADVANCED, "Advanced", "For when you've been asked to change something: player internals, screen and sizes, guide data. Best left alone.") else null,
-        SettingsEntry("about", "About", "Version, this TV, what's stored (and clearing it), and your live TV sources."),
-    ),
-).filter { (name, list) -> list.isNotEmpty() || name in setOf("Watching", "Live TV server", "This TV") }
+/**
+ * The Settings page's menus (2026-11-30: seven, each one page with its submenus down the left; it was eighteen
+ * entries in six groups). What each covers is said beside the list, so anything can be found from here.
+ */
+private fun settingsMenus(accounts: Boolean, canSettings: Boolean): List<SettingsEntry> = listOfNotNull(
+    if (canSettings) SettingsEntry("search", "Search settings", "Find any setting by name: type a word (frame rate, subtitles, buttons…) and OK opens it. Old names are found too.") else null,
+    if (accounts) SettingsEntry(SettingsMap.ACCOUNTS, "Accounts & sources", "Your sign-ins: live TV (Dispatcharr or IPTV), Plex, Jellyfin, Emby, Trakt, addons and music.\n\nYour watchlist, Backup & sync, and signing out.") else null,
+    if (canSettings) SettingsEntry(SettingsMap.APPEARANCE, "Appearance", "Everything about how things look, in one place.\n\nText and dates, the home screen's tiles, the TV guide and its colours, the channel list, the info bar and its buttons, the player's controls, and music.") else null,
+    if (canSettings) SettingsEntry(SettingsMap.LIVE, "Live TV", "How live TV behaves.\n\nUp / Down and changing channel, pausing and rewinding, the TV guide (time offset, sources, refresh), channel groups, sport and Live now, your server's reports and plugins.") else null,
+    if (canSettings) SettingsEntry(SettingsMap.PLAYBACK, "Playback", "How films and shows play.\n\nPicture and sound, subtitles, where Play looks and which stream it picks, episodes, trailers and your watch history.") else null,
+    if (canSettings) SettingsEntry("remote", "Remote", "Every button on your remote, and what it does in the guide, on live TV, in films and shows.\n\nSkip length, the search button and extra buttons.") else null,
+    if (canSettings) SettingsEntry(SettingsMap.NAVIGATION, "Navigation & notifications", "Button hints, moving round poster rows, and everything that pops up by itself (new episodes, live games, reminders…).") else null,
+    if (canSettings) SettingsEntry(SettingsMap.SYSTEM, "System", "This TV and the app itself.\n\nWhat it opens on, updates, Home Assistant, troubleshooting, settings codes, and About.")
+    else SettingsEntry("about", "About", "Version, this TV, what's stored (and clearing it), and your live TV sources."),
+)
 
 /** The page an entry opens, full screen; [close]: Back from it. Search settings opens the others ([onOpen]). */
 @Composable
@@ -257,48 +255,15 @@ private fun SettingsSubPage(key: String, start: Pair<String, String>?, close: ()
             onBack = close,
             onOpen = { page, sec, title -> onOpen(page, sec to title) },
             others = listOf(
-                OtherSettingsPage("Remote buttons", "buttons remote presets classic skip size channel change delay zapping search button colour extra spare learn") { onOpen("remote", null) },
-                OtherSettingsPage("Home screen tiles", "home screen tiles hide show live tv movies shows music sports services") { onOpen("tiles", null) },
-                OtherSettingsPage("Sports", "teams leagues games football basketball nfl follow") { onOpen("sports", null) },
-                OtherSettingsPage("Accounts & sources", "accounts sources sign in plex jellyfin emby trakt seerr dispatcharr iptv playlist addons music navidrome server") { onOpen("accounts", null) },
-                OtherSettingsPage("Dispatcharr plugins", "plugins dispatcharr admin") { onOpen("plugins", null) },
-                OtherSettingsPage("About", "about version storage clear data tour live tv sources this tv") { onOpen("about", null) },
+                OtherSettingsPage("Remote", "buttons remote presets classic skip length size search button colour extra spare learn back hold") { onOpen("remote", null) },
             ),
         )
-        "accounts" -> SetupWizard(mode = SetupMode.Manage, onClose = close)
-        "tiles" -> HomeTilesSettings(onBack = close)
+        "signins" -> SetupWizard(mode = SetupMode.Manage, onClose = close)
         "remote" -> RemoteSettingsScreen(onBack = close)
         "sports" -> SportsSettingsScreen(onBack = close)
         "plugins" -> PluginsSettingsScreen(onBack = close)
+        "updates" -> io.github.petebutty.viewarr.ui.settings.UpdatesSettingsScreen(onBack = close)
         "about" -> AboutSettingsScreen(onBack = close)
-        SettingsMap.ADVANCED -> {
-            LaunchedEffect(Unit) { AdvancedPage.open = true }
-            MappedSettingsScreen(SettingsMap.ADVANCED, onBack = close, startSection = start?.first, startItem = start?.second)
-        }
         else -> MappedSettingsScreen(key, onBack = close, startSection = start?.first, startItem = start?.second)
-    }
-}
-
-
-/** Settings → Home screen tiles: each tile the home screen has had, on or off (the same as Hide / Show on the tile). */
-@Composable
-private fun HomeTilesSettings(onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val tiles = remember { HomeTiles.known(context) }
-    var hidden by remember { mutableStateOf(HomeTiles.hidden(context)) }
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { awaitFrame(); runCatching { first.requestFocus() } }
-    Column(Modifier.fillMaxSize().appBackground(titleArt = true).padding(start = 56.dp, top = 40.dp, end = 56.dp)) {
-        Text("Home screen tiles", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = AppColors.TextPrimary)
-        Text("OK switches a tile on or off.", fontSize = 13.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
-        Column(Modifier.width(420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            tiles.forEachIndexed { i, (icon, label) ->
-                val on = icon !in hidden
-                MenuItem(text = label, trailing = if (on) "On" else "Off", selected = false,
-                    onClick = { hidden = HomeTiles.setHidden(context, icon, on) },
-                    modifier = if (i == 0) Modifier.focusRequester(first) else Modifier)
-            }
-        }
     }
 }

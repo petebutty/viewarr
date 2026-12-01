@@ -109,8 +109,9 @@ class UpdateManager @Inject constructor(
 
     /** On app start: check if automatic checks are on and the last one was a while ago. */
     suspend fun autoCheck() {
+        // (Whether it runs at all is Notifications → Update available: the caller checks it. The old "Check
+        // automatically" switch was a second one for the same thing.)
         val p = context.updateStore.data.first()
-        if (p[AUTO] == false) return
         val last = p[LAST_CHECK] ?: 0L
         if (System.currentTimeMillis() - last < AUTO_INTERVAL_MS) return
         check(fromUser = false)

@@ -112,7 +112,7 @@ internal fun onOffItem(title: String, description: String, on: Boolean, reorder:
 
 /** Lock notes, the same words everywhere. */
 object Locks {
-    const val LOW_MEMORY = "Off in Low-memory mode. To use it, switch off Settings → Troubleshooting → Low-memory mode."
+    val LOW_MEMORY get() = "Off in Low-memory mode. To use it, switch off Settings → ${if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled) "System → " else ""}Troubleshooting → Low-memory mode."
 }
 
 /** Settings pages over live TV in the top-left window: their list of sections starts below it (the menu sets it). */

@@ -203,6 +203,8 @@ class PlayerMenu {
         /** The rows under the bar (next episodes among them): how many cards each has, and picking one (row, card). */
         downSizes: List<Int> = emptyList(),
         pickDown: (Int, Int) -> Unit = { _, _ -> },
+        /** A card OK doesn't leave the rows for: it goes to the row below (the Cast row). */
+        staysDown: (Int, Int) -> Boolean = { _, _ -> false },
     ): Boolean {
         val down = e.type == KeyEventType.KeyDown
         // (Buttons taken off in the Info bar buttons list: the highlight stays on the bar.)
@@ -221,7 +223,10 @@ class PlayerMenu {
             when (a) {
                 RemoteAction.Left -> if (down) episode = (episode - 1).coerceAtLeast(0)
                 RemoteAction.Right -> if (down) episode = (episode + 1).coerceAtMost((count - 1).coerceAtLeast(0))
-                RemoteAction.Ok -> if (down && repeat == 0) { val r = downRow; open = false; onEpisodes = false; pickDown(r, episode) }
+                RemoteAction.Ok -> if (down && repeat == 0) {
+                    if (staysDown(downRow, episode)) { if (downRow < downSizes.lastIndex) { downRow++; episode = rowStart(downRow) } }
+                    else { val r = downRow; open = false; onEpisodes = false; pickDown(r, episode) }
+                }
                 RemoteAction.Up -> if (down) {
                     if (downRow > 0) { downRow--; episode = rowStart(downRow) } else { onEpisodes = false; if (episodesOnly) open = false }
                 }
@@ -314,7 +319,7 @@ fun PlayerOsd(
     bufferedMs: Long = 0,
 ) {
     val scrubbing = scrubMs != null
-    // Settings → Appearance → Info bar & controls → Player controls size.
+    // (The bar's own parts at one size; the whole bar follows Info bar size.)
     val k = AppColors.palette.controlsScale
     fun d(v: Int) = (v * k).dp
     fun t(v: Int) = (v * (0.5f + k / 2)).sp

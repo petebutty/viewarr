@@ -1,5 +1,30 @@
 # Viewarr changelog (built by tools/changelog.py from the GitHub releases; don't edit by hand)
 
+## 0.30.2 · 1 Dec 2026
+
+Viewarr 0.30.2 and Previewarr 0.30.2: tidier settings, and the look of the guide and info bar changed on the real thing.
+
+### Viewarr
+- **Customise on the guide**: the TV guide's colours, rows, hours, logos and badges are changed on the guide itself, in a panel beside it, so you see each change as you make it. Settings → Appearance → Colours & TV guide, or hold OK on a programme → Customise guide
+- **Customise the info bar**: the same for the info bar. Its style, size, what it shows and its buttons are set with the bar on screen (Settings → Appearance → Info bar & player controls). Nothing needs to be playing
+- **Settings tidied**: those settings now live in one place only; plainer names (Audio language, Subtitle size, Where trailers play, Addon quality limit…); descriptions rewritten; settings that did the same job merged. Search still finds a setting by its old name
+- **More colours**: more backgrounds and highlights to choose from
+- **Film ratings in the guide**: a film's TMDB score and year beside its times (Customise guide → Film ratings to switch off)
+- **Cast under the info bar** for films and shows: the lead actors, and resting on one lists their films and shows below
+- **Seek bar**: each press moves further on a long programme
+- The guide's description stays on screen with the menu open
+- One switch for update checks (Notifications → Update available); the film controls follow Info bar size
+
+### Previewarr (preview)
+- Everything above, and:
+- **New Settings layout**: seven menus (Accounts & sources, Appearance, Live TV, Playback, Remote, Navigation & notifications, System) with everything about the look under Appearance, plus search
+- **One set of colours** for the whole app: Background, Highlight and Selection
+- Every Viewarr setting that works in Previewarr is now listed
+- The guide's gear opens Previewarr's own Settings
+
+Viewarr: Downloader code **7623981**, or download `viewarr.apk` below.
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+
 ## 0.30.1 · 29 Nov 2026
 
 Viewarr 0.30.1 and Previewarr 0.30.1: smoother live TV, a quicker guide and libraries, and a round of fixes.

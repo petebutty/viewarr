@@ -74,7 +74,7 @@ fun GuideShiftDialog(channel: ChannelListItem, vm: GuideViewModel, onToast: (Str
         if (closing) return
         closing = true
         // (Already applied as the slider moved: the guide slid with it, nothing to fetch.)
-        if (min != start) onToast("EPG offset for ${channel.name}: ${shiftLabel(min)}")
+        if (min != start) onToast("TV guide time offset for ${channel.name}: ${shiftLabel(min)}")
         onClose()
     }
     // The shared pop-up container. Back closes it (and saves).
@@ -82,7 +82,7 @@ fun GuideShiftDialog(channel: ChannelListItem, vm: GuideViewModel, onToast: (Str
         val first = remember { FocusRequester() }
         LaunchedEffect(Unit) { awaitFrame(); runCatching { first.requestFocus() } }
         PopupTitle(
-            "EPG offset: ${channel.name}",
+            "TV guide time offset: ${channel.name}",
             "Move this channel's programmes later (+) or earlier (−) when its guide is hours out." +
                 (if (source != 0) "  Whole source: ${shiftLabel(source)} (Settings → Live TV)." else ""),
         )
@@ -118,7 +118,7 @@ private fun ShiftSlider(min: Int, onChange: (Int) -> Unit, modifier: Modifier, o
     ) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("EPG offset", fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("TV guide time offset", fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(if (min == 0) "None" else shiftLabel(min), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
             }
             Spacer(Modifier.height(10.dp))

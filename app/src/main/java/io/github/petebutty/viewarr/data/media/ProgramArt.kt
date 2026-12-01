@@ -128,6 +128,110 @@ class ProgramArt @Inject constructor(
         return match(rawTitle)?.backdrop?.let { "https://image.tmdb.org/t/p/w780$it" }.also { keptPut(k, it) }
     }
 
+    /** A guide programme matched to one film (or TV film / mini-series) on TMDB. */
+    private class FilmPick(val tv: Boolean, val id: Int, val rating: Double?, val year: String?)
+    private val picks = LruCache<String, Any>(200) // title + what was known about the showing → FilmPick, or None
+
+    /**
+     * Which film a guide programme is. A name alone isn't enough: "It" is the 2017 film and the 1990 mini-series, and
+     * the guide's 1990 showing got the new film's cast (2026-11-30). In turn:
+     *  1. a year in the guide's title ("Heat (1995)"): that year's film, else that year's TV film; nothing else;
+     *  2. a year in its description, if a film or TV film of that name is from then;
+     *  3. the cast: among the best-known few of that name, the one whose actors the description names;
+     *  4. the length: a film longer than the slot it's shown in isn't it (then a TV film of that name, if there is one);
+     *  5. else the one most people have rated. Under 20 votes never counts.
+     * [hint]: the programme's episode title and description; [slotMin]: how long it's on for.
+     */
+    private suspend fun pickFilm(rawTitle: String, hint: String?, slotMin: Int): FilmPick? {
+        val title = clean(rawTitle)
+        if (title.length < 2) return null
+        val want = norm(title)
+        val text = hint.orEmpty()
+        val titleYear = Regex("\\((\\d{4})\\)\\s*$").find(rawTitle)?.groupValues?.get(1)
+        val textYear = Regex("\\b(19[2-9]\\d|20[0-4]\\d)\\b").find(text)?.groupValues?.get(1)
+        val ck = "$want|${titleYear.orEmpty()}|$slotMin|${text.hashCode()}"
+        picks.get(ck)?.let { return it as? FilmPick }
+        val key = store.current().tmdbKey ?: return null
+        var answered = false
+        fun yearOf(j: JsonElement) = (j.str("release_date") ?: j.str("first_air_date"))?.take(4)?.ifEmpty { null }
+        fun near(j: JsonElement, y: String): Boolean {
+            val a = yearOf(j)?.toIntOrNull() ?: return false
+            val b = y.toIntOrNull() ?: return false
+            return kotlin.math.abs(a - b) <= 1
+        }
+        fun pick(j: JsonElement, tv: Boolean) = j.int("id")?.let { FilmPick(tv, it, (j.child("vote_average") as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { v -> v > 0 }, yearOf(j)) }
+        val found = withTimeoutOrNull(15_000) {
+            runCatching {
+                suspend fun search(kind: String): List<JsonElement> {
+                    val r = http.get(tmdb.url("/search/$kind", key, mapOf("query" to title, "include_adult" to "false", "language" to "en-GB")), tmdb.headers(key))
+                    if (!r.ok) return emptyList()
+                    answered = true
+                    return r.body.array("results").filter { norm(it.str("title") ?: it.str("name") ?: "") == want && (it.int("vote_count") ?: 0) >= 20 }
+                        .sortedByDescending { it.int("vote_count") ?: 0 }
+                }
+                suspend fun runtime(id: Int): Int? = http.get(tmdb.url("/movie/$id", key, mapOf("language" to "en-GB")), tmdb.headers(key)).takeIf { it.ok }?.body?.int("runtime")?.takeIf { it > 0 }
+                val films = search("movie")
+                var shows: List<JsonElement>? = null
+                suspend fun tv(): List<JsonElement> = shows ?: search("tv").also { shows = it }
+                // 1. The guide's own year: that film, or that TV film, or nothing.
+                if (titleYear != null) return@runCatching films.firstOrNull { near(it, titleYear) }?.let { pick(it, false) } ?: tv().firstOrNull { near(it, titleYear) }?.let { pick(it, true) }
+                // 2. A year in the description, when something of that name is from then (else it's part of the story).
+                if (textYear != null) {
+                    films.firstOrNull { near(it, textYear) }?.let { return@runCatching pick(it, false) }
+                    tv().firstOrNull { near(it, textYear) }?.let { return@runCatching pick(it, true) }
+                }
+                // 3. The actors the description names.
+                if (text.length > 30) {
+                    val few = films.take(3).map { it to false } + tv().take(2).map { it to true }
+                    if (few.size > 1) {
+                        val scored = few.map { (j, isTv) -> Triple(j, isTv, j.int("id")?.let { id -> titleCast(isTv, id).count { c -> c.name.length > 5 && text.contains(c.name, ignoreCase = true) } } ?: 0) }
+                        scored.maxByOrNull { it.third }?.takeIf { it.third > 0 }?.let { return@runCatching pick(it.first, it.second) }
+                    }
+                }
+                // 4. The length: the best-known film that fits the slot; none fits: a TV film of that name.
+                val fitting = films.take(3).firstOrNull { j -> j.int("id")?.let { runtime(it) }?.let { it <= slotMin + 10 } ?: true }
+                if (fitting != null) return@runCatching pick(fitting, false)
+                tv().firstOrNull()?.let { pick(it, true) }
+            }.getOrNull()
+        }
+        // (No answer at all, the internet down: asked again next time.)
+        if (answered) picks.put(ck, found ?: None)
+        return found
+    }
+
+    /** A film in the TV guide: TMDB's score (out of 10) and its year (see [pickFilm]); null: no confident match. */
+    suspend fun filmRating(rawTitle: String, hint: String?, slotMin: Int): Pair<Double, String?>? =
+        pickFilm(rawTitle, hint, slotMin)?.let { p -> p.rating?.let { it to p.year } }
+
+    private val casts = LruCache<String, List<CastMember>>(60)
+
+    /** A film in the TV guide: its lead actors (the film [pickFilm] picks). Empty: no confident match, or no answer. */
+    suspend fun filmCast(rawTitle: String, hint: String?, slotMin: Int): List<CastMember> =
+        pickFilm(rawTitle, hint, slotMin)?.let { titleCast(it.tv, it.id) }.orEmpty()
+
+    /**
+     * The lead actors of a film or show you're playing, by its TMDB id (no guessing by name): for the Cast row under
+     * the film players' info bar (2026-11-30). A show: everyone across its seasons, by how many episodes they're in.
+     */
+    suspend fun titleCast(show: Boolean, tmdbId: Int): List<CastMember> {
+        val k = (if (show) "tv:" else "movie:") + tmdbId
+        casts.get(k)?.let { return it }
+        val key = store.current().tmdbKey ?: return emptyList()
+        val found = withTimeoutOrNull(8_000) {
+            runCatching {
+                val c = http.get(tmdb.url(if (show) "/tv/$tmdbId/aggregate_credits" else "/movie/$tmdbId/credits", key, mapOf("language" to "en-GB")), tmdb.headers(key))
+                if (!c.ok) return@runCatching null
+                c.body.array("cast").take(12).mapNotNull { j ->
+                    val name = j.str("name") ?: return@mapNotNull null
+                    val character = j.str("character") ?: (j.child("roles") as? JsonArray)?.firstOrNull()?.str("character")
+                    CastMember(name, character?.ifBlank { null }, j.str("profile_path")?.let { "https://image.tmdb.org/t/p/w185$it" }, j.int("id"))
+                }
+            }.getOrNull()
+        }
+        if (found != null) casts.put(k, found)
+        return found.orEmpty()
+    }
+
     /** "New: Bridge of Lies", "Film: Heat (1995)", "Arsenal v Chelsea ᴸᶦᵛᵉ" → the name to look up. */
     private fun clean(t: String) = t
         .replace(Regex("^(New|Live|Film|Premiere|Movie)\\s*:\\s*", RegexOption.IGNORE_CASE), "")

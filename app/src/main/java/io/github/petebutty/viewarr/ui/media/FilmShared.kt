@@ -171,6 +171,10 @@ fun BoxScope.FilmOverlays(
         downRow = menu.downRow,
         episodeFocus = menu.episode,
     )
+    // The card highlighted under the bar is told so (the Cast row loads that actor's films as you move along it).
+    LaunchedEffect(menu.open, menu.onEpisodes, menu.downRow, menu.episode) {
+        if (menu.open && menu.onEpisodes) FilmShortcuts.downRows(menu.withNext).getOrNull(menu.downRow)?.items?.getOrNull(menu.episode)?.onFocus?.invoke()
+    }
     if (!mini && f.started && !menu.open && !scrub.active && !panels.anyOpen && !f.osdVisible) IntroSkipPill(skip, Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = 36.dp))
     FilmShortcutDialogs(menu)
     PlayerLoading(stream.title, art, visible = !mini && !f.started && error == null)

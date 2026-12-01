@@ -1040,6 +1040,15 @@ private fun BoxScope.DialogsLayer(
 ) {
     // (Read here as HomeScreen reads them, so this part redraws on its own when they change.)
     val vm = hs.vm; val playback = hs.playback; val session = hs.session; val dvr = hs.dvr; val fromStartScope = hs.fromStartScope
+    // Customise guide: the guide's look changed on the guide itself (ui/guide/GuideCustomise.kt), while the guide is up.
+    // (Opened from Settings while a channel was playing full screen, these screens came back full screen: the panel sat
+    // over the video with no guide in sight, 2026-11-30. Asking for the panel brings the guide up, the channel in its
+    // corner window; and the panel is only there while the guide is.)
+    val customise = io.github.petebutty.viewarr.ui.guide.GuideCustomise
+    // (Viewarr: asked for from a settings page in its side menu, which closes for it.)
+    LaunchedEffect(customise.open) { if (customise.open) { if (hs.page != Page.Tv) hs.openPage(Page.Tv); hs.menuOpen = false; hs.fullscreen = false } }
+    if (customise.open && hs.page == Page.Tv && !hs.fullscreen && !hs.menuOpen && !io.github.petebutty.viewarr.ui.launcher.Launcher.arriving) io.github.petebutty.viewarr.ui.guide.GuideCustomisePanel()
+    CustomiseInfoBarHost(hs)
     val connectionNote by playback.connectionNote.collectAsStateWithLifecycle()
     val dvrRecordings by dvr.recordings.collectAsStateWithLifecycle()
     // The picture in the corner: its highlight (Full screen / Close) (CornerPicture.kt).
@@ -1122,8 +1131,10 @@ private fun BoxScope.DialogsLayer(
                 hs.toast(if (vm.toggleFavourite(ch)) "${ch.name} added to favourites" else "${ch.name} removed from favourites")
             },
             extra = listOf(
-                "🕒  EPG offset${vm.channelShiftMin(ch).takeIf { it != 0 }?.let { ": " + shiftLabel(it) } ?: "…"}" to { hs.recordTarget = null; hs.guideShiftFor = ch },
-                "↔  Timeline: ${io.github.petebutty.viewarr.ui.theme.UiOpts.choices.getValue(io.github.petebutty.viewarr.ui.theme.UiOpts.GUIDE_SPAN).getOrNull(AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.GUIDE_SPAN)) ?: ""}" to { hs.recordTarget = null; hs.guideTimelineOpen = true },
+                "🕒  TV guide time offset${vm.channelShiftMin(ch).takeIf { it != 0 }?.let { ": " + shiftLabel(it) } ?: "…"}" to { hs.recordTarget = null; hs.guideShiftFor = ch },
+                "↔  Hours shown: ${io.github.petebutty.viewarr.ui.theme.UiOpts.choices.getValue(io.github.petebutty.viewarr.ui.theme.UiOpts.GUIDE_SPAN).getOrNull(AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.GUIDE_SPAN)) ?: ""}" to { hs.recordTarget = null; hs.guideTimelineOpen = true },
+                // (The guide's colours and look, changed here with the guide in view; both apps. 2026-11-30.)
+                *(if (!io.github.petebutty.viewarr.ui.mobile.Mobile.on) arrayOf<Pair<String, () -> Unit>>("🎨  Customise guide…" to { hs.recordTarget = null; io.github.petebutty.viewarr.ui.guide.GuideCustomise.open = true }) else emptyArray()),
             ),
             // Wrong guide, times out, dead stream, logo, name… to the Viewarr plugin (ui/report/ReportFlow).
             onReport = { hs.recordTarget = null; io.github.petebutty.viewarr.ui.report.ReportFlow.open(ch, playback.currentStreamId(ch)) },
@@ -1643,6 +1654,13 @@ private fun rememberInfoBarRows(hs: HomeState): List<OsdRow> {
     // ("" = looked up, none found or the lookup failed: not asked again while the app runs. Written once per lookup
     // round, so the rows rebuild once, not for every picture. 2026-11-25.)
     var upPictures by UpPictures.found
+    // The Cast row: the lead actors of the film on now (programme row id → actors; empty: not a film, or none found).
+    var liveCast by LiveCast.found
+    // The actor picked on the Cast row, and each picked actor's films and shows (TMDB person id → titles, best known first).
+    var castPick by LiveCast.picked
+    var castFilms by LiveCast.films
+    // The film or show playing: its actors ("movie:<tmdb id>" / "tv:<id>" → actors).
+    var titleCasts by LiveCast.titles
     val movieMenuRows by moviesVm.menuRows.collectAsStateWithLifecycle()
     val showMenuRows by showsVm.menuRows.collectAsStateWithLifecycle()
     val continueMovies by moviesVm.continueItems.collectAsStateWithLifecycle()
@@ -1755,6 +1773,19 @@ private fun rememberInfoBarRows(hs: HomeState): List<OsdRow> {
                     }
                 }.orEmpty())
             }
+            // The film on now on this channel: its lead actors. OK on one: their films and shows, the row below.
+            RowKind.CAST -> {
+                val on = if (film) null else playing?.let { GuideViewModel.programAt(hs.programsOf(it), chNow) }
+                // (A film or show playing: its own cast, by its id. Live TV: the film on now, matched by name.)
+                val actors = if (film) playingWatch?.let { w -> w.tmdbId?.let { titleCasts[(if (w.type == MediaType.Show) "tv:" else "movie:") + it] } }.orEmpty()
+                    else on?.let { liveCast[it.rowId] }.orEmpty()
+                OsdRow("Cast" + (on?.let { " of " + displayTitle(it) } ?: ""), actors.map { c ->
+                    // (Resting on an actor loads their films and shows as the row below; Down, or OK, goes into it. The
+                    // channel or film plays on. 2026-11-30: "just hovering on the cast member would load the filmography".)
+                    OsdPoster(key = "cast-${c.id ?: c.name}", title = c.name, subtitle = c.character, image = c.photo, stays = true,
+                        onFocus = { if (c.id != null && castPick?.id != c.id) castPick = c }) {}
+                })
+            }
             RowKind.RECORDINGS -> {
                 val chans = dvr.channels.value
                 OsdRow("Recordings", dvrRecordings.filter { it.state == DvrState.Recorded || it.state == DvrState.Recording }.sortedByDescending { it.start }.take(20).map { rec ->
@@ -1774,7 +1805,7 @@ private fun rememberInfoBarRows(hs: HomeState): List<OsdRow> {
     }
     val infoRowsStamp = listOf(liveKinds, filmKinds, remote.recentChannels, playing?.id, allChannels, programs, ownStamp, favsNow, groupChannels,
         continueMovies, continueShows, recentMovies, recentShows, traktMovies, traktShows, localWatchEntries, dvrRecordings, movieMenuRows, showMenuRows, now, session?.serverUrl, VodHost.active, playingWatch,
-        upPictures)
+        upPictures, liveCast, castPick, castFilms, titleCasts)
     // (Looked up one at a time, as the info bar opens on a channel; each programme once: the guide remembers the answer.)
     LaunchedEffect(hs.osdVisible, playing?.id, programs, ownStamp) {
         val c = playing ?: return@LaunchedEffect
@@ -1787,15 +1818,58 @@ private fun rememberInfoBarRows(hs: HomeState): List<OsdRow> {
         }
         if (found.isNotEmpty()) upPictures = upPictures + found
     }
+    // The Cast row's actors: looked up when the info bar opens on a film (once per programme while the app runs).
+    LaunchedEffect(hs.osdVisible, playing?.id, programs, ownStamp) {
+        val c = playing ?: return@LaunchedEffect
+        if (!hs.osdVisible || !liveKinds.contains(RowKind.CAST)) return@LaunchedEffect
+        val p = GuideViewModel.programAt(hs.programsOf(c), System.currentTimeMillis()) ?: return@LaunchedEffect
+        if (p.rowId in liveCast) return@LaunchedEffect
+        liveCast = liveCast + (p.rowId to runCatching { vm.filmCastFor(p) }.getOrDefault(emptyList()))
+    }
+    // The picked actor's films and shows: looked up once per actor; the pick is let go when the info bar closes.
+    LaunchedEffect(castPick?.id) {
+        val c = castPick ?: return@LaunchedEffect
+        val id = c.id ?: return@LaunchedEffect
+        if (id in castFilms) return@LaunchedEffect
+        // (Only once the highlight rests on them: moving along the row doesn't look up everyone passed.)
+        delay(400)
+        val d = moviesVm.personDetailsOf(id.toString(), c.name)
+        castFilms = castFilms + (id to d?.credits.orEmpty().sortedByDescending { it.votes }.map { it.item }.distinctBy { it.key }.take(30))
+    }
+    LaunchedEffect(hs.osdVisible, VodHost.active) { if (!hs.osdVisible && !VodHost.active) castPick = null }
+    // The film or show playing: its cast, once per title (only with the Cast row switched on for films & shows).
+    LaunchedEffect(VodHost.active, playingWatch?.tmdbId, playingWatch?.type) {
+        val w = playingWatch ?: return@LaunchedEffect
+        val id = w.tmdbId ?: return@LaunchedEffect
+        if (!filmKinds.contains(RowKind.CAST)) return@LaunchedEffect
+        val show = w.type == MediaType.Show
+        val k = (if (show) "tv:" else "movie:") + id
+        if (k in titleCasts) return@LaunchedEffect
+        titleCasts = titleCasts + (k to runCatching { vm.titleCastFor(show, id) }.getOrDefault(emptyList()))
+    }
     // Built only while they can be seen (the live controls up, or a film playing): every channel card looks up what's on,
     // which was being done every 30 s for rows nobody could see.
     val liveRowsWanted = hs.osdVisible
     val filmRowsWanted = VodHost.active
     val liveInfoRows: List<OsdRow> = remember(infoRowsStamp, liveRowsWanted) {
-        if (!liveRowsWanted) emptyList() else liveKinds.mapNotNull { infoRow(it, InfoRows.LIVE) }
+        if (!liveRowsWanted) emptyList() else liveKinds.flatMap { k ->
+            // (Under the Cast row: the picked actor's films and shows, once they've been found.)
+            val row = infoRow(k, InfoRows.LIVE)
+            val with = if (row == null || k != RowKind.CAST) null else castPick?.let { c ->
+                c.id?.let { castFilms[it] }?.takeIf { it.isNotEmpty() }?.let { OsdRow("Films and shows with ${c.name}", it.map { item -> titleCard(item) }) }
+            }
+            listOfNotNull(row, with)
+        }
     }
     val filmInfoRows: List<Pair<String, OsdRow>> = remember(infoRowsStamp, filmRowsWanted) {
-        if (!filmRowsWanted) emptyList() else filmKinds.mapNotNull { k -> infoRow(k, InfoRows.FILM)?.let { k.id to it } }
+        if (!filmRowsWanted) emptyList() else filmKinds.flatMap { k ->
+            val row = infoRow(k, InfoRows.FILM)
+            // (Under the Cast row: the picked actor's films and shows; FilmShortcuts lists it right after Cast.)
+            val with = if (row == null || k != RowKind.CAST) null else castPick?.let { c ->
+                c.id?.let { castFilms[it] }?.takeIf { it.isNotEmpty() }?.let { "cast_films" to OsdRow("Films and shows with ${c.name}", it.map { item -> titleCard(item) }) }
+            }
+            listOfNotNull(row?.let { k.id to it }, with)
+        }
     }
     SideEffect { PlayerBridge.filmRows = filmInfoRows }
     return liveInfoRows
@@ -1804,7 +1878,50 @@ private fun rememberInfoBarRows(hs: HomeState): List<OsdRow> {
 /** A film or episode on full screen (or with the menu open over it): the menu mustn't change the page underneath. */
 private fun filmFullScreen() = VodHost.active && !VodHost.mini
 
+/** The Cast row's actors by programme row id, kept while the app runs (empty: not a film, or none found). */
+private object LiveCast {
+    val found = androidx.compose.runtime.mutableStateOf<Map<Long, List<io.github.petebutty.viewarr.data.media.CastMember>>>(emptyMap())
+    val picked = androidx.compose.runtime.mutableStateOf<io.github.petebutty.viewarr.data.media.CastMember?>(null)
+    val films = androidx.compose.runtime.mutableStateOf<Map<Int, List<MediaItem>>>(emptyMap())
+    val titles = androidx.compose.runtime.mutableStateOf<Map<String, List<io.github.petebutty.viewarr.data.media.CastMember>>>(emptyMap())
+}
+
 /** Coming up's looked-up programme pictures, kept while the app runs (programme row id → picture, "" for none). */
 private object UpPictures {
     val found = androidx.compose.runtime.mutableStateOf<Map<Long, String>>(emptyMap())
+}
+
+
+/**
+ * Customise info bar (ui/guide/GuideCustomise.kt): the info bar drawn over a still picture, its panel over that.
+ * Nothing is played for it (2026-12-01: it first put a channel on full screen, which used a provider connection just
+ * to change a setting, and couldn't open with nothing to play). The bar is the real one, on the channel playing, the
+ * one watched last, or the first in the list, with what's on it now; the picture is that programme's, or plain.
+ */
+@Composable
+private fun BoxScope.CustomiseInfoBarHost(hs: HomeState) {
+    val bar = io.github.petebutty.viewarr.ui.guide.InfoBarCustomise
+    if (!bar.open) return
+    val playing by hs.playback.channel.collectAsStateWithLifecycle()
+    val listed by hs.vm.channels.collectAsStateWithLifecycle()
+    val now by hs.vm.now.collectAsStateWithLifecycle()
+    var last by remember { androidx.compose.runtime.mutableStateOf<ChannelListItem?>(null) }
+    LaunchedEffect(Unit) { last = hs.remote.lastChannelId?.let { id -> hs.vm.channelById(id) } }
+    val channel = playing ?: last ?: listed.firstOrNull()
+    val current = channel?.let { GuideViewModel.programAt(hs.programsOf(it), now) }
+    var art by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    LaunchedEffect(current?.title) { art = current?.title?.let { runCatching { hs.vm.artFor(it) }.getOrNull() } }
+    // (Over everything; the panel's own window has the remote, so the page underneath stays as it was.)
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF2B4A6B), Color(0xFF16212E), Color(0xFF3A2A1E))))) {
+        if (art != null) coil.compose.AsyncImage(model = art, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (channel != null) {
+            io.github.petebutty.viewarr.ui.player.HoldBarOpen()
+            PlayerOsd(
+                vm = hs.playback, channel = channel, current = current, now = now, serverUrl = hs.session?.serverUrl.orEmpty(),
+                onGuide = {}, onClose = {}, onActivity = {}, downRows = emptyList(),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        } else Text("Set up live TV to see the info bar here.", color = Color.White, fontSize = 16.sp, modifier = Modifier.align(Alignment.Center))
+    }
+    if (!bar.editButtons) io.github.petebutty.viewarr.ui.guide.InfoBarCustomisePanel()
 }

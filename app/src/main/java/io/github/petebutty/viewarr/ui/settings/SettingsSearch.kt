@@ -76,8 +76,8 @@ private fun SettingsSearchResults(
     val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
     fun matches(text: String) = words.isNotEmpty() && words.all { text.lowercase().contains(it) }
     // Names first, then explanations; the pages with their own screens after.
-    val hits = index.filter { matches(it.title + " " + it.section) } +
-        index.filter { !matches(it.title + " " + it.section) && matches(it.description) }
+    val hits = index.filter { matches(it.words) } +
+        index.filter { !matches(it.words) && matches(it.description) }
     val otherHits = others.filter { matches(it.title + " " + it.words) }
     Box(Modifier.fillMaxSize().appBackground(readable = true)) {
         // (Below the live TV window when one is up, as SettingsPage: the title and box sat under it.)

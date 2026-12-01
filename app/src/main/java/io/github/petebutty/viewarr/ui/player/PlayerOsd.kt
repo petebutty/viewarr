@@ -187,8 +187,11 @@ fun PlayerOsd(
             // "TV guide", the first button, and throw you out to the guide.
             .ignoreHeldOk(),
     ) {
+        // (Customise info bar's "Buttons on the bar": the editor opens for it, and its panel comes back when it closes.)
+        val customise = io.github.petebutty.viewarr.ui.guide.InfoBarCustomise
+        LaunchedEffect(customise.editButtons) { if (customise.editButtons) barEditor = true }
         if (barEditor) BarButtonsEditor(barItems, barAppearance::setTitlePart, { barAppearance.setBarOrder("all", it) }, onActivity,
-            onClose = { barEditor = false; backToButton() })
+            onClose = { barEditor = false; customise.editButtons = false; backToButton() })
         if (popup == OsdPopup.Info) StreamInfoPopup(vm)
         if (tvOpen) TvSettingsPanel(onClose = { tvOpen = false; backToButton() })
         popup?.takeIf { it != OsdPopup.Info }?.let { p ->
@@ -284,7 +287,10 @@ fun PlayerOsd(
                         Column(
                             Modifier.focusRequester(barFocus).onFocusChanged { barOn = it.isFocused; if (!it.isFocused) rewindTo = null }.touchFocusable().onPreviewKeyEvent { e ->
                                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                val step = if (e.nativeKeyEvent.repeatCount >= 4) seekStep * 4 else seekStep
+                                // (A step that shows on the bar: at least a 120th of the programme. On a three-hour film the skip
+                                // length, 30 s, moved the marker by a hair, so the first presses looked like nothing happened. 2026-11-30.)
+                                val base = maxOf(seekStep, (current.endTime - current.startTime) / 120)
+                                val step = if (e.nativeKeyEvent.repeatCount >= 4) base * 4 else base
                                 when (e.key) {
                                     // The first step back is at least a minute (the archive runs just behind live).
                                     Key.DirectionLeft -> rewindTo = (minOf(rewindTo ?: now, now - firstStep + step) - step).coerceAtLeast(earliest)
@@ -472,6 +478,8 @@ private fun PosterRows(rows: List<OsdRow>, current: Int, onRow: (Int) -> Unit) {
     val inside = current >= 0
     val firstCard = remember { FocusRequester() }
     LaunchedEffect(current) { if (current >= 0) { awaitFrame(); runCatching { firstCard.requestFocus() } } }
+    // The card the highlight is on (a card that "stays": OK goes to the row below, as Down does).
+    var onCard by remember { mutableStateOf(-1) }
     Column(
         Modifier
             .padding(top = 6.dp)
@@ -483,6 +491,8 @@ private fun PosterRows(rows: List<OsdRow>, current: Int, onRow: (Int) -> Unit) {
                 when (e.key) {
                     Key.DirectionUp -> { onRow(r - 1); true }
                     Key.DirectionDown -> { if (r < rows.lastIndex) onRow(r + 1); true }
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter ->
+                        if (row.items.getOrNull(onCard)?.stays == true) { if (e.nativeKeyEvent.repeatCount == 0 && r < rows.lastIndex) onRow(r + 1); true } else false
                     else -> false
                 }
             },
@@ -510,7 +520,7 @@ private fun PosterRows(rows: List<OsdRow>, current: Int, onRow: (Int) -> Unit) {
                 ) {
                     items(row.items.size, key = { row.items[it].key }) { i ->
                         PosterCard(row.items[i], enabled = inside,
-                            modifier = (if (i == 0) Modifier.focusRequester(firstCard) else Modifier).onFocusChanged { if (it.hasFocus) slide.focused = i })
+                            modifier = (if (i == 0) Modifier.focusRequester(firstCard) else Modifier).onFocusChanged { if (it.hasFocus) { slide.focused = i; onCard = i; row.items[i].onFocus?.invoke() } })
                     }
                 }
             }
@@ -643,7 +653,7 @@ private fun PosterCard(p: OsdPoster, enabled: Boolean, modifier: Modifier = Modi
     }
 }
 
-/** One of live TV's bar buttons, sized like the film player's (Settings → Appearance → Info bar & controls → Player controls size). */
+/** One of live TV's bar buttons, sized like the film player's. */
 @Composable
 private fun BarButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, groupEnd: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val k = AppColors.palette.controlsScale
@@ -705,7 +715,9 @@ private fun SeekBar(
             .touchFocusable()
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                val step = if (e.nativeKeyEvent.repeatCount >= 4) seekMs * 4 else seekMs
+                // (As the live bar: a step that shows on the bar, at least a 120th of the programme.)
+                val base = maxOf(seekMs, duration / 120)
+                val step = if (e.nativeKeyEvent.repeatCount >= 4) base * 4 else base
                 when (e.key) {
                     Key.DirectionLeft -> onSeek(-step)
                     Key.DirectionRight -> onSeek(step)

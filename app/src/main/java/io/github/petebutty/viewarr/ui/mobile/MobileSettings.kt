@@ -78,6 +78,7 @@ private object Pages {
     const val PLUGINS = "m:plugins"
     const val SPORTS = "m:sports"
     const val SEARCH = "m:search"
+    const val DOWNLOADS = DOWNLOAD_SETTINGS
 }
 
 /**
@@ -101,6 +102,7 @@ internal fun MobileSettings(session: Session?, onSignOut: () -> Unit) {
             Pages.PLUGINS -> MobilePlugins(back)
             Pages.SPORTS -> MobileSports(back)
             Pages.SEARCH -> MobileSearchSettings(back)
+            Pages.DOWNLOADS -> MobileDownloadSettings(back)
             else -> MappedPageMobile(page, back)
         }
     }
@@ -140,9 +142,9 @@ private fun SettingsMenu(session: Session?, onSignOut: () -> Unit) {
             MenuRow(AppIcons.Star, "Sports", "Your teams and leagues") { go(Pages.SPORTS) },
         ),
         "This device" to listOfNotNull(
+            MenuRow(AppIcons.Download, "Downloads", "Wi-Fi only, quality, delete once watched") { go(Pages.DOWNLOADS) },
             if (canSettings) MenuRow(AppIcons.Home, "Home Assistant", "What's playing, and pop-ups like a doorbell camera", when { !ha.ready -> "Not set up"; ha.sendPlaying || ha.popups -> "On"; else -> "Off" }) { go(Pages.HA) } else null,
             if (canSettings) MenuRow(AppIcons.Tune, "Troubleshooting", "Send a report or a note, playback info, settings codes") { go(SettingsMap.SYSTEM) } else null,
-            if (canSettings) MenuRow(AppIcons.Settings, "Advanced", "Best left alone unless asked to change something") { go(SettingsMap.ADVANCED) } else null,
             MenuRow(AppIcons.Info, "About", "Version, this device, storage, your Live TV sources") { go(Pages.ABOUT) },
             if (canSignOut) MenuRow(AppIcons.Back, "Sign out of everything") { confirmSignOut = true } else null,
         ),

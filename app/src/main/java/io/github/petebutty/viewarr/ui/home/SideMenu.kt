@@ -560,7 +560,7 @@ internal fun MenuOverlay(
             if (!editingMain && AppColors.palette.opt(UiOpts.MENU_HINTS) == 0)
                 Column(Modifier.padding(start = 12.dp, bottom = 10.dp).offset(y = (-10).dp)) {
                     // (Short, and "…" if a long service name still doesn't fit: they were cut mid-word. UI review, 2026-11-17.)
-                    Text(if (folded) "‹ Left: main menu" else rightHint, fontSize = 12.sp, color = AppColors.TextSecondary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(if (folded) (if (io.github.petebutty.viewarr.ui.launcher.LauncherLook.on) "‹ Left: home" else "‹ Left: main menu") else rightHint, fontSize = 12.sp, color = AppColors.TextSecondary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     // (The ✎ Edit menus button went: hold OK on an entry opens its options: Move, Hide, Edit the menu.)
                     // Folded: the list's heading here ("Live TV · Channel groups"), not over the search bar.
                     if (folded && foldedHeading != null) Text(foldedHeading, fontSize = 12.sp, color = AppColors.Accent, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -594,6 +594,11 @@ internal fun MenuOverlay(
                     onClick = {
                         // (A page switch still waiting from the entry the highlight left mustn't land under Settings.)
                         hoverJob?.cancel()
+                        // (Previewarr: its own Settings, the one page with its seven menus. The gear here opened Viewarr's
+                        // old Settings list in this panel instead: a second, different Settings. 2026-11-30.)
+                        if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled && !io.github.petebutty.viewarr.ui.mobile.Mobile.on) {
+                            io.github.petebutty.viewarr.ui.launcher.Launcher.openSettings(); return@RoundBarButton
+                        }
                         section = Section.Settings; serviceOn = null; settingsFromGear = true; subFromMain = true
                         menuScope.launch { awaitFrame(); awaitFrame(); runCatching { settingsFirst.requestFocus() } }
                     },
@@ -1550,11 +1555,7 @@ internal fun SettingsPanel(playbackItem: FocusRequester, onPlayback: () -> Unit,
         // Optional: what's playing to Home Assistant, and its pop-ups on this TV.
         if (canSettings) io.github.petebutty.viewarr.ui.settings.HomeAssistantItem(Modifier.hint("Optional: tell Home Assistant what's playing (for lights and scenes), and show its pop-ups, like a doorbell camera.").rightIgnored())
         if (canSettings) MenuItem(text = "Troubleshooting", selected = false, onClick = onTrouble, modifier = Modifier.hint("Playback info on screen, and Low-memory mode for boxes that struggle.").focusRequester(troubleItem).rightDoes(onTrouble))
-        // Settings most people never need, behind a warning (the page itself says so at the top of each section).
-        if (canSettings) {
-            val openAdvanced = { io.github.petebutty.viewarr.ui.settings.AdvancedPage.open = true; onTrouble() }
-            MenuItem(text = "Advanced", selected = false, onClick = openAdvanced, modifier = Modifier.hint("For when you've been asked to change something: player internals, screen and sizes, guide data. Best left alone.").focusRequester(io.github.petebutty.viewarr.ui.settings.AdvancedPage.item).rightDoes(openAdvanced))
-        }
+        // (No Advanced entry: its settings are back with their topics, the last section of each page. 2026-11-30.)
         // Accounts and settings both locked: Updates is the first row.
         MenuItem(text = "Updates", selected = false, onClick = onUpdates, modifier = Modifier.hint("Check for a new version of Viewarr and install it.").focusRequester(updatesItem).then(if (!canAccounts && !canSettings) Modifier.focusRequester(firstItem) else Modifier).rightDoes(onUpdates))
         // Version, this TV, what Viewarr stores (with clearing), Live TV sources.

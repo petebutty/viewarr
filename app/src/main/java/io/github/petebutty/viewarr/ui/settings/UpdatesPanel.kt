@@ -26,17 +26,14 @@ fun UpdatesSettingsScreen(onBack: () -> Unit, vm: UpdateViewModel = hiltViewMode
     val items = listOf(
         SettingItem(
             title = "Check for updates",
-            description = "Looks for a newer Viewarr on GitHub. If there is one, you can install it straight away.",
+            description = "Looks for a newer Viewarr on GitHub. If there is one, you can install it straight away. To be told by itself when one is out: Notifications → Update available.",
             choices = emptyList(),
             current = PlainChoice(status),
             onSelect = {},
             action = { vm.check() },
         ),
-        onOffItem(
-            "Check automatically",
-            "Checks when Viewarr starts or comes back on screen (at most every 30 minutes) and offers new versions.",
-            prefs.auto,
-        ) { vm.setAuto(it) },
+        // (No "Check automatically" here any more: Notifications → Update available is the one switch for the check
+        // that runs by itself. Both had to be on for it to do anything. 2026-11-30.)
         onOffItem(
             "Include test versions",
             "Test versions (pre-releases) get new features first. Viewarr's releases are all test versions for now, so turning this off means no updates yet.",

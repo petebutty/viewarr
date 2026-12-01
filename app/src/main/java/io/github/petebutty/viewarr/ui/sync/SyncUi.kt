@@ -157,33 +157,38 @@ fun BackupSyncItem() {
     val st by vm.status.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf(false) }
     MenuItem(text = "Backup & sync", trailing = if (st.mode == SyncMode.On) "On" else "Off", selected = false, onClick = { open = true })
+    if (open) BackupSyncPopup { open = false }
+}
+
+/** Backup & sync's pop-up by itself ([onClose]: closed), for a settings row that opens it (2026-11-30). */
+@Composable
+fun BackupSyncPopup(onClose: () -> Unit) {
+    val vm: SyncViewModel = hiltViewModel()
     // (The shared pop-up: was a raw Dialog. 2026-11-17.) Its pages: the options, the saved versions, the
     // plugin's backups; Back on a page goes back to the options.
-    if (open) {
-        var page by remember { mutableStateOf("main") }
-        val close: () -> Unit = { if (page == "main") { open = false } else { page = "main" } }
-        io.github.petebutty.viewarr.ui.common.PopupPanel(onClose = close, width = io.github.petebutty.viewarr.ui.theme.Tokens.PopupWide) {
-            val first = remember { FocusRequester() }
-            LaunchedEffect(page) { awaitFrame(); runCatching { first.requestFocus() } }
-            when (page) {
-                "versions" -> {
-                    io.github.petebutty.viewarr.ui.common.PopupTitle("Restore from Dispatcharr", "Pick a version. Your setup now is kept as a version first, so you can go back.")
-                    SyncVersionsContent(vm, first, onDone = { page = "main" })
-                }
-                "plugin" -> {
-                    io.github.petebutty.viewarr.ui.common.PopupTitle("Backups on the Viewarr plugin")
-                    PluginBackupsContent(first)
-                    MenuItem(text = "Back", selected = false, onClick = { page = "main" })
-                }
-                else -> {
-                    io.github.petebutty.viewarr.ui.common.PopupTitle("Backup & sync", "Keeps this TV's setup on your Dispatcharr server, so another TV (or this one after a reinstall) can restore it. It keeps the last few versions so you can go back.")
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.focusRequester(first)) { Column { SyncSettingsItems(onRestore = { page = "versions" }) } }
-                        PluginBackupsItem(onOpen = { page = "plugin" })
-                        Text("Saved on Dispatcharr: automatic, keeps recent versions.", fontSize = 12.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(start = 12.dp, top = 6.dp))
-                        Text("Plugin backups: copies you make yourself, kept until you delete them.", fontSize = 12.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(start = 12.dp))
-                        MenuItem(text = "Close", selected = false, onClick = { open = false })
-                    }
+    var page by remember { mutableStateOf("main") }
+    val close: () -> Unit = { if (page == "main") { onClose() } else { page = "main" } }
+    io.github.petebutty.viewarr.ui.common.PopupPanel(onClose = close, width = io.github.petebutty.viewarr.ui.theme.Tokens.PopupWide) {
+        val first = remember { FocusRequester() }
+        LaunchedEffect(page) { awaitFrame(); runCatching { first.requestFocus() } }
+        when (page) {
+            "versions" -> {
+                io.github.petebutty.viewarr.ui.common.PopupTitle("Restore from Dispatcharr", "Pick a version. Your setup now is kept as a version first, so you can go back.")
+                SyncVersionsContent(vm, first, onDone = { page = "main" })
+            }
+            "plugin" -> {
+                io.github.petebutty.viewarr.ui.common.PopupTitle("Backups on the Viewarr plugin")
+                PluginBackupsContent(first)
+                MenuItem(text = "Back", selected = false, onClick = { page = "main" })
+            }
+            else -> {
+                io.github.petebutty.viewarr.ui.common.PopupTitle("Backup & sync", "Keeps this TV's setup on your Dispatcharr server, so another TV (or this one after a reinstall) can restore it. It keeps the last few versions so you can go back.")
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.focusRequester(first)) { Column { SyncSettingsItems(onRestore = { page = "versions" }) } }
+                    PluginBackupsItem(onOpen = { page = "plugin" })
+                    Text("Saved on Dispatcharr: automatic, keeps recent versions.", fontSize = 12.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(start = 12.dp, top = 6.dp))
+                    Text("Plugin backups: copies you make yourself, kept until you delete them.", fontSize = 12.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(start = 12.dp))
+                    MenuItem(text = "Close", selected = false, onClick = { onClose() })
                 }
             }
         }

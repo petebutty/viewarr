@@ -40,7 +40,7 @@ import io.github.petebutty.viewarr.ui.media.episodeWatched
 import io.github.petebutty.viewarr.ui.theme.AppColors
 
 /** One choice in the sheet: what it is, a note on the right, and what a tap does. */
-private class PlayRow(val label: String, val note: String?, val dim: Boolean = false, val onTap: () -> Unit)
+internal class PlayRow(val label: String, val note: String?, val dim: Boolean = false, val onTap: () -> Unit)
 
 /**
  * Long press on Play (2026-11-27, as holding OK on the TV): every place this film can play from, in your Play order,
@@ -78,6 +78,7 @@ internal fun PlayFromSheet(ui: DetailUi, vm: MediaViewModel, onClose: () -> Unit
  */
 @Composable
 internal fun EpisodeFromSheet(ui: DetailUi, vm: MediaViewModel, ep: EpisodeInfo, onClose: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val k = ep.season to ep.number
     val streams by produceState<List<StreamOption>?>(if (ui.hasAddons) null else emptyList(), ui.detail.item.key, ep.season, ep.number) { value = vm.addonOptions(ep.season, ep.number) }
     val seen = ui.episodeWatched(k, vm.localWatch.episodesOf(ui.detail.item))
@@ -90,6 +91,8 @@ internal fun EpisodeFromSheet(ui: DetailUi, vm: MediaViewModel, ep: EpisodeInfo,
         if (k in ui.providerEpisodes) add(PlayRow("Play from IPTV", null) { onClose(); vm.playProviderEpisode(ep.season, ep.number) })
         streams?.take(25)?.forEach { s -> add(PlayRow(StreamLabel.summary(s), StreamLabel.from(s)) { onClose(); vm.playStream(s) }) }
         add(PlayRow(if (seen) "Mark as not watched" else "Mark as watched", null) { onClose(); vm.markEpisode(ep.season, ep.number, !seen) })
+        // Download it (on one of your servers): MobileDownloads.kt.
+        addAll(episodeDownloadRows(context, ui, vm, ep.season, ep.number, onClose))
     }
     val waiting = if (ui.hasAddons && streams == null) "Searching your addons…" else null
     Sheet("S${ep.season} · E${ep.number}  ${ep.name}", rows, waiting, onClose)
@@ -97,7 +100,7 @@ internal fun EpisodeFromSheet(ui: DetailUi, vm: MediaViewModel, ep: EpisodeInfo,
 
 /** The sheet from the bottom of the screen: a title, the choices (scrolling when there are many), and a waiting line. */
 @Composable
-private fun Sheet(title: String, rows: List<PlayRow>, waiting: String?, onClose: () -> Unit) {
+internal fun Sheet(title: String, rows: List<PlayRow>, waiting: String?, onClose: () -> Unit) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().clickable(onClick = onClose), contentAlignment = Alignment.BottomCenter) {
             Column(

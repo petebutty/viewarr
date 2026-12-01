@@ -87,15 +87,37 @@ internal fun MobileHomePage(session: Session?, modifier: Modifier) {
     val services = remember(discover) {
         (discover[MediaType.Movie].orEmpty() + discover[MediaType.Show].orEmpty()).mapNotNull { RowSets.name(it) }.distinct()
     }
+    // Libraries pinned to Home (MobileLibraries.kt): a row each, newest first, See all for the library.
+    val pins = remember(MobilePins.version) { MobilePins.pins(context) }
+    val downloads = rememberDownloads()
+    val filmLibs = if (pins.any { it.type == MediaType.Movie }) rememberLibraries(films, MediaType.Movie) else emptyList()
+    val showLibs = if (pins.any { it.type == MediaType.Show }) rememberLibraries(shows, MediaType.Show) else emptyList()
     BoxWithConstraints(modifier.background(MobileColors.Background)) {
         val tile = posterWidth(maxWidth, maxHeight)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
-            item(key = "top") { BrandBar("Home") { TopBarIcon(AppIcons.Person, "Settings") { MobileSettingsNav.open = true } } }
+            item(key = "top") { BrandBar("Home") { TopBarIcon(AppIcons.Download, "Downloads") { openDownloads() }; TopBarIcon(AppIcons.Person, "Settings") { MobileSettingsNav.open = true } } }
             if (carryOn.isNotEmpty()) item(key = "carry") {
                 Section("Continue watching") {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(carryOn, key = { it.first.key }) { (item, type) ->
                             PosterTile(item, tile, onLongPress = { held = item to type }) { openTitle(if (type == MediaType.Show) shows else films, item, type) }
+                        }
+                    }
+                }
+            }
+            pins.forEach { pin ->
+                item(key = "pin-" + pin.type.name + pin.key) {
+                    val vm = if (pin.type == MediaType.Show) shows else films
+                    val libs = if (pin.type == MediaType.Show) showLibs else filmLibs
+                    PinnedRow(pin, vm, libs, tile)
+                }
+            }
+            if (downloads.isNotEmpty()) item(key = "downloads") {
+                Section("Downloads", seeAll = { openDownloads() }) {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(downloads.sortedByDescending { it.addedAt }.take(20), key = { it.id }) { d ->
+                            PosterTile(MediaItem(key = "dl:" + d.id, type = d.type, title = d.title, poster = d.poster, subtitle = d.line, origin = "Downloaded",
+                                progress = if (d.state == io.github.petebutty.viewarr.data.downloads.DlState.Done) null else d.fraction), tile) { openDownloads() }
                         }
                     }
                 }
@@ -126,6 +148,32 @@ internal fun MobileHomePage(session: Session?, modifier: Modifier) {
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * A library pinned to Home: its newest titles (All my films / shows: the newest across every library), and See all
+ * for the library's page. Nothing shows until it has titles.
+ */
+@Composable
+private fun PinnedRow(pin: MobilePins.Pin, vm: MediaViewModel, libs: List<io.github.petebutty.viewarr.data.media.MediaLibrary>, tile: androidx.compose.ui.unit.Dp) {
+    val lib = libs.firstOrNull { it.key == pin.key }
+    val items by produceState<List<MediaItem>?>(null, pin.key, lib, libs.size) {
+        value = if (pin.key == ALL_LIBRARIES) {
+            if (libs.isEmpty()) null else io.github.petebutty.viewarr.ui.launcher.MergedList("pin-" + pin.type.name, libs.map { it to pin.type }, vm).let { m ->
+                m.reorder(io.github.petebutty.viewarr.ui.launcher.MergedOrder.Added); m.more(20); m.items.toList().take(20)
+            }
+        } else lib?.let { pinnedRow(vm, it, pin.type) }
+    }
+    val list = items.orEmpty()
+    if (list.isEmpty()) return
+    Section(lib?.title ?: pin.title, seeAll = {
+        Mobile.tab = if (pin.type == MediaType.Show) "shows" else "films"
+        if (pin.key == ALL_LIBRARIES) MobileLibraryNav.merged = pin.type else lib?.let { vm.openLibrary(it, pin.type) }
+    }) {
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(list, key = { it.key }) { item -> PosterTile(item, tile) { openTitle(vm, item, pin.type) } }
         }
     }
 }

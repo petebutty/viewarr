@@ -283,7 +283,7 @@ fun RecordDialog(
     val appearance: AppearanceViewModel = androidx.hilt.navigation.compose.hiltViewModel()
     val all = if (noGuide) buildList<Triple<String?, String, () -> Unit>> {
         favourite?.let { add(Triple("fav", it.first, it.second)) }
-        extra.forEach { e -> add(Triple("times", e.first, e.second)) }
+        extra.forEach { e -> add(Triple(if (e.first.startsWith("🎨")) "look" else "times", e.first, e.second)) }
         onReport?.let { add(Triple("report", "⚑  Report a problem…", it)) }
     } else if (canRecord && rec != null) buildList<Triple<String?, String, () -> Unit>> {
         // Already set to record: just the way to undo it (and keep it), not the record / remind options again.
@@ -296,7 +296,7 @@ fun RecordDialog(
         onSearchCatchup?.let { add(Triple("catchup", "Search catch-up", it)) }
         seerrChoices.forEach { (l, f) -> add(Triple("request", l, { if (l == SEERR_MORE) f() else run(f) })) }
         favourite?.let { add(Triple("fav", it.first, it.second)) }
-        extra.forEach { e -> add(Triple("times", e.first, e.second)) }
+        extra.forEach { e -> add(Triple(if (e.first.startsWith("🎨")) "look" else "times", e.first, e.second)) }
         onReport?.let { add(Triple("report", "⚑  Report a problem…", it)) }
         onDetails?.let { add(Triple("details", "Details", it)) }
     } else buildList<Triple<String?, String, () -> Unit>> {
@@ -328,7 +328,7 @@ fun RecordDialog(
         // Seerr: one line (the film; a show opens its own panel: whole show, this season, chosen seasons).
         seerrChoices.forEach { (l, f) -> add(Triple("request", l, { if (l == SEERR_MORE) f() else run(f) })) }
         favourite?.let { add(Triple("fav", it.first, it.second)) }
-        extra.forEach { e -> add(Triple("times", e.first, e.second)) }
+        extra.forEach { e -> add(Triple(if (e.first.startsWith("🎨")) "look" else "times", e.first, e.second)) }
         onReport?.let { add(Triple("report", "⚑  Report a problem…", it)) }
         onDetails?.let { add(Triple("details", "Details", it)) }
     }
@@ -371,7 +371,9 @@ private val HoldKinds = listOf(
     "remind" to "Remind me",
     "request" to "Request (Seerr)",
     "fav" to "Add to / remove from favourites",
-    "times" to "EPG offset and Timeline",
+    "times" to "TV guide time offset and Hours shown",
+    // (Its own entry: with the times entries hidden, Customise guide went with them. 2026-11-30.)
+    "look" to "Customise guide",
     "report" to "Report a problem",
     "details" to "Details",
 )

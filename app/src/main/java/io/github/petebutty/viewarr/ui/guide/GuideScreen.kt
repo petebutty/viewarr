@@ -369,6 +369,14 @@ private fun GuideTop(
     // (Looked up for the "What's selected" wallpaper too, even with Programme pictures off: that wallpaper is
     // nothing but this picture. 2026-11-19: it showed nothing with Programme pictures switched off.)
     val wallSelected = AppColors.palette.wallpaperMode == 3
+    // A film's score beside its times (looked up once you rest on it, as the picture is; kept on the box after).
+    val filmRatingOn = AppColors.palette.opt(UiOpts.GUIDE_FILM_RATING) == 0
+    val filmRating by produceState<Pair<Double, String?>?>(null, focused?.rowId, filmRatingOn) {
+        value = null
+        val p = focused?.takeIf { filmRatingOn } ?: return@produceState
+        delay(350)
+        value = runCatching { vm.filmRatingFor(p) }.getOrNull()
+    }
     val art by produceState<String?>(null, focused?.rowId, AppColors.palette.guideArt, wallSelected) {
         // The guide's own picture first (from Dispatcharr / the guide source), else a lookup by title.
         // Settings → Appearance → Programme pictures off (or low-memory mode) and no picture wallpaper: none.
@@ -384,7 +392,9 @@ private fun GuideTop(
     }
     // "What's selected" wallpaper: the highlighted programme's picture.
     // Banner (Settings → Appearance → Programme picture shows as): a card in the info area, not the background.
-    val banner = AppColors.palette.opt(UiOpts.GUIDE_ART_PLACE) == 1
+    // (Previewarr: never the card, and no wallpaper to put it in either: the picture shows in the box at the top left
+    // when nothing is playing, which is enough. The choice isn't listed there. 2026-11-30.)
+    val banner = !io.github.petebutty.viewarr.ui.launcher.LauncherLook.on && AppColors.palette.opt(UiOpts.GUIDE_ART_PLACE) == 1
     LaunchedEffect(art, banner) { if (banner && AppColors.palette.guideArt) Wallpaper.selected = null else art?.let { Wallpaper.selected = it } }
     // (Programme pictures off: the top panel shows the channel logo as before; the picture only feeds the wallpaper.)
     val panelArt = art.takeIf { AppColors.palette.guideArt }
@@ -392,7 +402,7 @@ private fun GuideTop(
         channel = selectedChannel, program = focused, now = now, serverUrl = serverUrl,
         channelPrograms = selectedChannel?.let { programs[it.id] }.orEmpty(),
         recorded = selectedChannel?.let { recordedByChannel[it.id] }.orEmpty(),
-        art = panelArt, banner = banner,
+        art = panelArt, banner = banner, filmRating = filmRating,
     )
 }
 
@@ -576,22 +586,25 @@ private fun InfoPanel(
     recorded: List<LongRange> = emptyList(),
     art: String? = null,
     banner: Boolean = false,
+    /** A film's TMDB score and year (null: not a film, or none found). */
+    filmRating: Pair<Double, String?>? = null,
 ) {
     val boxArt = art.takeUnless { banner }
     // The panel fits itself to the width it gets (2026-11-19: on a narrower screen, with a big picture and a
     // 12-hour clock, the details ran out of room and the synopsis vanished). The middle (title, times, synopsis)
     // keeps at least MIDDLE_MIN: first the Next / Then column narrows, then it goes; the banner likewise.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val spare = maxWidth - 320.dp - 24.dp - MIDDLE_MIN
+    // With the menu open the guide slides right by its width, partly off the screen: the panel keeps that much clear at
+    // its end so its text wraps inside what's still visible (the description ran off the edge: 2026-11-29), and fits
+    // its columns to that visible part (the Next / Then column kept its full width and squeezed the description out).
+    val pushDp = with(androidx.compose.ui.platform.LocalDensity.current) { io.github.petebutty.viewarr.ui.theme.CornerPicture.pushPx().toDp() }
+    val spare = maxWidth - pushDp - 320.dp - 24.dp - MIDDLE_MIN
     val sideWidth = when {
         spare >= 260.dp -> 260.dp
         spare >= 190.dp -> spare
         else -> 0.dp
     }
     val bannerFits = spare >= 180.dp * 16 / 9 + 16.dp
-    // With the menu open the guide slides right by its width, partly off the screen: the panel keeps that much clear at
-    // its end so its text wraps inside what's still visible (the description ran off the edge: 2026-11-29).
-    val pushDp = with(androidx.compose.ui.platform.LocalDensity.current) { io.github.petebutty.viewarr.ui.theme.CornerPicture.pushPx().toDp() }
     Row(Modifier.fillMaxWidth().padding(end = pushDp).height(180.dp)) {
         Box(
             Modifier
@@ -646,6 +659,11 @@ private fun InfoPanel(
                 // A tester's TCL TV, 2026-11-19: the synopsis showed only with the banner.)
                 Row(Modifier.clipToBounds(), verticalAlignment = Alignment.CenterVertically) {
                     InfoTimes(program, channel, now)
+                    // A film's score and year from TMDB (Settings → Appearance → TV guide → Film ratings).
+                    if (filmRating != null) Text(
+                        "★ " + String.format(java.util.Locale.UK, "%.1f", filmRating.first) + (filmRating.second?.let { "  ·  $it" } ?: ""),
+                        fontSize = 14.sp, color = AppColors.Accent, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp),
+                    )
                     Badges(program)
                     if (!sideColumn) InfoBadges(channel, program, now, recorded)
                 }
@@ -760,9 +778,9 @@ private fun InfoBadges(channel: ChannelListItem?, program: GuideProgram, now: Lo
         else -> null
     }
     val isRecorded = recorded.any { r -> minOf(r.last, program.endTime) - maxOf(r.first, program.startTime) > (program.endTime - program.startTime) / 2 }
-    // Settings → Appearance → TV guide → Catch-up badge at the top.
+    // Settings → Appearance → TV guide → Badges at the top (catch-up).
     if (replayable && AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.GUIDE_CATCHUP_BADGE) == 0) Badge("↺ Catch-up", filled = false, modifier = Modifier.padding(end = 8.dp))
-    // Settings → Appearance → TV guide → Episode badge at the top.
+    // Settings → Appearance → TV guide → Badges at the top (episode).
     if (episode != null && AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.GUIDE_EPISODE_BADGE) == 0) Badge(episode, filled = false, modifier = Modifier.padding(end = 8.dp))
     if (isRecorded) Badge("● Recording", modifier = Modifier.padding(end = 8.dp))
 }

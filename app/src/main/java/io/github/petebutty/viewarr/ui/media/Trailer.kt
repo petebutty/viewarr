@@ -289,7 +289,10 @@ object PosterTrailer {
     var dismissed: String? = null
     /** Bumped when the panel closes, so the poster takes the highlight back. */
     var closedAt by mutableStateOf(0L)
-    val on get() = AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.TRAILER_STYLE) == 1 && AppColors.palette.heavyExtras
+    // (Previewarr: never. Its rows are wide cards, which don't play trailers in the poster, so the Cinema browsing style
+    // left it with no trailers at all; its trailers play in the corner instead. 2026-11-30.)
+    val on get() = AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.TRAILER_STYLE) == 1 && AppColors.palette.heavyExtras &&
+        !io.github.petebutty.viewarr.ui.launcher.LauncherLook.on
 
     fun start(i: MediaItem, open: () -> Unit) {
         if (item?.key == i.key) return

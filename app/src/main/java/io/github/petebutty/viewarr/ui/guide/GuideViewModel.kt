@@ -376,6 +376,24 @@ class GuideViewModel @Inject constructor(
     /** The highlighted programme's artwork (TMDB), or null to show the channel logo. */
     suspend fun artFor(title: String): String? = programArt.imageFor(title)
 
+    /**
+     * A film's score for the guide's top panel (Settings → Appearance → TV guide → Film ratings): only a programme
+     * that looks like a film (no series or episode number, 70 minutes or more) with a close film match on TMDB.
+     */
+    suspend fun filmRatingFor(p: GuideProgram): Pair<Double, String?>? =
+        if (!looksLikeFilm(p)) null else programArt.filmRating(p.title, filmHint(p), ((p.endTime - p.startTime) / 60_000L).toInt())
+
+    private fun looksLikeFilm(p: GuideProgram) = p.season == null && p.episode == null && p.endTime - p.startTime >= 70 * 60_000L
+    /** What the guide says about the showing, for telling two films of one name apart (a year, its actors). */
+    private fun filmHint(p: GuideProgram) = listOfNotNull(p.subTitle, p.description).joinToString(" ").ifBlank { null }
+
+    /** The lead actors of the film or show playing (its TMDB id). */
+    suspend fun titleCastFor(show: Boolean, tmdbId: Int) = programArt.titleCast(show, tmdbId)
+
+    /** The lead actors of a programme that looks like a film (as [filmRatingFor]); empty otherwise. */
+    suspend fun filmCastFor(p: GuideProgram): List<io.github.petebutty.viewarr.data.media.CastMember> =
+        if (!looksLikeFilm(p)) emptyList() else programArt.filmCast(p.title, filmHint(p), ((p.endTime - p.startTime) / 60_000L).toInt())
+
     /** The programme's title logo from TMDB (same close-name match as its picture), or null. */
 
     /** The programme's own picture from Dispatcharr (its guide grid sends none), or null. */

@@ -105,6 +105,9 @@ internal fun MobileRoot(session: Session?, density: Density, onSignOut: () -> Un
         activity?.requestedOrientation = if (vodFull) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_FULL_USER
     }
     Mobile.density = density
+    // Downloads left part-done (the app closed, the phone restarted) carry on.
+    val appContext = LocalContext.current.applicationContext
+    LaunchedEffect(Unit) { io.github.petebutty.viewarr.data.downloads.Downloads.init(appContext); io.github.petebutty.viewarr.data.downloads.Downloads.wake(appContext) }
     MobilePlayOnTv.key = remember(session) { io.github.petebutty.viewarr.data.cast.PlayOnTv.keyOf(session) }
     MobilePlayOnTv.session = session
     CompositionLocalProvider(LocalDensity provides density) {
@@ -122,6 +125,7 @@ internal fun MobileRoot(session: Session?, density: Density, onSignOut: () -> Un
                     "music" -> MobileMusicPage(Modifier.fillMaxSize())
                     "recordings" -> MobileRecordings(session, Modifier.fillMaxSize())
                     "live" -> MobileLiveTv(session, Modifier.fillMaxSize())
+                    "downloads" -> MobileDownloadsPage(Modifier.fillMaxSize())
                     else -> MobileHomePage(session, Modifier.fillMaxSize())
                 }
                 // Back on another tab (Films, Streaming, Music…): Live TV, the first one, rather than out of the app.

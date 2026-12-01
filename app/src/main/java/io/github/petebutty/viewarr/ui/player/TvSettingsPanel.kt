@@ -62,8 +62,8 @@ fun TvSettingsPanel(onClose: () -> Unit, modifier: Modifier = Modifier, vm: Play
     val k = PlaybackStore.Companion
     // (title, key, choices, current, note)
     val rows = listOf<List<Any?>>(
-        listOf("Match frame rate", k.FRAME_RATE, FrameRateMatch.entries, s.frameRate, null),
-        listOf("Picture size", k.PICTURE_SIZE, PictureSize.entries, s.pictureSize, null),
+        listOf("Auto frame rate", k.FRAME_RATE, FrameRateMatch.entries, s.frameRate, null),
+        listOf("Aspect ratio", k.PICTURE_SIZE, PictureSize.entries, s.pictureSize, null),
         listOf("Deinterlace", k.DEINTERLACE, Deinterlace.entries, s.deinterlace, "mpv"),
         listOf("Surround passthrough", k.PASSTHROUGH, Passthrough.entries, s.passthrough, "from the next thing you play"),
         listOf("Channels", k.DOWNMIX, Downmix.entries, s.downmix, null),

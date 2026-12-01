@@ -123,6 +123,7 @@ class VodKeys(private val scrub: Scrubber, private val menu: PlayerMenu) {
                 leftFromFirst = { VodHost.openMenu() },
                 downSizes = FilmShortcuts.downSizes(menu),
                 pickDown = { r, c -> FilmShortcuts.pickDown(menu, r, c) },
+                staysDown = { r, c -> FilmShortcuts.downRows(menu.withNext).getOrNull(r)?.items?.getOrNull(c)?.stays == true },
             )
         ) return true
         // Tap OK: the controls (Play/Pause on the remote pauses). Hold OK: nothing unless set. (Either as changed in

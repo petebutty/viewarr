@@ -71,6 +71,15 @@ fun HomeAssistantItem(modifier: Modifier = Modifier) {
     if (HaSettings.open) HomeAssistantPopup(cfg, onClose = { HaSettings.open = false })
 }
 
+/** The pop-up alone, while [HaSettings.open] (a settings row opens it: SettingsMap's links). */
+@Composable
+fun HomeAssistantPopupHost() {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { HaStore.start(context) }
+    val cfg by HaStore.config.collectAsState()
+    if (HaSettings.open) HomeAssistantPopup(cfg, onClose = { HaSettings.open = false })
+}
+
 @Composable
 private fun HomeAssistantPopup(cfg: HaConfig, onClose: () -> Unit) {
     var page by remember { mutableStateOf("main") }

@@ -1,7 +1,10 @@
 package io.github.petebutty.viewarr.ui.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import io.github.petebutty.viewarr.ui.common.NewsViewModel
 
@@ -18,12 +21,13 @@ import io.github.petebutty.viewarr.ui.common.NewsViewModel
  * Appearance is how things look, Live TV and Playback how they behave, Menu & navigation where things are.
  */
 object SettingsMap {
-    class Section(val name: String, val blurb: String, val refs: List<String>, /** Under "Customise" on the page. */ val more: Boolean = false)
+    class Section(val name: String, val blurb: String, val refs: List<String>)
     class Page(val id: String, val title: String, val sections: List<Section>)
 
     private const val A = "Appearance"
     private const val P = "Playback"
     private const val N = "Navigation"
+    private const val L = "Links"
     private fun r(source: String, section: String, vararg titles: String) = titles.map { "$source/$section/$it" }
     private fun all(source: String, section: String) = listOf("$source/$section/*")
 
@@ -33,120 +37,146 @@ object SettingsMap {
     const val NAVIGATION = "navigation"
     const val SYSTEM = "system"
     const val ADVANCED = "advanced"
+    const val ACCOUNTS = "accounts"
 
     /** The warning that starts every section of the Advanced page. */
-    private const val CARE = "Careful: leave these alone unless you've been asked to change one or know why. Reset to defaults puts them all back."
+    private const val CARE = "Careful: leave these alone unless you've been asked to change one or know why."
 
-    val pages = listOf(
-        Page(APPEARANCE, "Appearance", listOf(
-            // The few big choices first; everything finer is under "Customise" (more = true), closed until opened.
-            Section("Look", "The main choices for how Viewarr looks. Everything finer is under Customise, on the left.",
-                r(A, "Browsing style", "Browsing style") + r(A, "Colours & text", "Background colour", "Highlight colour", "Tone down highlight") +
-                    r(A, "Wallpaper", "Wallpaper") + r(A, "Colours & text", "Text size", "Clock")),
-            // (Previewarr only: Viewarr has no such settings, so the section isn't there.)
-            Section("TV guide colours", "The TV guide in colours of your own. The rest of Previewarr keeps its look.",
-                r(A, "Live TV", "Background colour", "Accent colour", "Selection colour")),
-            Section("Text & dates", "The lettering, and how dates and times show.",
-                r(A, "Colours & text", "Font", "Date format", "Time format"), more = true),
+    /** Previewarr's layout (the home screen, no side menu): its pages are named and filled for it. */
+    private val modern get() = io.github.petebutty.viewarr.ui.launcher.Launcher.enabled
+
+    /**
+     * The tree (2026-11-30: one logical clean-up). Each page is a menu, each section a submenu. Everything about how
+     * things LOOK is on Appearance and nowhere else; the other pages are how things behave. No "Customise" fold and no
+     * separate Advanced page: the settings best left alone are the last submenu of the page they belong to, with the
+     * warning. A section only one layout has settings for is simply empty in the other, and left out.
+     */
+    val pages by lazy { listOf(
+        // Previewarr only (built from "Links": entries that open a screen of their own, or a pop-up).
+        Page(ACCOUNTS, "Accounts & sources", listOf(
+            Section("Sign-ins", "Your live TV (Dispatcharr or IPTV), Plex, Jellyfin, Emby, Trakt, addons and music.", all(L, "Sign-ins")),
+            Section("Watchlist", "Which watchlist Add / Remove and \"Your watchlist\" use.", all(L, "Watchlist")),
+            Section("Backup & sync", "Your setup saved on your Dispatcharr server, and restored on another TV.", all(L, "Backup & sync")),
+            Section("Sign out", "Signs this TV out of all your accounts and sources.", all(L, "Sign out")),
+        )),
+        Page(APPEARANCE, "Appearance", listOfNotNull(
+            Section("General", "Text, the clock, and how dates and times show.",
+                r(A, "Colours & text", "Text size", "Font", "Clock", "Date format", "Time format")),
+            // The colours and the TV guide's look: changed on the guide itself, in its Customise panel (GuideCustomise), so
+            // each change is seen as it's made. On a TV only the row that opens it is listed: the settings named here are
+            // left out (onGuide), so nothing is in two places. (A phone has no panel: there they're listed as usual.)
+            Section("Colours & TV guide", "The app's colours and how the TV guide looks, changed on the guide itself so you see each change as you make it.",
+                all(L, "TV guide look") + r(A, "Live TV", "Background colour", "Highlight colour", "Selection colour") +
+                    r(A, "Colours & text", "Background colour", "Highlight colour", "Highlight dimming") +
+                    r(A, "Live TV", "Channel numbers", "Channel logos", "Channel rows", "Hours shown", "Guide progress bars", "Episode numbers", "Programme pictures", "Programme picture shows as",
+                        "Upcoming programmes", "Film ratings", "Catch-up icons", "Programme corners", "Shade time already passed", "Badges at the top")),
             Section("Wallpaper", "A picture behind the guide, menus and settings, darkened so text stays easy to read.",
-                all(A, "Wallpaper"), more = true),
-            Section("Glass & transparency", "Left / Right on the sliders: how much shows through. Solid hides what's behind completely.",
-                r(A, "Transparency", "Glass", "Glass colour", "Guide", "Wallpaper dimming") + r(A, "Live TV", "Pop-up glass", "Info bar: border"), more = true),
-            Section("TV guide", "How the TV guide and the channel list look.",
-                r(A, "Live TV", "Channel numbers", "Channel logos", "Programme corners", "Progress bars", "Episode numbers", "Channel list width", "Channel list progress", "Highlighted progress colour", "Timeline", "Catch-up icons", "Programme pictures", "Programme picture shows as", "Elapsed shading", "Next and Then", "Episode badge at the top", "Catch-up badge at the top", "Programme title logos"), more = true),
-            Section("Info bar & controls", "The bar over live TV and films (when you change channel or press OK / Info), and the film controls.",
-                r(A, "Live TV", "Info bar style", "Clock on the info bar", "Info bar: channel number", "Info bar: episode numbers", "Info bar: picture quality", "Info bar: source", "Info bar: frame rate", "Rows under the info bar"), more = true),
-            Section("Menu", "How the menu on the left looks: headings, colours, hints and marks.",
-                // (Button hints live in one place, Menu & navigation → Menu: it was in both. 2026-11-17.)
-                r(A, "Main menu", "List headings", "Source in the Live TV heading", "Colour edge", "Colour tint", "Left / Right hints", "TV mark on channel groups", "LIVE mark"), more = true),
-            Section("Info bar buttons", "Which buttons are on the info bar, and in what order. Each bar's main buttons are always there; you can move them.",
-                all(A, "Info bar buttons"), more = true),
-            Section("News ticker", "Scrolling headlines along the bottom: where they show, which feeds, and each one's look.",
-                all(A, "News ticker"), more = true),
-            Section("Browsing style", "The look of Movies, Shows and the networks' pages in one go: Viewarr, Cinema or Lite.",
-                all(A, "Browsing style"), more = true),
-            Section("Posters", "How big library posters are, and what's drawn on posters in Movies, Shows and search.",
-                all(A, "Posters"), more = true),
-            Section("Title pages", "What a film's or show's page shows. Anything off isn't fetched either, so pages open with less to do.",
-                all(A, "Title pages"), more = true),
-            Section("Ratings", "Which ratings show on title pages and the Movies / Shows header, and in what order.",
-                all(A, "Ratings"), more = true),
-            Section("Subtitles", "How subtitles look.",
-                r(P, "Subtitles", "Size", "Colour", "Background"), more = true),
-            Section("Music", "Now Playing: the artwork, lyrics, the visualiser and the screensaver.",
-                r(P, "Music", "Artwork", "Visualiser", "Screensaver", "Lyrics"), more = true),
+                all(A, "Wallpaper") + r(A, "Transparency", "Wallpaper dimming")),
+            Section("Transparency", "The glass: how much shows through the menus, the guide, the info bar and pop-ups (Left / Right on the sliders), and its colour.",
+                r(A, "Transparency", "Menu and channel list transparency", "Guide transparency") + r(A, "Live TV", "Pop-up transparency", "Glass border") + all(A, "Transparency")),
+            Section("Home screen", "Which tiles the home screen shows. (Hold OK on a tile there to move or hide it.)", all(L, "Home screen")),
+            // (Previewarr has no side menu: the settings for its channel groups list are under Channel list.)
+            if (modern) null else Section("Menu", "How the menu on the left looks: headings, colours, hints and marks.",
+                r(A, "Main menu", "List headings", "Source in the Live TV heading", "Colour edge", "Colour tint", "Left / Right hints", "TV mark on channel groups", "LIVE mark")),
+            Section("Channel list", "The channel list over live TV (Left while watching), and the channel groups beside the guide.",
+                r(A, "Live TV", "Channel list width", "Channel list progress", "Highlighted progress colour", "Channel groups: colour tint", "Channel groups: colour edge") +
+                (if (modern) r(A, "Main menu", "List headings", "Source in the Live TV heading", "TV mark on channel groups", "LIVE mark", "Hidden groups row", "Left / Right hints") else emptyList())),
+            // The info bar, its buttons and the film player's controls (the same bar): changed with the bar on screen over a still picture,
+            // up, in its Customise panel. As Colours & TV guide: on a TV only the row that opens it is listed.
+            Section("Info bar & player controls", "The bar over live TV and films (when you change channel or press OK / Info): its style and size, what it shows, its buttons and the rows under it. Changed with the bar on screen, so you see each change as you make it.",
+                all(L, "Info bar") + r(A, "Live TV", "Info bar style", "Info bar size", "Info bar width", "Info bar corners", "Clock on the info bar",
+                    "Info bar: channel number", "Info bar: episode numbers", "Info bar: picture quality", "Info bar: source", "Info bar: frame rate", "Rows under the info bar", "Preview cards") +
+                    all(A, "Info bar buttons") + r(P, "Player", "Time left / end time", "Controls stay up for", "Seek-bar previews")),
+            Section("Movies & shows", "The look of Movies, Shows and the networks' pages, and what's drawn on posters.",
+                all(A, "Browsing style") + all(A, "Posters")),
+            Section("Title pages & ratings", "What a film's or show's page shows, and which ratings show (there and in the Movies / Shows header), in your order. Anything off isn't fetched either, so pages open with less to do.",
+                all(A, "Title pages") + all(A, "Ratings")),
+            Section("News ticker", "Scrolling headlines along the bottom: where they show, which feeds, and each one's look.", all(A, "News ticker")),
+            Section("Music", "Now Playing: the artwork, lyrics (and where they come from), the visualiser and the screensaver.", all(P, "Music")),
+            Section("Advanced", "$CARE The whole picture shrunk for a TV that cuts off the edges, and how lists scroll.",
+                r(A, "Colours & text", "Overscan correction", "List scrolling")),
         )),
         Page(LIVE, "Live TV", listOf(
-            // The few big choices first; everything finer is under "Customise" (more = true), closed until opened.
-            Section("Live TV", "The main choices for live TV, and the reports from your TVs. Everything finer is under Customise, on the left.",
-                r(P, "Live TV", "App opens on", "Up / Down while watching", "Start with the best source", "\"All channels\" group", "Reports", "TV guide sources")),
-            Section("Watching", "Full-screen live TV: browsing channels, the picture in the corner, and pausing live TV.",
-                r(P, "Live TV", "Browsing channels", "Highlight the corner picture", "Still watching?", "Live timeshift"), more = true),
-            Section("TV guide", "The guide's time offset, and what happens at the end of a list.",
-                r(P, "Live TV", "EPG offset") + r(A, "Live TV", "End of a list"), more = true),
-            Section("Channel groups", "How channel group names show in the menu.",
-                r(P, "Live TV", "Tidy group names"), more = true),
+            Section("Watching", "Full-screen live TV: what Up / Down do, how quickly channels change, pausing and rewinding, and the best source.",
+                r(P, "Live TV", "Up / Down buttons", "Browse: change after", "Channel change delay", "Start with the best source", "Time shift", "Inactivity timeout", "Select the mini player")),
+            Section("TV guide", "The guide's times, what happens at the end of a list, where the guide comes from, and loading it again.",
+                r(P, "Live TV", "TV guide time offset") + r(A, "Live TV", "List wrap-around") + r(P, "Live TV", "TV guide sources") + all(L, "TV guide")),
+            Section("Channel groups", "The channel groups: the \"All channels\" group, tidier names, and event channels.",
+                r(P, "Live TV", "\"All channels\" group", "Tidy group names", "Event channels: only with a listing")),
             Section("Group name clean-up", "With Tidy group names on: the marks left out of channel group names. Switch one off to keep it.",
-                all(P, "Group name clean-up"), more = true),
-            Section("Home screen rows", "Channel groups as rows of channels on your TV's home screen (Projectivy and other launchers): each card opens that channel.",
-                all(P, "Home screen rows"), more = true),
+                all(P, "Group name clean-up")),
+            Section("Sport", "Your teams and leagues, and what 📡 Live now shows: empty, everything live; or add teams, leagues and sports to show only those. OK on one removes it.",
+                all(L, "Sport") + all(P, "Live now")),
             Section("Live now groups", "The channel groups 📡 Live now looks through for live sport. Switch on a group it missed, or off one you don't want.",
-                all(P, "Live now groups"), more = true),
-            Section("Live now", "What 📡 Live now shows: empty, everything live; or search for teams, leagues and sports (darts, snooker, racing too) and add them to show only those. OK on one removes it.",
-                all(P, "Live now"), more = true),
+                all(P, "Live now groups")),
+            Section("Server", "Your Dispatcharr server: reports from your TVs, and its plugins (admins).",
+                r(P, "Live TV", "Reports") + all(L, "Server")),
+            Section("TV home screen rows", "Channel groups as rows of channels on your TV's own home screen (Projectivy and other launchers): each card opens that channel.",
+                all(P, "Home screen rows")),
+            Section("Advanced", "$CARE How far the guide reaches and how often it's fetched.",
+                r(P, "Live TV", "TV guide days ahead", "TV guide refresh")),
         )),
         Page(PLAYBACK, "Playback", listOf(
-            // The few big choices first; everything finer is under "Customise" (more = true), closed until opened.
-            Section("Watching", "The main choices for films and shows. Everything finer is under Customise, on the left.",
-                r(P, "Video", "Match frame rate") + r(P, "Audio", "Language") + r(P, "Subtitles", "Show subtitles") +
-                    r(P, "Streams", "Addon streams", "Internet copies", "Tell the server about internet films") + r(P, "Episodes", "Play next episode automatically", "Skip intros") +
-                    r(P, "Trailers", "Trailer previews")),
-            Section("Play order", "Where Play looks for a film or episode, in your order: Plex and your other servers, in your house and outside it, IPTV and addons. Switch any off; hold OK to move one.",
+            Section("Player", "Carrying on where you stopped.", r(P, "Player", "Resume")),
+            Section("Picture", "Smooth motion, and how the picture fills the screen.", r(P, "Video", "Auto frame rate", "Aspect ratio")),
+            Section("Sound", "Language, surround sound, volume and clearer speech.",
+                r(P, "Audio", "Audio language", "Audio passthrough", "Downmix to stereo", "Night mode", "Volume boost")),
+            Section("Subtitles", "When subtitles show, their language and how they look.", all(P, "Subtitles")),
+            Section("Source priority", "Where Play looks for a film or episode, in your order: Plex and your other servers, in your house and outside it, IPTV and addons. Switch any off; hold OK to move one.",
                 all(P, "Play order")),
-            Section("Player", "How the player behaves.",
-                r(P, "Player", "Resume", "Time on the right", "Controls stay up for", "Seek-bar previews"), more = true),
-            Section("Watch progress", "What's connected for your watch history (Trakt, your servers, Dispatcharr), sending plays to Trakt and sharing IPTV progress between TVs.",
-                all(P, "Watch progress"), more = true),
-            Section("Video", "Smoothness.", all(P, "Video"), more = true),
-            Section("Audio", "Volume and clearer speech.", all(P, "Audio"), more = true),
-            Section("Subtitles", "Which language subtitles use.", r(P, "Subtitles", "Language"), more = true),
-            Section("Streams", "Addon streams and copies from outside your house.", all(P, "Streams"), more = true),
-            Section("Auto-play match", "Which addon stream plays when Viewarr picks: rules sorted by importance.", all(P, "Auto-play match"), more = true),
-            Section("Episodes", "Skipping credits, and what happens after an episode.", all(P, "Episodes"), more = true),
-            Section("Trailers", "YouTube trailers for films and shows.", all(P, "Trailers"), more = true),
-            Section("Music", "Where lyrics come from.", r(P, "Music", "Lyrics from LRCLIB"), more = true),
+            Section("Streams", "Addon streams, and copies from servers outside your house.",
+                r(P, "Streams", "Addon streams", "Cached streams only", "Try the next stream", "Addon quality limit", "Remote server quality limit")),
+            Section("Stream selection rules", "Which addon stream plays when it's picked for you: rules sorted by importance.", all(P, "Auto-play match")),
+            Section("Episodes", "Skipping intros and credits, the next episode, and what happens after a film.", all(P, "Episodes")),
+            Section("Trailers", "YouTube trailers for films and shows.", all(P, "Trailers")),
+            Section("Watch history", "What's connected for your watch history (Trakt, your servers, Dispatcharr), sending plays to Trakt and sharing IPTV progress between TVs.",
+                all(P, "Watch progress")),
+            Section("Advanced", "$CARE Which player plays films, how the picture and sound are sent to your TV, quality when converting, and how much is loaded ahead.",
+                r(P, "Player", "Player", "Video output", "Video decoding (mpv)") + r(P, "Video", "Deinterlacing", "Sound after a frame-rate switch") + r(P, "Audio", "Audio sync") +
+                    r(P, "Streams", "Plex conversion quality", "Buffer size", "Remote playback signal")),
         )),
-        Page(NAVIGATION, "Menu & navigation", listOf(
-            Section("Start", "What you see when Viewarr opens.", all(N, "Start")),
+        Page(NAVIGATION, if (modern) "Navigation & notifications" else "Menu & navigation", listOf(
+            Section("Start", "What you see when the app opens.", all(N, "Start")),
             Section("Menu", "Hints: what the buttons do on each screen.", r(N, "Menu", "Button hints")),
             Section("What the menu lists", "What's listed in the menu on the left. Live TV and Settings are always there; streaming services appear once your addons' rows have loaded.",
                 all(A, "Main menu")),
             Section("Poster rows", "Moving around the rows of posters on Movies, Shows and title pages.", all(N, "Poster rows")),
-            Section("Notifications", "Everything Viewarr pops up by itself: switch it all off, or choose each kind.", all(P, "Notifications")),
+            Section("Notifications", "Everything that pops up by itself: switch it all off, or choose each kind.", all(P, "Notifications")),
         )),
-        // Settings most people never need: how the player works inside, sizes that every page was tuned around, and how
-        // the guide is fetched. Kept together behind a warning so they aren't changed by accident (2026-11-20,
-        // after a tester's layout broke from one of them). Each is listed here by name, so it leaves its old page.
-        Page(ADVANCED, "Advanced", listOf(
-            Section("Player", "$CARE Which player plays films and how it draws the picture.",
-                r(P, "Player", "Player", "Video view", "mpv decoding")),
-            Section("Video & sound", "$CARE How the picture is fitted and how sound is sent to your TV or receiver.",
-                r(P, "Video", "Sound after a frame-rate switch", "Picture size", "Deinterlace") + r(P, "Audio", "Surround passthrough", "Sound channels", "Audio sync")),
-            Section("Streams", "$CARE Quality limits and how much video is loaded ahead.",
-                r(P, "Streams", "Best quality allowed", "Plex quality", "Buffer")),
-            Section("Screen & sizes", "$CARE Every page is laid out for the normal sizes; other sizes fit less on screen.",
-                r(A, "Colours & text", "App scaling", "List scrolling") + r(A, "Live TV", "Channel rows", "Info bar size", "Info bar width", "Info bar corners", "Preview cards") +
-                    r(P, "Player", "Player controls size") + r(A, "Browsing style", "Top panel", "Row posters") + r(A, "Posters", "Library posters")),
-            Section("TV guide data", "$CARE How far the guide reaches, how often it's fetched, and event channels.",
-                r(P, "Live TV", "TV guide days ahead", "TV guide refresh", "Event channels: only with a listing")),
+        Page(SYSTEM, if (modern) "System" else "Troubleshooting", listOf(
+            Section("Start", "What shows when the app opens.", r(P, "Live TV", "App opens on")),
+            Section("Updates", "New versions: checking for one, and installing it.", all(L, "Updates")),
+            Section("Home Assistant", "Optional: tell Home Assistant what's playing (for lights and scenes), and show its pop-ups, like a doorbell camera.", all(L, "Home Assistant")),
+            Section("Troubleshooting", "Tools for when something doesn't play right, or the box struggles.",
+                r(P, "Troubleshooting", "Playback statistics", "Low-memory mode", "Touch controls", "Send a report", "Send a note")),
+            Section("Settings codes", "A short code that copies your settings to another TV, or someone else's to this one.", all(P, "Troubleshooting")),
+            Section("About", "Version, this TV, what's stored (and clearing it), and your live TV sources.", all(L, "About")),
         )),
-        Page(SYSTEM, "Troubleshooting", listOf(
-            Section("Troubleshooting", "Tools for when something doesn't play right, or the box struggles, and settings codes to copy settings between TVs.", all(P, "Troubleshooting")),
-        )),
+        // (Its settings are back with their topics, as each page's last section. Kept, empty, so an old link to it opens nothing rather than crashing.)
+        Page(ADVANCED, "Advanced", emptyList()),
+    ) }
+
+    /**
+     * What each renamed setting used to be called (2026-11-30): Search settings still finds it by the old name.
+     */
+    val oldNames = mapOf(
+        "Highlight dimming" to "Tone down highlight", "Overscan correction" to "App scaling picture size", "Menu and channel list transparency" to "Glass",
+        "Guide transparency" to "Guide glass", "Pop-up transparency" to "Pop-up glass", "Upcoming programmes" to "Next and Then", "Shade time already passed" to "Elapsed shading",
+        "Hours shown" to "Timeline", "List wrap-around" to "End of a list", "Details panel" to "Top panel", "Server label" to "Where it's from",
+        "Video output" to "Video view", "Video decoding (mpv)" to "mpv decoding hardware", "Time left / end time" to "Time on the right", "Auto frame rate" to "Match frame rate AFR",
+        "Aspect ratio" to "Picture size zoom", "Deinterlacing" to "Deinterlace", "Audio passthrough" to "Surround passthrough", "Downmix to stereo" to "Sound channels",
+        "Remote server quality limit" to "Remote quality limit Internet copies", "Remote playback signal" to "Tell the server about internet films", "Cached streams only" to "Cached only",
+        "Addon quality limit" to "Maximum quality Best quality allowed", "Plex conversion quality" to "Plex quality", "Buffer size" to "Buffer", "Up / Down buttons" to "Up / Down while watching", "Browse: change after" to "Browsing channels",
+        "Select the mini player" to "Highlight the corner picture", "Inactivity timeout" to "Still watching?", "Time shift" to "Live timeshift", "TV guide time offset" to "EPG offset",
+        "Expand trailer after" to "Then the big panel", "Playback statistics" to "Show playback info",
+        "Audio language" to "Language", "Subtitle language" to "Language", "Subtitle size" to "Size", "Subtitle colour" to "Colour",
+        "Subtitle background" to "Background", "Show notifications" to "Notifications", "Where trailers play" to "Trailer previews play",
+        "Trailer delay" to "Start after", "Trailer sound" to "Preview sound", "Album artwork" to "Artwork", "Guide progress bars" to "Progress bars",
+        "Progress on posters" to "Progress bars", "Highlight colour" to "Accent colour", "Glass border" to "Info bar: border", "Badges at the top" to "Episode badge Catch-up badge at the top",
     )
 
     /** The page each source's unplaced settings go to ("More"). */
-    private val home = mapOf(A to APPEARANCE, P to PLAYBACK, N to NAVIGATION)
+    private val home = mapOf(A to APPEARANCE, P to PLAYBACK, N to NAVIGATION, L to SYSTEM)
 
     fun page(id: String) = pages.first { it.id == id }
 
@@ -164,7 +194,19 @@ object SettingsMap {
         page(id).sections.flatMap { sec -> sec.refs.map { it.substringBefore('/') } }.toSet() + home.filterValues { it == id }.keys
 
     /** [id]'s sections, filled from [pool] (empty sections left out). */
-    fun categories(id: String, pool: List<Entry>): List<SettingCategory> {
+    /** Changed in the guide's Customise panel only, on a TV: not listed here (nor under "More"). */
+    private fun onGuide(e: Entry) = panelOf(e) != null
+
+    /** The section whose row opens the panel [e] is changed in (null: listed in Settings as usual). */
+    private fun panelOf(e: Entry): String? = when {
+        io.github.petebutty.viewarr.ui.mobile.Mobile.on -> null
+        e.key in io.github.petebutty.viewarr.ui.guide.GuideCustomise.keys -> "Colours & TV guide"
+        e.key in io.github.petebutty.viewarr.ui.guide.InfoBarCustomise.keys || e.key.startsWith(io.github.petebutty.viewarr.ui.guide.InfoBarCustomise.BUTTON_ROWS) -> "Info bar & player controls"
+        else -> null
+    }
+
+    fun categories(id: String, all: List<Entry>): List<SettingCategory> {
+        val pool = all.filterNot(::onGuide)
         val page = page(id)
         val out = page.sections.mapNotNull { sec ->
             val items = sec.refs.flatMap { ref ->
@@ -173,25 +215,30 @@ object SettingsMap {
                     pool.filter { it.key.startsWith(prefix) && it.key !in named }.map { it.item }
                 } else pool.filter { it.key == ref }.map { it.item }
             }
-            if (items.isEmpty()) null else SettingCategory(sec.name, sec.blurb, items, more = sec.more)
+            if (items.isEmpty()) null else SettingCategory(sec.name, sec.blurb, items)
         }.map { c ->
             // One title once per section (a repeat is left out and logged). Not per page: Playback rightly has a
             // "Language" under Audio and another under Subtitles, and a page-wide rule hid the second (2026-11-20).
             val seen = HashSet<String>()
             val keep = c.items.filter { seen.add(it.title).also { ok -> if (!ok) android.util.Log.w("SettingsMap", "\"${it.title}\" twice in ${c.name} on $id: left out") } }
-            if (keep.size == c.items.size) c else SettingCategory(c.name, c.blurb, keep, more = c.more)
+            if (keep.size == c.items.size) c else SettingCategory(c.name, c.blurb, keep)
         }
         // Not placed anywhere: listed on its source's page so it's never lost.
         val more = pool.filter { e -> home[e.source] == id && e.key !in named && wild.none { e.key.startsWith(it) } }.map { it.item }
-        return if (more.isEmpty()) out else out + SettingCategory("More", "Other settings.", more, more = out.any { it.more })
+        return if (more.isEmpty()) out else out + SettingCategory("More", "Other settings.", more)
     }
 
     /** Every setting with its page and section, for Search settings. */
     fun index(pool: List<Entry>): List<Hit> = pages.flatMap { p ->
         categories(p.id, pool).flatMap { c -> c.items.map { Hit(p.id, p.title, c.name, it.title, it.description) } }
-    }
+    } +
+        // (Found by name all the same: each opens Appearance on the row that opens the guide's panel.)
+        pool.mapNotNull { e -> panelOf(e)?.let { Hit(APPEARANCE, page(APPEARANCE).title, it, e.item.title, e.item.description) } }
 
-    class Hit(val page: String, val pageTitle: String, val section: String, val title: String, val description: String)
+    class Hit(val page: String, val pageTitle: String, val section: String, val title: String, val description: String) {
+        /** What Search settings matches names against: the name, its section, and what it used to be called. */
+        val words get() = title + " " + section + " " + oldNames[title].orEmpty()
+    }
 }
 
 /**
@@ -204,7 +251,7 @@ fun settingsPool(
     playback: PlaybackSettingsViewModel = hiltViewModel(),
     remote: RemoteViewModel = hiltViewModel(),
     opts: UiOptsViewModel = hiltViewModel(),
-    sources: Set<String> = setOf("Appearance", "Playback", "Navigation"),
+    sources: Set<String> = setOf("Appearance", "Playback", "Navigation", "Links"),
 ): List<SettingsMap.Entry> {
     fun from(source: String, cats: List<SettingCategory>) = cats.flatMap { c -> c.items.map { SettingsMap.Entry(source, c.name, it) } }
         // (Viewarr launcher: no theme or wallpaper choices; its one look, LauncherLook.)
@@ -213,7 +260,78 @@ fun settingsPool(
         .filterNot { io.github.petebutty.viewarr.ui.mobile.MobileSettingsFilter.hides(it.key) }
     return (if ("Appearance" in sources) from("Appearance", appearanceCategories(appearance, opts)) else emptyList()) +
         (if ("Playback" in sources) from("Playback", playbackCategories(playback, opts)) else emptyList()) +
-        (if ("Navigation" in sources) from("Navigation", navigationCategories(remote, opts)) else emptyList())
+        (if ("Navigation" in sources) from("Navigation", navigationCategories(remote, opts)) else emptyList()) +
+        // (Previewarr on a TV only: Viewarr's side menu and the phone's Settings list open these screens themselves.)
+        (if ("Links" in sources && io.github.petebutty.viewarr.ui.launcher.Launcher.enabled && !io.github.petebutty.viewarr.ui.mobile.Mobile.on) linkEntries() else emptyList()) +
+        // (Both TV apps: Customise on the guide.)
+        (if ("Links" in sources && !io.github.petebutty.viewarr.ui.mobile.Mobile.on) customiseLinks() else emptyList())
+}
+
+/**
+ * Customise on the guide (both TV apps, 2026-11-30): Settings closes and the guide opens with its panel
+ * (ui/guide/GuideCustomise.kt), so each change is seen as it's made. Listed first under each of Appearance's guide
+ * sections. Previewarr: its Settings is a page of its own, so the guide's screens are opened and the panel asked for
+ * once they're up. Viewarr: its Settings is in the side menu over those screens, which the panel closes.
+ */
+private fun customiseLinks(): List<SettingsMap.Entry> {
+    val launcher = io.github.petebutty.viewarr.ui.launcher.Launcher
+    // (Previewarr's own Settings, over its home screen: the guide's screens are opened, and the panel asked for once
+    // they're up. From a settings page inside those screens (Viewarr always; Previewarr never now) they're already up:
+    // opening them again covered the page for good, the blank screen of 2026-11-30.)
+    fun go(ask: () -> Unit) {
+        if (launcher.enabled && launcher.home) {
+            launcher.settingsOpen = false
+            launcher.open(io.github.petebutty.viewarr.ui.home.Page.Tv, action = { _ -> ask() })
+        } else ask()
+    }
+    return listOf(
+        SettingsMap.Entry("Links", "TV guide look", SettingItem("Customise on the guide", "Opens the TV guide with a panel beside it: the colours, the guide's layout and what each programme shows. You see each change as you make it. (Also in the guide: hold OK on a programme → Customise guide.)",
+            emptyList(), PlainChoice("OK: open"), action = { go { io.github.petebutty.viewarr.ui.guide.GuideCustomise.open = true } }, onSelect = {})),
+        SettingsMap.Entry("Links", "Info bar", SettingItem("Customise the info bar", "Shows the info bar over a still picture with a panel beside it (nothing is played): its style, size and width, what it shows, its buttons and the rows under it, and the film player's controls. You see each change as you make it.",
+            emptyList(), PlainChoice("OK: open"), action = { go { io.github.petebutty.viewarr.ui.guide.InfoBarCustomise.open = true } }, onSelect = {})),
+    )
+}
+
+private data class NamedChoice(override val label: String, val id: String) : io.github.petebutty.viewarr.data.settings.RemoteChoice
+
+/**
+ * "Links": the rows that aren't a stored choice of their own page: a screen of its own (Accounts & sources, Sports,
+ * plugins, Updates, About), a pop-up (Backup & sync, Home Assistant, Sign out), something done now (Refresh), and the
+ * home screen's tiles. Each has its place in the map like any setting, so every menu is one page with its submenus
+ * (2026-11-30). The section here is the map's section, which is where Back from the screen returns to.
+ */
+@Composable
+private fun linkEntries(): List<SettingsMap.Entry> {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val out = ArrayList<SettingsMap.Entry>()
+    fun add(section: String, item: SettingItem) { out += SettingsMap.Entry("Links", section, item) }
+    fun link(section: String, title: String, about: String, key: String) =
+        add(section, SettingItem(title, about, emptyList(), PlainChoice("OK: open"), action = { SettingsJump.from = section to title; SettingsJump.open = key }, onSelect = {}))
+    val canSignOut = io.github.petebutty.viewarr.data.profiles.Access.can(io.github.petebutty.viewarr.data.profiles.Lock.SIGNOUT)
+    if (io.github.petebutty.viewarr.data.profiles.Access.can(io.github.petebutty.viewarr.data.profiles.Lock.ACCOUNTS)) link("Sign-ins", "Accounts & sources", "Add, change or remove a sign-in: your live TV (Dispatcharr or IPTV), Plex, Jellyfin, Emby, Trakt, Seerr, addons and music.", "signins")
+    val watch: WatchlistViewModel = hiltViewModel()
+    val accounts by watch.accounts.collectAsStateWithLifecycle()
+    val lists = watch.choices(accounts).map { id ->
+        NamedChoice(when (id) { "trakt" -> "Trakt"; "plex" -> "Plex"; "jellyfin" -> "Jellyfin favourites"; "emby" -> "Emby favourites"; else -> id }, id)
+    }
+    if (lists.isNotEmpty()) add("Watchlist", SettingItem("Watchlist", "Which watchlist Add / Remove and \"Your watchlist\" use: Trakt, Plex, Jellyfin or Emby favourites (the ones you're signed in to).",
+        lists, lists.firstOrNull { it.id == watch.current(accounts) } ?: lists[0]) { c -> watch.set((c as NamedChoice).id) })
+    if (canSignOut && SettingsJump.canSync) link("Backup & sync", "Backup & sync", "Keeps this TV's setup on your Dispatcharr server, so another TV (or this one after a reinstall) can restore it.", "backup")
+    if (canSignOut) link("Sign out", "Sign out of everything", "Signs this TV out of all your accounts and sources. It asks first.", "signout")
+    // The home screen's tiles, each on or off (the same as Hide / Show on the tile itself).
+    var hidden by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(io.github.petebutty.viewarr.ui.launcher.HomeTiles.hidden(context)) }
+    io.github.petebutty.viewarr.ui.launcher.HomeTiles.known(context).forEach { (icon, label) ->
+        add("Home screen", onOffItem(label, "The $label tile on the home screen.", icon !in hidden) { on -> hidden = io.github.petebutty.viewarr.ui.launcher.HomeTiles.setHidden(context, icon, !on) })
+    }
+    val guide: io.github.petebutty.viewarr.ui.guide.GuideViewModel = hiltViewModel()
+    add("TV guide", SettingItem("Refresh channels & guide", "Loads the channel list and TV guide again now.", emptyList(), PlainChoice("OK: refresh"), action = { guide.refresh() }, onSelect = {}))
+    link("Sport", "Teams and leagues", "Follow your teams and leagues: their games, and the channel showing each.", "sports")
+    if (SettingsJump.admin) link("Server", "Dispatcharr plugins", "The plugins on your Dispatcharr server: switch them on or off and change their settings (admins only).", "plugins")
+    link("Updates", "Updates", "Check for a new version and install it, check automatically, and test versions.", "updates")
+    add("Home Assistant", SettingItem("Home Assistant", "Its address and access token, a test, and the two switches: tell it what's playing, and show its pop-ups.", emptyList(), PlainChoice("OK: open"),
+        action = { HaSettings.open = true }, onSelect = {}))
+    link("About", "About", "Version and changelog, the tour, this TV, what's stored (and clearing it), and your live TV sources.", "about")
+    return out
 }
 
 /** A page of Settings as the map lays it out ([startSection] / [startItem]: open there, that setting highlighted). */
