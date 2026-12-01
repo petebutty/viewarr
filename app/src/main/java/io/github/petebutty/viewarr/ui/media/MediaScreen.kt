@@ -960,6 +960,7 @@ private fun LibraryGrid(
     // How many posters fit across, worked out from the space the grid really has (it's narrower with the menu or the
     // mini player beside it), so each poster is the same size as everywhere else.
     var gridColumns by remember { androidx.compose.runtime.mutableIntStateOf(8) }
+    var gridUsable by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val gridScope = rememberCoroutineScope()
     val gridState = remember(b.library.key, b.version) { androidx.compose.foundation.lazy.grid.LazyGridState() }
@@ -1051,8 +1052,12 @@ private fun LibraryGrid(
                 val wDp = with(density) { sz.width.toDp().value }
                 // Side padding (48 dp + the A–Z strip's room) and 12 dp between posters.
                 val usable = wDp - 48f - (if (b.canLetters) 12f + 40f else 48f) + 12f
+                gridUsable = usable
                 gridColumns = (usable / (GRID_POSTER_DP + 12f)).toInt().coerceIn(4, 12)
             }) {
+                // (Library posters changed while the grid is up: the columns follow at once, not at the next resize.)
+                val posterDp = GRID_POSTER_DP
+                LaunchedEffect(posterDp) { if (gridUsable > 0f) gridColumns = (gridUsable / (posterDp + 12f)).toInt().coerceIn(4, 12) }
                 // The highlighted row snaps to the top of the grid: each Down / Up moves exactly one whole row, and
                 // the row you're on is never cut off (the app's usual resting place, a third of the way down, left
                 // too little room under the header: half a poster per press, the row half hidden).
@@ -1512,7 +1517,10 @@ internal fun PosterCard(item: MediaItem, modifier: Modifier, onClick: () -> Unit
                 fallback = if (item.origin == "IPTV") ({ PosterFallback.lookup?.invoke(item) }) else null)
             // (No poster, only a wide picture: the name over its foot. UI review, 2026-11-18.)
             if (nameOver) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))).padding(horizontal = 8.dp, vertical = 8.dp)) {
+                // (The name sits above where the progress bar goes, on every card: the bar was drawn through the words, and
+                // with room left only on cards that have a bar, names sat at two heights along a row.)
+                .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f)))
+                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = if (AppColors.palette.progressBadges) 19.dp else 8.dp)) {
                 Text(item.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             // Search: this one's in your library, and where ("Plex", "Jellyfin · IPTV").
@@ -2302,6 +2310,10 @@ private fun EpisodeActions(
     // first source). Cancel last, as every options pop-up. (2026-11-17: was a solid panel with "Close".)
     PopupPanel(onClose = onClose, width = Tokens.PopupWide) {
         PopupTitle(title)
+        // What the last choice did ("Opening on Plex…", "Couldn't open this on Plex…"), right under the title. (It was
+        // the last line of the list, below the fold once addons had answered, and in the highlight colour: a source that
+        // failed looked as if OK had done nothing. 2026-12-01.)
+        message?.let { Text(it, fontSize = 14.sp, color = AppColors.TextPrimary, modifier = Modifier.padding(bottom = 8.dp)) }
         var n = 0
         fun m(): Modifier {
             val i = n++
@@ -2315,7 +2327,6 @@ private fun EpisodeActions(
         if (plexLabel == null && serverLabel == null && onProvider == null && !hasAddons) Text("This episode isn't in Plex or on IPTV, and no addon is connected.", fontSize = 13.sp, color = AppColors.TextSecondary)
         markLabel?.let { MenuItem(text = it, selected = false, onClick = onMark, modifier = m()) }
         MenuItem(text = "Cancel", selected = false, onClick = onClose, modifier = m())
-        message?.let { Text(it, fontSize = 13.sp, color = AppColors.Accent, modifier = Modifier.padding(top = 8.dp)) }
     }
 }
 
@@ -2541,7 +2552,9 @@ private fun Modifier.safeMove(key: Key, target: () -> FocusRequester?): Modifier
  * Where a poster row starts: nearer the screen's edge than the page's text (2026-11-19), so once the row has
  * moved on, the poster before the highlighted one is off screen rather than peeking in.
  */
-private val RowStart = 20.dp
+// (Further in when the highlighted poster grows (Highlight zoom): it grows about its middle, and the first poster's
+// left side went off the edge of the screen. Its room is half of what a poster grows by.)
+private val RowStart get() = 20.dp + (((if (AppColors.palette.wideRows) 210f else 120f) * (AppColors.palette.posterZoom - 1f) / 2f) + if (AppColors.palette.posterZoom > 1f) 2f else 0f).dp
 
 /** How long the highlight rests before the top panel and the background follow it. */
 private const val HERO_SETTLE_MS = 900L

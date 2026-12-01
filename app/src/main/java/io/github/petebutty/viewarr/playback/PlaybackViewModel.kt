@@ -484,6 +484,8 @@ class PlaybackViewModel @Inject constructor(
 
     /** Gap-free: [src] opened alongside, silently; swapped in once it has pictures (up to 6 s). False: not swapped. */
     private suspend fun swapIn(src: LiveSource, ch: ChannelListItem, s: Session, url: String): Boolean {
+        // (Tunnelled live TV: no second player alongside, a box tunnels one at a time; the plain switch is used.)
+        if (io.github.petebutty.viewarr.ui.theme.AppColors.palette.tunnelLive) return false
         val next = buildPlayer(s).apply {
             volume = 0f
             trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
@@ -951,6 +953,8 @@ class PlaybackViewModel @Inject constructor(
      * on live TV. 6 s without a new frame: connected again; again within 2 minutes: a fresh player; a third time: the
      * error (OwnTV's frozen-picture ladder, GPL-3). Not for radio channels, a paused channel or during a switch.
      */
+    /** The live player in use was made with tunnelled playback on (Settings → Playback → Advanced). */
+    private var tunnelOn = false
     private var frozenJob: Job? = null
     private val frozenAt = ArrayDeque<Long>()
     private fun watchFrozen() {
@@ -966,7 +970,10 @@ class PlaybackViewModel @Inject constructor(
                     !p.currentTracks.containsType(C.TRACK_TYPE_VIDEO)) { last = -1; still = 0; continue }
                 val counters = p.videoDecoderCounters ?: continue
                 counters.ensureUpdated()
-                val n = counters.renderedOutputBufferCount
+                // (Tunnelled: the box's hardware shows the frames and the player isn't told of each one, so its count
+                // stands still while the picture plays; the watchdog then restarted a working channel every 8 seconds
+                // (an AM9, 2026-12-01). There it goes by the playing position moving on.)
+                val n = if (tunnelOn) (p.currentPosition / 500).toInt() else counters.renderedOutputBufferCount
                 if (n == last) still++ else { still = 0; last = n }
                 if (still < 3) continue
                 still = 0; last = -1
@@ -1326,6 +1333,10 @@ class PlaybackViewModel @Inject constructor(
         player?.release()
         this.session = session
         return buildPlayer(session).also { p ->
+            // Settings → Playback → Advanced → Tunnelled playback: the box's hardware keeps picture and sound in step.
+            // (The main live player only: a box tunnels one at a time, so multi-view's windows never do.)
+            tunnelOn = io.github.petebutty.viewarr.ui.theme.AppColors.palette.tunnelLive
+            if (tunnelOn) p.tunnelled()
             p.playWhenReady = true
             attachListener(p)
             player = p
@@ -1915,4 +1926,9 @@ class PlaybackViewModel @Inject constructor(
         PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> "This TV box can't decode this channel's format."
         else -> "Playback failed (${e.errorCodeName})."
     }
+}
+
+/** Tunnelled playback on this player (see UiOpts.TUNNEL): asked of its track selector; a box that can't just plays as usual. */
+internal fun ExoPlayer.tunnelled() {
+    (trackSelector as? androidx.media3.exoplayer.trackselection.DefaultTrackSelector)?.let { it.setParameters(it.buildUponParameters().setTunnelingEnabled(true)) }
 }

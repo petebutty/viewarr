@@ -517,12 +517,15 @@ internal fun MenuOverlay(
     Row(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha; alpha = if (besidePreview) 0f else 1f }) {
     // Settings → Appearance → Main menu → Colour tint: the whole menu's glass (both panels, so they always match) in the
     // colour of the section you're on.
-    val tintOn = AppColors.palette.opt(UiOpts.MENU_TINT) == 1 && !fullPage
+    // (1: the section's own colour, as always; 2 on: a colour picked for it, LiveColours.menuTint.)
+    val tintSet = AppColors.palette.opt(UiOpts.MENU_TINT)
+    val tintOn = tintSet == 1 && !fullPage
+    val tintOwn = if (fullPage) null else io.github.petebutty.viewarr.ui.theme.LiveColours.menuTint(tintSet)
     Row(Modifier.fillMaxHeight().onSizeChanged { onWidth(it.width) }.background(stripColour)
         // (Every Up / Down in the menu: when it last moved, so pages load only once it has stopped.)
         .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && (e.key == Key.DirectionUp || e.key == Key.DirectionDown)) MenuNav.lastMove = System.currentTimeMillis(); false }
         // (Not Settings: a grey tint just looked washed out; it keeps the plain glass.)
-        .then(if (tintOn && section != Section.Settings) Modifier.background(sectionColour(section).copy(alpha = 0.10f)) else Modifier)) {
+        .then(if (tintOwn != null) Modifier.background(tintOwn) else if (tintOn && section != Section.Settings) Modifier.background(sectionColour(section).copy(alpha = 0.10f)) else Modifier)) {
         // Left again: the main list appears beside the groups.
         // (As wide as the list beside it: the strip stays one width whichever of the two shows, so the page doesn't move.)
         // One panel at a time (as classic IPTV apps): the main list, or the list of the entry you went into, swapped in the
@@ -1424,7 +1427,7 @@ internal fun GroupList(carry: Carry, sourcesVm: LiveSourcesViewModel, focusReque
         if (!hideAll) item(key = "all") {
             Column {
             GroupItem(
-                name = "All channels" + if (AppColors.palette.opt(UiOpts.MENU_LIVE_MARK) == 1) "  🔴 LIVE" else "",
+                name = "All channels",
                 count = allCount,
                 selected = selectedId == null,
                 modifier = (if (selectedId == null || firstRow == "all") Modifier.focusRequester(selectedFocus) else Modifier).onFocusChanged { if (it.isFocused) onHover(null) },

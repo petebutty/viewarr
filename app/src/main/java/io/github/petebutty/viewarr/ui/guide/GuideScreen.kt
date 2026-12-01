@@ -30,6 +30,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
@@ -109,7 +110,9 @@ import java.time.Instant
 import java.time.ZoneId
 
 // (200, was 230: 2026-11-20, "narrow the channel row a little"; the space goes to the programmes.)
-private val ChannelColumn = 200.dp
+// (Wider with both the number and the logo shown: names were cut short, "BBC One Scotl…". Without one of them the
+// name has the room that part left.)
+private val ChannelColumn get() = if (AppColors.palette.showNumbers && AppColors.palette.channelLogos) 228.dp else 200.dp
 // (36: ten whole rows on a 1080p-shaped screen at the usual text size; at 38 the tenth was cut in half. 2026-11-19.)
 // Settings → Appearance → TV guide → Channel rows: how many fit under the top panel (2026-11-20). 10 is 36 high.
 private val RowHeight get() = when (AppColors.palette.opt(UiOpts.GUIDE_ROWS)) { 1 -> 30.dp; 2 -> 40.dp; 3 -> 45.dp; else -> 36.dp }
@@ -124,7 +127,9 @@ private const val PAGE = 7
 @Composable
 private fun rememberCellText(): TextStyle {
     val font = LocalTextStyle.current.fontFamily
-    return remember(font) { TextStyle(color = Color.White, fontSize = 13.sp, fontFamily = font) }
+    // (Customise guide → Guide text colour.)
+    val colour = io.github.petebutty.viewarr.ui.theme.GuideColours.text
+    return remember(font, colour) { TextStyle(color = colour, fontSize = 13.sp, fontFamily = font) }
 }
 
 private val timeFormat get() = Dates.time
@@ -499,6 +504,9 @@ private fun GuideGrid(
                 // One copy of the channels for the count, the keys and the rows (the list changing size between
                 // them, e.g. another group, asked for a channel past its end and crashed).
                 val list = channels
+                // The number's room is what this list's longest number needs (it was a fixed width: a wide gap after
+                // three figures), the same on every row so the logos and names stay in line.
+                val numberWidth = (12 + 8 * (list.maxOfOrNull { it.number?.let(::formatNumber)?.length ?: 0 } ?: 0).coerceIn(1, 6)).dp
                 items(list.size, key = { v -> list.getOrNull(v)?.id ?: "x$v" }, contentType = { 0 }) { v ->
                     val channel = list.getOrNull(v) ?: return@items
                     GuideListRow(
@@ -508,20 +516,12 @@ private fun GuideGrid(
                         recorded = recordedByChannel[channel.id].orEmpty(),
                         playingChannelId = playingChannelId, playingCatchupRowId = playingCatchupRowId,
                         now = now, serverUrl = serverUrl, textMeasurer = textMeasurer, gridWidth = gridWidth,
+                        numberWidth = numberWidth,
                     )
                 }
             }
         }
-        if (now >= windowStart && now < windowStart + GuideViewModel.VISIBLE_MS) {
-            Box(
-                Modifier
-                    .offset(x = ChannelColumn + xOf(now, windowStart, gridWidth))
-                    // The "now" line: a hairline, so it doesn't cover programme names.
-                    .width(1.dp)
-                    .fillMaxHeight()
-                    .background(AppColors.Accent.copy(alpha = 0.8f))
-            )
-        }
+        // (The "now" line is drawn by each row, under its programme names: GuideRow.)
     }
 }
 
@@ -541,6 +541,7 @@ private fun GuideListRow(
     serverUrl: String,
     textMeasurer: TextMeasurer,
     gridWidth: Dp,
+    numberWidth: Dp = 44.dp,
 ) {
     // Derived: this row is redrawn only when its own answer changes (the highlight arriving or leaving, or moving
     // along it), not on every move anywhere in the guide.
@@ -571,6 +572,7 @@ private fun GuideListRow(
             serverUrl = serverUrl,
             textMeasurer = textMeasurer,
             gridWidth = gridWidth,
+            numberWidth = numberWidth,
         )
     }
 }
@@ -642,7 +644,23 @@ private fun InfoPanel(
         // (Next and Then switched off, Settings → Appearance → TV guide: no column at all, the details the full width
         // and the badges in the time row; the empty column kept its room. 2026-11-26.)
         val sideColumn = !banner && sideWidth > 0.dp && AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.GUIDE_NEXT) == 0
-        Column(Modifier.weight(1f).padding(start = 24.dp, top = 4.dp).fillMaxHeight().clipToBounds()) {
+        // Details box (Customise guide → Details box): the details, and Next / Then beside them, on a panel of their own,
+        // in the shade of the grid's programme blocks (the picture box's near-black read as a slab). Off: straight on the guide's background, as before.
+        // (Details box: Off, On, With a border, Border only. Details box colour: the grid's shade, or any of the app's
+        // background and highlight colours, LiveColours.boxes.)
+        val boxKind = AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.GUIDE_DETAILS_BOX)
+        val boxed = boxKind != 0
+        val boxShape = RoundedCornerShape(8.dp)
+        val (boxFill, boxEdge) = io.github.petebutty.viewarr.ui.theme.LiveColours.boxLook(AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.GUIDE_DETAILS_COLOUR))
+            ?: (io.github.petebutty.viewarr.ui.theme.GuideColours.cellFuture.copy(alpha = AppColors.palette.guideAlpha) to Color.White.copy(alpha = 0.22f))
+        val boxLook = when (boxKind) {
+            1 -> Modifier.background(boxFill, boxShape)
+            2 -> Modifier.background(boxFill, boxShape).border(1.dp, boxEdge, boxShape)
+            3 -> Modifier.border(1.dp, boxEdge, boxShape)
+            else -> Modifier
+        }
+        Row(Modifier.weight(1f).fillMaxHeight().then(if (boxed) Modifier.padding(start = 10.dp).then(boxLook).padding(vertical = 8.dp).padding(end = 12.dp) else Modifier)) {
+        Column(Modifier.weight(1f).padding(start = if (boxed) 16.dp else 24.dp, top = 4.dp).fillMaxHeight().clipToBounds()) {
             // Channel number · name · group, small, above the programme (the group used to sit alone at the row's end).
             if (channel != null) Text(
                 listOfNotNull(channel.number?.let(::formatNumber), channel.name, channel.groupName?.let(GroupNames::display)).joinToString("  ·  "),
@@ -662,7 +680,8 @@ private fun InfoPanel(
                     // A film's score and year from TMDB (Settings → Appearance → TV guide → Film ratings).
                     if (filmRating != null) Text(
                         "★ " + String.format(java.util.Locale.UK, "%.1f", filmRating.first) + (filmRating.second?.let { "  ·  $it" } ?: ""),
-                        fontSize = 14.sp, color = AppColors.Accent, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp),
+                        // (The usual text colour, not the highlight: on a dark highlight the score couldn't be read.)
+                        fontSize = 14.sp, color = AppColors.TextSecondary, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp),
                     )
                     Badges(program)
                     if (!sideColumn) InfoBadges(channel, program, now, recorded)
@@ -682,6 +701,7 @@ private fun InfoPanel(
             }
         }
         if (sideColumn && channel != null) NextUpColumn(channel, program, now, channelPrograms, recorded, sideWidth)
+        }
         // Banner: the programme's picture as a card on the right (16:9, the panel's height), when there's room for it.
         if (banner && bannerFits && art != null) AsyncImage(
             model = art,
@@ -725,7 +745,7 @@ private fun InfoTimes(program: GuideProgram, channel: ChannelListItem?, now: Lon
             Spacer(Modifier.width(14.dp))
             // (Narrower with a 12-hour clock: "9:00 pm – 10:00 pm" left no room for "min left" beside it. A tester, 2026-11-19.)
             Box(Modifier.width(if (io.github.petebutty.viewarr.ui.theme.Dates.twelve) 120.dp else 180.dp).height(4.dp).background(Color(0x33FFFFFF), RoundedCornerShape(2.dp))) {
-                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(AppColors.Accent, RoundedCornerShape(2.dp)))
+                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(io.github.petebutty.viewarr.ui.theme.GuideColours.progress, RoundedCornerShape(2.dp)))
             }
             Spacer(Modifier.width(10.dp))
             Text("${(program.endTime - now) / 60_000} min left", fontSize = 14.sp, color = AppColors.TextSecondary, maxLines = 1, softWrap = false)
@@ -849,7 +869,7 @@ private fun TimeHeader(now: Long, windowStart: Long, sync: SyncState, gridWidth:
 @Composable
 private fun HeaderTicks(now: Long, windowStart: Long) {
     val tick = AppColors.TextSecondary.copy(alpha = 0.25f)
-    val accent = AppColors.Accent
+    val accent = io.github.petebutty.viewarr.ui.theme.GuideColours.line
     val windowEnd = windowStart + GuideViewModel.VISIBLE_MS
     Canvas(Modifier.fillMaxSize()) {
         val pxPerMs = size.width / GuideViewModel.VISIBLE_MS
@@ -890,6 +910,7 @@ private fun GuideRow(
     serverUrl: String,
     textMeasurer: TextMeasurer,
     gridWidth: Dp = 0.dp,
+    numberWidth: Dp = 44.dp,
 ) {
     val guideAlpha = AppColors.palette.guideAlpha
     val windowEnd = windowStart + GuideViewModel.VISIBLE_MS
@@ -898,7 +919,7 @@ private fun GuideRow(
     val cellTextFocused = remember(cellText) { cellText.copy(fontWeight = FontWeight.SemiBold) }
     val onAccentNow = AppColors.OnSelection
     val cellTextOnAccent = remember(cellTextFocused, onAccentNow) { cellTextFocused.copy(color = onAccentNow) }
-    val cellTextGone = remember(cellText) { cellText.copy(color = Color.White.copy(alpha = 0.5f)) }
+    val cellTextGone = remember(cellText) { cellText.copy(color = cellText.color.copy(alpha = 0.5f)) }
     Row(Modifier.fillMaxWidth().height(RowHeight).padding(vertical = 1.5.dp)) {
         Row(
             Modifier
@@ -906,7 +927,7 @@ private fun GuideRow(
                 .fillMaxHeight()
                 .padding(end = 4.dp)
                 // The highlighted channel's tile: a wash of the accent (the same radius as every list row).
-                .background(if (selected) AppColors.Accent.copy(alpha = 0.22f) else AppColors.CellFuture.copy(alpha = guideAlpha), RoundedCornerShape(if (AppColors.palette.squareCorners) 0.dp else Tokens.RowRadius))
+                .background(if (selected) AppColors.Accent.copy(alpha = 0.22f) else io.github.petebutty.viewarr.ui.theme.GuideColours.channel.copy(alpha = guideAlpha), RoundedCornerShape(if (AppColors.palette.squareCorners) 0.dp else Tokens.RowRadius))
                 .padding(end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Start,
@@ -915,12 +936,13 @@ private fun GuideRow(
                 channel.number?.let(::formatNumber).orEmpty(),
                 fontSize = 13.sp,
                 color = if (selected) AppColors.TextPrimary else AppColors.TextSecondary,
-                modifier = Modifier.width(44.dp).padding(start = 6.dp),
+                modifier = Modifier.width(numberWidth).padding(start = 6.dp),
                 maxLines = 1,
             )
             // (In from the tile's rounded edge, numbers or not: flush against it, wide logos looked cut off on the left.)
-            Box(Modifier.padding(start = if (AppColors.palette.showNumbers) 0.dp else 8.dp).width(56.dp).fillMaxHeight().padding(vertical = 5.dp).clipToBounds(), contentAlignment = Alignment.Center) {
-                if ((channel.logoId != null || channel.logoUrl != null) && AppColors.palette.channelLogos) {
+            // (Logos switched off: no empty box left where they were, the name moves up.)
+            if (AppColors.palette.channelLogos) Box(Modifier.padding(start = if (AppColors.palette.showNumbers) 0.dp else 8.dp).width(56.dp).fillMaxHeight().padding(vertical = 5.dp).clipToBounds(), contentAlignment = Alignment.Center) {
+                if (channel.logoId != null || channel.logoUrl != null) {
                     AsyncImage(
                         model = channelLogo(serverUrl, channel),
                         contentDescription = null,
@@ -933,10 +955,10 @@ private fun GuideRow(
                 channel.name,
                 fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = AppColors.TextPrimary,
+                color = cellText.color,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 8.dp).weight(1f),
+                modifier = Modifier.padding(start = if (AppColors.palette.channelLogos || AppColors.palette.showNumbers) 6.dp else 10.dp).weight(1f),
             )
             // Its guide moved (Guide time offset / Guide times): shown so it's never forgotten.
             // (No "+2h" by the name, 2026-11-17. The offset is in the channel's hold-OK menu.)
@@ -947,6 +969,8 @@ private fun GuideRow(
         val onAccent = onAccentNow
         val programmeIcons = AppColors.palette.opt(UiOpts.CATCHUP_ICONS) == 0
         val accent = AppColors.Accent
+        val lineColour = io.github.petebutty.viewarr.ui.theme.GuideColours.line; val progressColour = io.github.petebutty.viewarr.ui.theme.GuideColours.progress
+        val cellPast = io.github.petebutty.viewarr.ui.theme.GuideColours.cellPast; val cellNow = io.github.petebutty.viewarr.ui.theme.GuideColours.cellCurrent; val cellNext = io.github.petebutty.viewarr.ui.theme.GuideColours.cellFuture
         val iconColor = AppColors.TextSecondary
         val square = AppColors.palette.squareCorners
         val progressBars = AppColors.palette.progressBars
@@ -998,6 +1022,12 @@ private fun GuideRow(
             // run of them reads as one quiet strip rather than a row of stubs with cut-off letters.
             val minText = 34.dp.toPx()
             val ordered = if (focusedRowId == null) programs else programs.sortedBy { it.rowId == focusedRowId }
+            // The "now" line, a piece per row (reaching over the gaps between rows so it reads as one line): drawn on
+            // the programme's block but under its name, so it no longer cuts through the words.
+            val lineX = (now - windowStart) * pxPerMs
+            var lineOwed = now >= windowStart && now < windowEnd
+            val lineOver = 1.5.dp.toPx()
+            val nowLine = { drawLine(lineColour.copy(alpha = 0.8f), Offset(lineX, -lineOver), Offset(lineX, size.height + lineOver), 1.dp.toPx()) }
             for (p in ordered) {
                 if (p.endTime <= windowStart || p.startTime >= windowEnd) continue
                 val x0 = (maxOf(p.startTime, windowStart) - windowStart) * pxPerMs
@@ -1008,9 +1038,9 @@ private fun GuideRow(
                 val isFocused = p.rowId == focusedRowId
                 val color = when {
                     isFocused -> AppColors.Selection
-                    p.endTime <= now -> AppColors.CellPast
-                    p.startTime <= now && p.endTime > now -> AppColors.CellCurrent
-                    else -> AppColors.CellFuture
+                    p.endTime <= now -> cellPast
+                    p.startTime <= now && p.endTime > now -> cellNow
+                    else -> cellNext
                 }
                 val corners = if (tiny) CornerRadius.Zero else radius
                 // Settings → Appearance → Transparency → Guide (the highlighted programme stays solid).
@@ -1043,7 +1073,7 @@ private fun GuideRow(
                     val bar = CornerRadius(h / 2)
                     if (r > l) {
                         drawRoundRect((if (isFocused) onAccent else Color.White).copy(alpha = 0.18f), topLeft = Offset(l, y), size = Size(r - l, h), cornerRadius = bar)
-                        if (fillEnd > l) drawRoundRect(if (isFocused) onAccent else accent, topLeft = Offset(l, y), size = Size(fillEnd - l, h), cornerRadius = bar)
+                        if (fillEnd > l) drawRoundRect(if (isFocused) onAccent else progressColour, topLeft = Offset(l, y), size = Size(fillEnd - l, h), cornerRadius = bar)
                     }
                 }
                 // The programme on screen right now keeps an accent outline, so you always know what's playing.
@@ -1053,6 +1083,7 @@ private fun GuideRow(
                     drawRoundRect(accent, topLeft = Offset(x0 + w / 2, w / 2), size = Size(x1 - x0 - w, size.height - w), cornerRadius = corners,
                         style = Stroke(w))
                 }
+                if (lineOwed && p.startTime <= now && p.endTime > now) { nowLine(); lineOwed = false }
                 val replayable = catchupFrom != null && p.startTime < now && p.startTime >= catchupFrom
                 val iconSide = 12.dp.toPx()
                 var textX = x0 + pad
@@ -1091,6 +1122,8 @@ private fun GuideRow(
                     drawCircle(RecordRed, dot, Offset(x1 - pad - dot, size.height / 2f))
                 }
             }
+            // (No programme on now in this row: the line still passes through.)
+            if (lineOwed) nowLine()
         }
         // The scrolling name, on its own layer (so each step redraws only it, not the whole row's programmes).
         if (marqueeText != null && marquee != null) Canvas(Modifier.matchParentSize().graphicsLayer()) {

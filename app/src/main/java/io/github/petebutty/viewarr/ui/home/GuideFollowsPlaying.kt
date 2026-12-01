@@ -20,7 +20,7 @@ internal fun GuideFollowsPlaying(hs: HomeState) {
             // already "guide up", and dropping it left the highlight where you'd browsed. Code review, 2026-11-29.)
             .collect { guideUp ->
                 if (!guideUp) return@collect
-                hs.playback.channel.value?.let { hs.vm.selectChannel(it.id) }
+                hs.playback.channel.value?.let { hs.vm.showChannel(it.id) }
             }
     }
 }

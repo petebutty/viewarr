@@ -95,9 +95,11 @@ class SettingItem(
     val isToggle get() = action == null && choices.size == 2 && choices.map { it.label }.toSet() == setOf("On", "Off")
     /** Not at its default: the row says "Changed" (set where the row is built, when its default is known). */
     var changed: Boolean = false
+    /** Its default choice, where the row's builder knows it (a Customise panel's "Reset to defaults" puts these back). */
+    var default: RemoteChoice? = null
     /** This row locked with [note] (null: as it is). */
     fun locked(note: String?): SettingItem =
-        if (note == null) this else SettingItem(title, description, choices, current, action, slider, null, note, onSelect).also { it.changed = changed }
+        if (note == null) this else SettingItem(title, description, choices, current, action, slider, null, note, onSelect).also { it.changed = changed; it.default = default }
 }
 
 /** A choice that is only a label: an action row's status ("OK: check"), or a named mode. */

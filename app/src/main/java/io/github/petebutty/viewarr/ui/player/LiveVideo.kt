@@ -122,6 +122,13 @@ fun Modifier.liveVideoSlot(corner: Dp = 0.dp): Modifier = composed {
 fun LiveVideoHost(vm: PlaybackViewModel) {
     if (!LiveVideo.hosted) return
     val channel by vm.channel.collectAsStateWithLifecycle()
+    // Auto frame rate for live TV: the TV's own mode is put back here, once no channel is playing. (It was put back
+    // whenever the guide's screens left, with the channel still playing in the home screen's corner: the TV changed
+    // rate and went black for a second on every trip from the guide to the home screen. 2026-12-01.)
+    val afrActivity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    androidx.compose.runtime.LaunchedEffect(channel == null) {
+        if (channel == null && afrActivity != null) io.github.petebutty.viewarr.playback.FrameRateMatcher.Live.restore(afrActivity)
+    }
     if (channel == null) return
     val playerVersion by vm.playerVersion.collectAsStateWithLifecycle()
     val aspect by vm.aspect.collectAsStateWithLifecycle()

@@ -162,7 +162,7 @@ fun MpvPlayer(
                             ended = true
                             onProgress("stopped", (duration * 1000).toLong(), (duration * 1000).toLong())
                             // The next episode known (its countdown not turned down): on to it, not closing.
-                            if (skip.nextAtEnd(NextUp.episode != null, nextCountdown > 0)) NextUp.play() else onClose()
+                            if (skip.nextAtEnd(NextUp.episode != null, nextCountdown > 0)) NextUp.play() else if (!skip.askAtEnd(NextUp.episode != null, onClose)) onClose()
                         }
                     }
                 }
@@ -331,6 +331,10 @@ fun MpvPlayer(
     val hasPosition by remember { androidx.compose.runtime.derivedStateOf { position > 0 } }
 
     fun showOsd() { osdUntil = System.currentTimeMillis() + AppColors.palette.controlsMs }
+    // Customise the info bar, opened over a film: the film's own bar stays up while its panel is open (the still-picture
+    // preview is under the film), and goes after the usual few seconds once it's closed.
+    val barLook = io.github.petebutty.viewarr.ui.guide.InfoBarCustomise.open
+    LaunchedEffect(barLook) { if (barLook) osdUntil = Long.MAX_VALUE else if (osdUntil == Long.MAX_VALUE) showOsd() }
     // Back, one step at a time (FilmControls.kt filmBackStep): what's open closes, then the mini player. A film that
     // failed closes outright (it went to the corner, broken).
     fun backStep() = if (error != null) onClose() else filmBackStep(panels, menu, scrub, skip, onClose, hideOsd = { osdUntil = 0L }, showOsd = ::showOsd)

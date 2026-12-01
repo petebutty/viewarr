@@ -65,6 +65,7 @@ import io.github.petebutty.viewarr.playback.SarFixVideoRenderer
 import io.github.petebutty.viewarr.ui.common.MenuItem
 import io.github.petebutty.viewarr.ui.player.StreamQuality
 import io.github.petebutty.viewarr.ui.theme.AppColors
+import io.github.petebutty.viewarr.playback.tunnelled
 import io.github.petebutty.viewarr.data.settings.Passthrough
 import io.github.petebutty.viewarr.ui.player.FpsCounter
 
@@ -117,6 +118,10 @@ fun VodPlayer(
     // The controls are up: the clock's ticks redraw nothing unless this changes.
     val osdVisible by remember { androidx.compose.runtime.derivedStateOf { paused || buffering || now < osdUntil || scrub.active || menu.open } }
     fun showOsd() { osdUntil = System.currentTimeMillis() + AppColors.palette.controlsMs }
+    // Customise the info bar, opened over a film: the film's own bar stays up while its panel is open (the still-picture
+    // preview is under the film), and goes after the usual few seconds once it's closed.
+    val barLook = io.github.petebutty.viewarr.ui.guide.InfoBarCustomise.open
+    LaunchedEffect(barLook) { if (barLook) osdUntil = Long.MAX_VALUE else if (osdUntil == Long.MAX_VALUE) showOsd() }
     // Shrunk to the corner (picture-in-picture): just the picture; the page has the remote.
     // (The menu over it counts too: the player lets go of the remote and its controls.)
     val mini = VodHost.mini || VodHost.behind
@@ -169,6 +174,8 @@ fun VodPlayer(
                     .build(),
             )
             .build().apply {
+                // Settings → Playback → Advanced → Tunnelled playback.
+                if (AppColors.palette.tunnelFilms) tunnelled()
                 trackSelectionParameters = trackSelectionParameters.buildUpon().apply {
                     pb.audioCode()?.let { setPreferredAudioLanguage(it) }
                     if (pb.downmix == Downmix.Stereo) setMaxAudioChannelCount(2)
@@ -320,7 +327,8 @@ fun VodPlayer(
                 // Plex / Jellyfin / Trakt, and no next-up countdown after).
                 if (state == Player.STATE_ENDED) {
                     onProgress("stopped", player.duration.coerceAtLeast(0), player.duration.coerceAtLeast(0))
-                    onClose()
+                    // (An episode with one after it and nothing set to play it: "Play next episode?" over the last frame.)
+                    if (!skip.askAtEnd(NextUp.episode != null, onClose)) onClose()
                 }
             }
 

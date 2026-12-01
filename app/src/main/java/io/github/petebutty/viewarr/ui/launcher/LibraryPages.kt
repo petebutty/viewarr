@@ -80,6 +80,7 @@ import io.github.petebutty.viewarr.ui.media.VodHost
 import io.github.petebutty.viewarr.ui.media.firstLetter
 import io.github.petebutty.viewarr.ui.media.metaLine
 import io.github.petebutty.viewarr.ui.theme.AppColors
+import io.github.petebutty.viewarr.ui.theme.UiOpts
 import io.github.petebutty.viewarr.ui.theme.CornerPicture
 import io.github.petebutty.viewarr.ui.theme.appBackground
 import kotlinx.coroutines.android.awaitFrame
@@ -457,9 +458,12 @@ private fun tileKey(e: Pair<MediaLibrary, MediaType>) = (if (e.second == MediaTy
 
 // ---- One library: a wall of posters ----
 
-internal const val COLUMNS = 8
+// (Customise Movies & shows → Library posters: Small (the usual), Normal, Smaller, Large. Previewarr's libraries had a
+// fixed count, so the setting changed nothing in them. 2026-12-01.)
+private val posterSize get() = AppColors.palette.opt(UiOpts.LIBRARY_POSTERS).coerceIn(0, 3)
+internal val COLUMNS get() = intArrayOf(8, 7, 9, 6)[posterSize]
 /** Posters across in the Details view (the details panel beside them). */
-internal const val DETAIL_COLUMNS = 4
+internal val DETAIL_COLUMNS get() = intArrayOf(4, 4, 5, 3)[posterSize]
 
 /** The library's View, remembered on this TV: Details (the standard) or Wall. */
 internal object LibraryView {
@@ -806,6 +810,15 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
 /** Each server's name for "when it was added" and "its score", among a library's sorts. */
 internal val ADDED_SORTS = setOf("addedAt", "DateCreated", "Added")
 internal val RATED_SORTS = setOf("audienceRating", "rating", "CommunityRating", "Rating")
+/**
+ * A library's own sort for Recently added / Top rated. (A Plex show library can name its sorts "show.addedAt": not
+ * found, Recently added came back with nothing in a merged TV shows library. Matched without the prefix, and a Plex
+ * library is asked by the plain name where its list has neither. 2026-12-01.)
+ */
+internal fun addedSort(o: io.github.petebutty.viewarr.data.media.LibraryOptions?, lib: MediaLibrary?): String? =
+    o?.sorts?.firstOrNull { it.id.removePrefix("show.") in ADDED_SORTS }?.id ?: if (lib?.server != null) "addedAt" else null
+internal fun ratedSort(o: io.github.petebutty.viewarr.data.media.LibraryOptions?, lib: MediaLibrary?): String? =
+    o?.sorts?.firstOrNull { it.id.removePrefix("show.") in RATED_SORTS }?.id ?: if (lib?.server != null) "audienceRating" else null
 
 /** A card that opens on the wall, not as a title: a folder (a server of folders, CatalogRepository.serverFolderCard), a collection or a playlist. */
 internal fun isFolder(item: MediaItem) = item.key.startsWith("col:")
@@ -883,8 +896,8 @@ private fun WallBar(
     val o = b.options
     val sort = o?.sorts?.firstOrNull { it.id == b.query.sort }
     // The one-press views: this library's own sort or filter for each, where it has one.
-    val added = o?.sorts?.firstOrNull { it.id in ADDED_SORTS }?.id
-    val rated = o?.sorts?.firstOrNull { it.id in RATED_SORTS }?.id
+    val added = addedSort(o, b.library)
+    val rated = ratedSort(o, b.library)
     val unwatched = o?.filters?.firstOrNull { it.toggle && it.label == "Unwatched" }?.id
     val going = o?.filters?.firstOrNull { it.toggle && it.label == "In progress" }?.id
     val views = setOfNotNull(unwatched, going)

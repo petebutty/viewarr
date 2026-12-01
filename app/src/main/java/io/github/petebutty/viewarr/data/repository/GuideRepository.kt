@@ -235,6 +235,61 @@ class GuideRepository @Inject constructor(
         }
     }
 
+    /**
+     * A channel given another guide (Report a problem → Wrong programme guide, the right one picked): that guide's
+     * programmes are fetched for this one channel and the channel pointed at them, so it shows within seconds, not at
+     * the next full update. Dispatcharr reads a guide's programmes in only once a channel uses it, so the first asks
+     * can come back empty: asked a few times over about a minute, then left to the next update. The channel keeps
+     * its old guide until the new one has programmes. True: the new guide is showing.
+     */
+    suspend fun useGuide(session: Session, channelId: Int, tvgId: String): Boolean {
+        if (session.isDirect || tvgId.isBlank()) return false
+        val sid = sourceId(session); val db = dbs.get(sid); val dao = db.guideDao()
+        for (wait in longArrayOf(1_500, 4_000, 10_000, 20_000, 40_000)) {
+            delay(wait)
+            val now = System.currentTimeMillis()
+            // (Another channel already uses this guide: its programmes are here.)
+            if (dao.programCountFor(tvgId, now) == 0) {
+                val from = prefs.getLong("$KEY_SYNCED_FROM|$sid", now - LOOKBACK_MS)
+                val off = shifter(sid)(tvgId)
+                val rows = runCatching { guideFor(session, tvgId, from - off, now + forwardMs() - off, off) }
+                    .onFailure { Log.w("Guide", "the new guide for channel $channelId: ${it.message}") }.getOrNull().orEmpty()
+                if (rows.none { it.endTime > now }) continue
+                db.withTransaction { dao.deleteProgramsFor(tvgId, from + off); dao.insertPrograms(rows) }
+            }
+            dao.setGuideKey(channelId, tvgId)
+            Log.i("Guide", "channel $channelId now uses guide $tvgId")
+            _generation.value++
+            return true
+        }
+        Log.i("Guide", "channel $channelId: guide $tvgId has no programmes yet, left to the next update")
+        return false
+    }
+
+    /** One guide's programmes starting in a window (Dispatcharr's own times; saved moved by [off]). */
+    private suspend fun guideFor(session: Session, tvgId: String, from: Long, to: Long, off: Long): List<ProgramEntity> {
+        val api = apiFactory.create(session.serverUrl, session.apiKey)
+        val rows = ArrayList<ProgramEntity>()
+        var page = api.searchPrograms(tvgId = tvgId, startAfter = Instant.ofEpochMilli(from).toString(), startBefore = Instant.ofEpochMilli(to).toString())
+        var pages = 0
+        while (true) {
+            page.results.forEach { p ->
+                val start = (parseTime(p.start) ?: return@forEach) + off
+                val end = (parseTime(p.end) ?: return@forEach) + off
+                if (end <= start) return@forEach
+                rows += ProgramEntity(
+                    tvgId = tvgId, title = p.title.orEmpty(), subTitle = p.subTitle?.takeIf { it.isNotBlank() }, description = Packed.of(p.description),
+                    startTime = start, endTime = end, season = p.props?.intOrNull("season"), episode = p.props?.intOrNull("episode"),
+                    isNew = false, isLive = false, isPremiere = false, image = programImage(p.props),
+                )
+            }
+            val next = page.next ?: break
+            if (++pages >= 6) break
+            page = api.searchPage(next)
+        }
+        return rows
+    }
+
     private fun JsonObject.intOrNull(key: String): Int? = (this[key] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
 
     // Follow the active source's database: switching sources switches what these show, at once.

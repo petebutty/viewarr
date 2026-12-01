@@ -458,11 +458,11 @@ private object OsdHintSession { var shown = false; var wanted = false }
 private fun Badge(text: String) {
     Text(
         text,
-        fontSize = 10.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
         color = AppColors.OnAccent,
         maxLines = 1, softWrap = false,
-        modifier = Modifier.padding(start = 8.dp).background(AppColors.Accent, RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+        modifier = Modifier.padding(start = 8.dp).background(AppColors.Accent, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
 
@@ -608,6 +608,9 @@ fun OsdRowHeading(title: String, next: String?, position: String? = null) {
 /** Card size and look, shared by live TV's cards and the film player's. */
 const val OSD_CARD_W = 176
 const val OSD_CARD_H = 99
+/** A tall card (an actor's photo, a film's poster: OsdPoster.portrait), 2:3. */
+const val OSD_TALL_W = 100
+const val OSD_TALL_H = 150
 
 /**
  * The film player's card: drawn exactly as live TV's (FocusCardStatic: the shared 3 dp ring, no growing),
@@ -616,11 +619,11 @@ const val OSD_CARD_H = 99
 @Composable
 fun OsdCardStatic(p: OsdPoster, highlighted: Boolean, widthDp: Int = OSD_CARD_W) {
     // Settings → Appearance → Preview cards.
-    @Suppress("NAME_SHADOWING") val widthDp = (widthDp * AppColors.palette.cardScale).toInt()
+    @Suppress("NAME_SHADOWING") val widthDp = ((if (p.portrait) OSD_TALL_W else widthDp) * AppColors.palette.cardScale).toInt()
     Column(Modifier.width(widthDp.dp)) {
         FocusCardStatic(
             highlighted,
-            Modifier.size(widthDp.dp, (widthDp * OSD_CARD_H / OSD_CARD_W).dp),
+            Modifier.size(widthDp.dp, (if (p.portrait) widthDp * OSD_TALL_H / OSD_TALL_W else widthDp * OSD_CARD_H / OSD_CARD_W).dp),
             containerColor = Color.White.copy(alpha = if (highlighted) 0.18f else 0.10f),
         ) { OsdCardContent(p) }
         OsdCardCaption(p, highlighted)
@@ -640,12 +643,13 @@ private fun PosterCard(p: OsdPoster, enabled: Boolean, modifier: Modifier = Modi
     }
     // Settings → Appearance → Preview cards.
     val k = AppColors.palette.cardScale
-    Column(Modifier.width((OSD_CARD_W * k).dp)) {
+    val cardW = (if (p.portrait) OSD_TALL_W else OSD_CARD_W) * k; val cardH = (if (p.portrait) OSD_TALL_H else OSD_CARD_H) * k
+    Column(Modifier.width(cardW.dp)) {
         FocusCard(
             onClick = p.onClick,
             onLongClick = if (p.options.isEmpty()) null else ({ held = true; CardMenu.open = p }),
             enabled = enabled,
-            modifier = modifier.focusRequester(self).size((OSD_CARD_W * k).dp, (OSD_CARD_H * k).dp).onFocusChanged { on = it.isFocused },
+            modifier = modifier.focusRequester(self).size(cardW.dp, cardH.dp).onFocusChanged { on = it.isFocused },
             containerColor = Color.White.copy(alpha = 0.10f),
             focusedContainerColor = Color.White.copy(alpha = 0.18f),
         ) { OsdCardContent(p) }

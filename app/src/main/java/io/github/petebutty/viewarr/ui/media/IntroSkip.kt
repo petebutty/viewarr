@@ -1,5 +1,15 @@
 package io.github.petebutty.viewarr.ui.media
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import io.github.petebutty.viewarr.ui.common.AppIcons
+import io.github.petebutty.viewarr.ui.theme.AppColors
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -91,9 +101,24 @@ class IntroSkip {
     /** Whether the credits pill means the next episode (there is one) rather than jumping to the end. */
     var creditsToNext by mutableStateOf(false)
         private set
+    /** How far through the marked part on offer (0–1): the pill's progress line. */
+    var offeredProgress by androidx.compose.runtime.mutableFloatStateOf(0f)
+        private set
+    /** How much of the next episode's countdown is left (1 → 0): its ring. */
+    var nextFraction by androidx.compose.runtime.mutableFloatStateOf(1f)
+        private set
+    /**
+     * The episode ended with one after it and nothing set to play it (Play next episode automatically off): the
+     * "Play next episode?" card over the last frame. OK plays it; Back, or two minutes with no press, closes the film
+     * as it would have ([askClose]).
+     */
+    var askNext by mutableStateOf(false)
+        private set
+    private var askClose: () -> Unit = {}
     private var undoUntil = 0L
     private var undoFrom = 0L
     private var nextLeftMs = -1L
+    private var nextTotalMs = 1L
     private var lastTick = 0L
     private var nextCancelled = false
     private var nextDone = false
@@ -124,7 +149,8 @@ class IntroSkip {
             val startAt = creditsAt ?: (durationMs - countdownMs - 3_000).coerceAtLeast(0)
             if (positionMs >= startAt) {
                 // Never longer than what's left (short credits): it has to finish before the episode does.
-                if (nextLeftMs < 0) nextLeftMs = minOf(countdownMs, (durationMs - positionMs - 1_500).coerceAtLeast(1)) else nextLeftMs -= tick
+                if (nextLeftMs < 0) { nextLeftMs = minOf(countdownMs, (durationMs - positionMs - 1_500).coerceAtLeast(1)); nextTotalMs = nextLeftMs.coerceAtLeast(1) } else nextLeftMs -= tick
+                nextFraction = (nextLeftMs.toFloat() / nextTotalMs).coerceIn(0f, 1f)
                 if (nextLeftMs <= 0) { nextDone = true; nextIn = null; offered = null; onNext(); return }
                 nextIn = ((nextLeftMs + 999) / 1_000).toInt()
             } else { nextLeftMs = -1; nextIn = null }
@@ -149,6 +175,7 @@ class IntroSkip {
             return
         }
         offered = if (mode(here, intro, credits) == SkipMode.Button) here else null
+        offeredProgress = ((positionMs - here.startMs).toFloat() / (here.endMs - here.startMs).coerceAtLeast(1)).coerceIn(0f, 1f)
     }
 
     /**
@@ -156,6 +183,7 @@ class IntroSkip {
      * what's offered, or go back to an intro skipped by itself. True if used.
      */
     fun ok(seek: (Long) -> Unit, onNext: () -> Unit = {}): Boolean {
+        if (askNext) { askNext = false; nextDone = true; onNext(); return true }
         if (nextIn != null && !nextDone) { nextDone = true; nextIn = null; onNext(); return true }
         offered?.let { m ->
             offered = null
@@ -176,8 +204,26 @@ class IntroSkip {
         return true
     }
 
+    /**
+     * The episode ended and nothing plays the next one by itself: ask (true; the film stays up on its last frame until
+     * answered), rather than just closing. [close]: what closing does.
+     */
+    fun askAtEnd(hasNext: Boolean, close: () -> Unit): Boolean {
+        if (!hasNext || nextDone || askNext) return false
+        askClose = close; askNext = true; nextIn = null; offered = null
+        return true
+    }
+
+    /** "Play next episode?" turned down (Back, or left unanswered): the film closes as it would have at its end. */
+    fun declineAsk() {
+        if (!askNext) return
+        askNext = false; nextDone = true
+        askClose()
+    }
+
     /** Back while the countdown is up: hide it and keep watching (the next one still plays when this one ends). */
     fun cancelNext(): Boolean {
+        if (askNext) { declineAsk(); return true }
         if (nextIn == null) return false
         nextCancelled = true; nextIn = null
         return true
@@ -191,29 +237,101 @@ class IntroSkip {
 @Composable
 fun IntroSkipPill(skip: IntroSkip, modifier: Modifier = Modifier) {
     val next = NextUp.episode
-    skip.nextIn?.let { secs ->
-        androidx.compose.foundation.layout.Column(
-            modifier
-                .glass(16.dp)
-                .padding(horizontal = 22.dp, vertical = 14.dp),
-        ) {
-            Text("Next episode in $secs", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, softWrap = false)
-            next?.let { Text("S${it.season} · E${it.number}  ${it.name}", fontSize = 14.sp, color = Color.White.copy(alpha = 0.85f), maxLines = 1) }
-            Text("OK: play now   ·   Back: hide", fontSize = 13.sp, color = Color.White.copy(alpha = 0.65f), modifier = Modifier.padding(top = 4.dp), maxLines = 1, softWrap = false)
+    // Sized with the info bar (Customise the info bar → Info bar size), so it doesn't tower over a small bar.
+    val k = (AppColors.palette.infoBarScale + 0.38f).coerceIn(0.8f, 1.15f)
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, d.fontScale)) {
+        when {
+            // The episode has ended: the next one, asked for.
+            skip.askNext -> {
+                androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(120_000); skip.declineAsk() }
+                SkipCard(modifier, "ask") {
+                    SkipIcon(AppIcons.Play)
+                    androidx.compose.foundation.layout.Column(Modifier.padding(start = 12.dp, end = 14.dp)) {
+                        Text("Play next episode?", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, softWrap = false)
+                        next?.let { Text("S${it.season} · E${it.number}  ${it.name}", fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp)) }
+                    }
+                    KeyCap("OK", "play"); KeyCap("Back", "close", Modifier.padding(start = 8.dp))
+                }
+            }
+            // The next episode's countdown: a ring draining round the seconds left.
+            skip.nextIn != null -> SkipCard(modifier, "next") {
+                val accent = AppColors.Accent
+                val left = skip.nextFraction
+                androidx.compose.foundation.layout.Box(Modifier.size(40.dp).drawBehind {
+                    val w = 3.dp.toPx()
+                    drawArc(Color.White.copy(alpha = 0.18f), 0f, 360f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+                    drawArc(accent, -90f, 360f * left, false, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                }, contentAlignment = Alignment.Center) {
+                    Text("${skip.nextIn}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false)
+                }
+                androidx.compose.foundation.layout.Column(Modifier.padding(start = 12.dp, end = 14.dp)) {
+                    Text("Next episode", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, softWrap = false)
+                    next?.let { Text("S${it.season} · E${it.number}  ${it.name}", fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp)) }
+                }
+                KeyCap("OK", "play now"); KeyCap("Back", "hide", Modifier.padding(start = 8.dp))
+            }
+            skip.offered != null -> {
+                val intro = skip.offered?.kind == SkipMarker.Kind.Intro
+                SkipCard(modifier, if (intro) "intro" else "credits", progress = skip.offeredProgress) {
+                    SkipIcon(AppIcons.SkipNext)
+                    Text(if (intro) "Skip intro" else if (skip.creditsToNext) "Next episode" else "Skip credits", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                        maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp, end = 14.dp))
+                    KeyCap("OK", null)
+                }
+            }
+            skip.skipped != null -> SkipCard(modifier, "skipped") {
+                SkipIcon(AppIcons.Replay)
+                Text("Intro skipped", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp, end = 14.dp))
+                KeyCap("OK", "watch it")
+            }
         }
-        return
     }
-    val text = skip.offered?.let { if (it.kind == SkipMarker.Kind.Intro) "Skip intro" else if (skip.creditsToNext) "Next episode" else "Skip credits" }
-        ?: skip.skipped?.let { "Intro skipped" }
-        ?: return
-    val hint = if (skip.offered != null) "OK" else "OK: watch it"
+}
+
+/**
+ * The pill's body: glass, rounded, its parts in a row; a thin line along its foot for [progress] (how far through the
+ * intro or credits: when it reaches the end the pill goes). Slides up and fades in each time a different one shows ([what]).
+ */
+@Composable
+private fun SkipCard(modifier: Modifier, what: String, progress: Float? = null, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    val enter = androidx.compose.runtime.remember(what) { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(what) { enter.animateTo(1f, androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
+    val accent = AppColors.Accent
     Row(
         modifier
-            .glass(24.dp)
-            .padding(horizontal = 22.dp, vertical = 12.dp),
+            .graphicsLayer { alpha = enter.value; translationY = (1f - enter.value) * 14.dp.toPx() }
+            .clip(shape)
+            .glass(22.dp)
+            .drawWithContent {
+                drawContent()
+                if (progress != null) {
+                    val h = 3.dp.toPx()
+                    drawRect(Color.White.copy(alpha = 0.16f), topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - h), size = androidx.compose.ui.geometry.Size(size.width, h))
+                    drawRect(accent, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - h), size = androidx.compose.ui.geometry.Size(size.width * progress, h))
+                }
+            }
+            .padding(start = 10.dp, end = 14.dp, top = 9.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, softWrap = false)
-        Text("   ·   $hint", fontSize = 15.sp, color = Color.White.copy(alpha = 0.75f), maxLines = 1, softWrap = false)
+        content = content,
+    )
+}
+
+/** The round icon at the pill's start, in the highlight colour. */
+@Composable
+private fun SkipIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    androidx.compose.foundation.layout.Box(Modifier.size(34.dp).background(AppColors.Accent, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+        androidx.tv.material3.Icon(icon, contentDescription = null, tint = AppColors.OnAccent, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** A remote button drawn as a key ("OK"), with what it does beside it. */
+@Composable
+private fun KeyCap(key: String, does: String?, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(key, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false,
+            modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.55f), androidx.compose.foundation.shape.RoundedCornerShape(5.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
+        if (does != null) Text(does, fontSize = 12.sp, color = Color.White.copy(alpha = 0.78f), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 5.dp))
     }
 }

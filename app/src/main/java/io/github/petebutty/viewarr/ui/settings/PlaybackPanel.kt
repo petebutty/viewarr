@@ -87,7 +87,7 @@ fun playbackCategories(vm: PlaybackSettingsViewModel = hiltViewModel(), opts: Ui
         PlaybackStore.STREAM_FALLBACK to io.github.petebutty.viewarr.data.settings.StreamFallback.On,
         PlaybackStore.TRAILER_DELAY to io.github.petebutty.viewarr.data.settings.TrailerDelay.S3)
     fun item(title: String, description: String, key: String, all: List<RemoteChoice>, current: RemoteChoice) =
-        SettingItem(title, description, all, current) { vm.set(key, it) }.also { it.changed = current != (startsAt[key] ?: all.firstOrNull()) }
+        SettingItem(title, description, all, current) { vm.set(key, it) }.also { it.changed = current != (startsAt[key] ?: all.firstOrNull()); it.default = (startsAt[key] ?: all.firstOrNull()) as? RemoteChoice }
     val k = PlaybackStore.Companion
     // Low-memory mode: what it switches off stays listed, locked, with how to get it back.
     val lowLock = if (AppColors.palette.lowMemory) Locks.LOW_MEMORY else null
@@ -97,6 +97,7 @@ fun playbackCategories(vm: PlaybackSettingsViewModel = hiltViewModel(), opts: Ui
             listOf(
                 item("Player", "The built-in player is lighter and handles surround sound best. Choose mpv to use it for everything.", k.ENGINE, choices<PlayerEngine>(), s.engine),
                 item("Video output", "Standard: the box's own video hardware shows the film (lighter, HDR and Dolby Vision as the file has them, a smooth glide into the corner). Compatible: drawn by Viewarr, for a box where Standard leaves the picture black.", k.VIDEO_VIEW, choices<VideoView>(), s.videoView),
+                optItem(opts, "Tunnelled playback", "Lets the box's own hardware keep picture and sound in step, for live TV, for films and shows, or both (the built-in player only; mpv doesn't use it). It can cure stutter or lip-sync drift on some boxes; on others it gives a black picture, harsh crackling sound, or a picture that keeps stopping, so switch it off if that happens. With it on for live TV, a change of source isn't gap-free, and multi-view's extra windows don't use it. Applies from the next film, and to live TV once the app has been closed and opened again.", UiOpts.TUNNEL),
                 item("Resume", "Carry on where you stopped last time, or always start at the beginning.", k.RESUME, choices<ResumeMode>(), s.resume),
                 optItem(opts, "Time left / end time", "Under the seek bar of films and episodes: how long is left (15:05 left), the time it ends (Ends at 21:43, in your time format), or both.", UiOpts.FILM_TIME_RIGHT),
                 optItem(opts, "Controls stay up for", "How long the seek bar and buttons stay on screen after a button press.", UiOpts.CONTROLS_TIME),
@@ -172,7 +173,7 @@ fun playbackCategories(vm: PlaybackSettingsViewModel = hiltViewModel(), opts: Ui
             listOf(
                 item("Skip intros", "A Skip intro button (OK skips it), skipped by itself (with a moment to go back), or off. Where the intro is comes from Plex, Jellyfin or Emby when they marked it, otherwise from online databases (addons, IPTV…; only the title's id and episode are sent).", k.SKIP_INTRO, choices<SkipMode>(), s.skipIntro),
                 item("Skip credits", "When the credits start (where they're marked): a Next episode button (OK plays it straight away; a film just ends), moved on by itself, or off. From the same places as the intros. This is about the credits only: Play next episode automatically (below) is what carries on when an episode reaches its end.", k.SKIP_CREDITS, choices<SkipMode>(), s.skipCredits),
-                item("Play next episode automatically", "When an episode reaches its end, the next one plays, whatever Skip credits is set to. Near the end (as the credits start, if they're marked) a countdown card shows it: OK plays it now, Back hides the card.", k.AUTO_NEXT, choices<AutoNext>(), s.autoNext),
+                item("Play next episode automatically", "When an episode reaches its end, the next one plays, whatever Skip credits is set to. Near the end (as the credits start, if they're marked) a countdown card shows it: OK plays it now, Back hides the card. With this off, a \"Play next episode?\" card shows when the episode ends: OK plays it, Back closes it.", k.AUTO_NEXT, choices<AutoNext>(), s.autoNext),
                 optItem(opts, "After a film or episode", "When it ends, or you stop it (Stop): stay where you were (its page, or wherever you started it), or back to live TV on the channel you were watching. (Back makes it the mini player instead.)", UiOpts.AFTER_FILM),
                 optItem(opts, "Back from a film", "Back on a full-screen film or episode makes it the mini player: over its own page (where you started it, usually its title page), or over the TV guide with the menu open on Live TV. Hold Back still stops it.", UiOpts.FILM_BACK),
                 optItem(opts, "Keep playing after Home", "Pressing Home while a channel or a film plays keeps it playing in Android's small window over the Android home screen. Off: Home stops it. The remote can't reach that window on most boxes; where the box has controls for it, they're under holding Home.", UiOpts.HOME_WINDOW),

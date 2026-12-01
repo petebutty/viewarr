@@ -1,5 +1,31 @@
 # Viewarr changelog (built by tools/changelog.py from the GitHub releases; don't edit by hand)
 
+## 0.30.3 · 1 Dec 2026
+
+Viewarr 0.30.3 and Previewarr 0.30.3: more of the look changed on the screen itself, more colours for the guide, and a round of fixes.
+
+### Viewarr
+- **Customise, all in one place**: Settings → Appearance now starts with a Customise section. Each row opens that screen with a panel beside it: TV guide & colours, Info bar & player controls, Channel list, Movies & shows. Back returns to Settings
+- **In every panel**: Reset to defaults, and the panel's own transparency and colour
+- **TV guide colours**: a colour of its own for the programmes, the channel column, the time line, progress bars and names. A details box round the programme's description, with a border and colour if you like
+- **TV guide**: channel names no longer cut short; the time line runs behind programme names; film ratings in the usual text colour
+- **Info bar**: smaller sizes (Normal is smaller than Small was; Large and Extra large are there if you liked it bigger), bigger badges, and transparency that looks like the number on the slider. A bar style is now only a shape: every style is as see-through as you set it, and Glass border works on all of them
+- **Rows under the info bar**: programme pictures in Coming up, On now, Recent channels and Favourite channels; tall cards for the cast and posters for an actor's films
+- **Skip intro and Skip credits** have a clearer button: an icon, OK shown as a key, a line showing how long is left, and the next episode's countdown as a ring. With Play next episode automatically off, a **"Play next episode?"** card now shows when an episode ends
+- **A newly chosen guide** (Report a problem → Wrong programme guide) shows straight away
+- **Tunnelled playback** (Settings → Playback → Advanced, off): for boxes whose own hardware can keep picture and sound in step. Not every box can; switch it off if the picture or sound goes wrong
+- Colour tint for the menu in any colour; the name on a wide card clear of its progress bar; the "LIVE mark" setting removed
+
+### Previewarr (preview)
+- Everything above, and:
+- **No black gap going from the TV guide to the home screen** with Auto frame rate on: the TV stays at the channel's rate while it plays in the corner
+- **Recently added and Top rated** work in a merged TV shows library
+- **Library posters** changes the poster size in Previewarr's libraries
+- The channel groups list's settings are in the guide's panel, and the list opens beside the guide as you change them
+
+Viewarr: Downloader code **7623981**, or download `viewarr.apk` below.
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+
 ## 0.30.2 · 1 Dec 2026
 
 Viewarr 0.30.2 and Previewarr 0.30.2: tidier settings, and the look of the guide and info bar changed on the real thing.

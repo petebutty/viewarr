@@ -280,18 +280,24 @@ internal fun LauncherHome() {
         }.filter { it.second.isNotEmpty() }
     }
 
-    // Each tile's background: a picture of what it opens (the first title with artwork in its rows).
-    fun artOf(items: List<MediaItem>?) = items.orEmpty().firstNotNullOfOrNull { it.backdrop }
-    fun firstArt(rows: List<MediaRow>?) = rows.orEmpty().firstNotNullOfOrNull { r -> artOf(r.items) }
+    // Each tile's background: a picture of something it opens. One of its first titles with artwork, a different one
+    // each time the home screen comes up and for each tile (it was always the first: the same picture every time,
+    // and the same one as the first card of the row underneath. 2026-12-01).
+    val artTurn = remember { kotlin.random.Random.nextInt(0, 10_000) }
+    fun artOf(items: List<MediaItem>?, salt: Int = 0): String? {
+        val pictures = items.orEmpty().mapNotNull { it.backdrop }.distinct().take(16)
+        return if (pictures.isEmpty()) null else pictures[Math.floorMod(artTurn + salt, pictures.size)]
+    }
+    fun firstArt(rows: List<MediaRow>?, salt: Int = 0) = artOf(rows.orEmpty().flatMap { it.items.take(8) }, salt)
     tiles.forEach { t ->
         t.art = when {
             // (Live TV: its own picture, a wall of screens with a LIVE badge, tools/launcher/livetv_art.py; a
             // programme on the last channel was a random one.)
             t.icon == "Tv" -> ({ "file:///android_asset/launcher/live_tv.jpg" })
-            t.icon == "Movies" -> ({ firstArt(all[MediaType.Movie]) })
-            t.icon == "Shows" -> ({ firstArt(all[MediaType.Show]) })
-            t.icon == "Library" -> ({ artOf(recent) ?: artOf(playNext) })
-            t.icon.startsWith("svc:") -> ({ artOf(serviceRows.firstOrNull { it.first == t.icon.removePrefix("svc:") }?.second) })
+            t.icon == "Movies" -> ({ firstArt(all[MediaType.Movie], 1) })
+            t.icon == "Shows" -> ({ firstArt(all[MediaType.Show], 2) })
+            t.icon == "Library" -> ({ artOf(recent, 3) ?: artOf(playNext, 3) })
+            t.icon.startsWith("svc:") -> ({ artOf(serviceRows.firstOrNull { it.first == t.icon.removePrefix("svc:") }?.second, t.icon.hashCode()) })
             t.pin != null -> ({ t.pin.members.firstNotNullOfOrNull { LauncherLibrary.facts[it]?.first } })
             else -> ({ null })
         }
@@ -309,6 +315,8 @@ internal fun LauncherHome() {
     val rowItems = remember { HashMap<String, List<String>>() }
     // Rows whose first title isn't their first card (a service's row starts with its tile): where "the front" is.
     val rowLead = remember { HashMap<String, Int>() }
+    /** A service row's own card where the top row has no tile for that service. */
+    val extraLeads = remember { HashMap<String, Tile>() }
     // Back: in the middle of a row, to its first card; on a row's first card, up to the top (the first tile); on the
     // first tile, "Press Back again to exit" (2026-11-25, as Android TV launchers do).
     BackHandler {
@@ -457,17 +465,19 @@ internal fun LauncherHome() {
                 }
                 }
             }
-            // [lead]: a service's row starts with its own tile (its logo), just off the row's left edge: Left from
-            // the first title brings it in, so it's clear which service the row is (2026-11-25); OK opens the service.
+            // [lead]: a service's row starts with its own tile (its logo): the row's first card, where the highlight
+            // lands coming into the row; OK opens the service.
             fun row(key: String, title: String, items: List<MediaItem>, lead: Tile? = null) {
                 if (items.isEmpty()) return
                 rowItems[key] = items.map { it.key }
-                if (lead != null) rowLead[key] = 1
+                // (rowLead stays 0: the row rests on its lead card now.)
                 item(key = key) {
                     Column {
                         Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary,
                             modifier = Modifier.padding(start = 48.dp))
-                        SlideRow(key, listOfNotNull<Any>(lead) + items, { if (it is Tile) "lead" else (it as MediaItem).key }, start = if (lead != null) 1 else 0) { _, entry, m ->
+                        // (A service's row starts on the service's own card, in view (2026-12-01): it started on the first title with the
+                        // service's card out of sight to its left, which nobody found.)
+                        SlideRow(key, listOfNotNull<Any>(lead) + items, { if (it is Tile) "lead" else (it as MediaItem).key }) { _, entry, m ->
                             if (entry is Tile) {
                                 val fk = focusKey(key, "lead")
                                 LeadCard(entry, movies, m.focusRequester(requesters.getOrPut(fk) { FocusRequester() })
@@ -492,7 +502,15 @@ internal fun LauncherHome() {
             row("next", "Play next", playNext)
             row("recent", "Recently added", recent)
             row("upcoming", "Upcoming episodes", upcoming)
-            serviceRows.forEach { (name, items) -> row("svc-$name", name, items, lead = tiles.firstOrNull { it.icon == "svc:$name" }) }
+            // (Every service's row has its card: a service whose tile is hidden from the top row, or was never in it,
+            // had none, and its row started on a title with nothing saying whose it was. 2026-12-01.)
+            serviceRows.forEach { (name, items) ->
+                val lead = tiles.firstOrNull { it.icon == "svc:$name" } ?: extraLeads.getOrPut(name) {
+                    Tile("svc:$name", name, "New, originals, popular and top rated on $name.") { openServiceHere(name, movies, shows) }
+                        .also { t -> t.art = { items.firstNotNullOfOrNull { it.backdrop } } }
+                }
+                row("svc-$name", name, items, lead = lead)
+            }
         }
         }
     }

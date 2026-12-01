@@ -93,13 +93,54 @@ private class SwatchChoice(override val label: String, val index: Int, override 
     override fun hashCode() = index
 }
 
+/**
+ * Customise guide → Colours: a colour of its own for each part of the guide (ui/theme GuideColours), "as now" first.
+ * Surfaces list every background and highlight colour; lines the highlight colours; names a few whites.
+ */
+private fun guideColourItems(opts: UiOptsViewModel, palette: io.github.petebutty.viewarr.ui.theme.Palette): List<SettingItem> {
+    val lc = io.github.petebutty.viewarr.ui.theme.LiveColours; val gc = io.github.petebutty.viewarr.ui.theme.GuideColours
+    fun item(title: String, about: String, name: String, all: List<SwatchChoice>): SettingItem {
+        val at = palette.opt(name).coerceIn(0, all.lastIndex)
+        return SettingItem(title, about, all, all[at]) { c -> opts.set(name, (c as SwatchChoice).index) }.also { it.changed = at != 0; it.default = all[0] }
+    }
+    fun surfaces(first: String) = lc.boxes.mapIndexed { i, (n, _) -> SwatchChoice(if (i == 0) first else n, i, gc.surface(i) ?: AppColors.CellFuture) }
+    fun lines() = lc.selections.mapIndexed { i, (n, c) -> SwatchChoice(n, i, c ?: AppColors.Accent) }
+    return listOf(
+        item("Programme colour", "The colour of the programmes in the guide: a shade of your background colour, or a colour of its own. What's on now is drawn a little lighter, what's over a little fainter.", UiOpts.GUIDE_CELL_COLOUR, surfaces("As the background")),
+        item("Channel column colour", "The colour of the channel column down the left of the guide: the same as the programmes' usual shade, or a colour of its own.", UiOpts.GUIDE_CHANNEL_COLOUR, surfaces("As the background")),
+        item("Time line colour", "The line down the guide at the time now, and its arrow at the top: your highlight colour, or a colour of its own.", UiOpts.GUIDE_LINE_COLOUR, lines()),
+        item("Progress bar colour", "The bars showing how far through a programme is, in the guide and at the top: your highlight colour, or a colour of its own.", UiOpts.GUIDE_PROGRESS_COLOUR, lines()),
+        item("Guide text colour", "The colour of programme and channel names in the guide.", UiOpts.GUIDE_TEXT_COLOUR, gc.texts.mapIndexed { i, (n, c) -> SwatchChoice(n, i, c) }),
+        item("Details box colour", "The colour of the details box and its border: the same shade as the guide's programmes, or any of the background and highlight colours.", UiOpts.GUIDE_DETAILS_COLOUR,
+            lc.boxes.mapIndexed { i, (n, c) -> SwatchChoice(n, i, if (c == null) AppColors.CellFuture else if (i <= lc.backgrounds.size) lc.backgroundDot(c) else c) }),
+    )
+}
+
+/** Colour tint (the channel groups list; Viewarr's side menu): off, the section's own colour ([own], as On was), or any background or highlight colour. */
+private fun menuTintItem(opts: UiOptsViewModel, title: String, about: String, own: String): SettingItem {
+    val lc = io.github.petebutty.viewarr.ui.theme.LiveColours
+    val all = listOf(SwatchChoice("Off", 0, AppColors.CellFuture), SwatchChoice(own, 1, AppColors.Accent)) +
+        lc.boxes.drop(1).mapIndexed { i, (n, c) -> SwatchChoice(n, i + 2, if (i < lc.backgrounds.size) lc.backgroundDot(c!!) else c!!) }
+    val at = AppColors.palette.opt(UiOpts.MENU_TINT).coerceIn(0, all.lastIndex)
+    return SettingItem(title, about, all, all[at]) { c -> opts.set(UiOpts.MENU_TINT, (c as SwatchChoice).index) }.also { it.changed = at != 0; it.default = all[0] }
+}
+
+/** A Customise panel's own colour (the row beside its transparency slider): the background, or any background or highlight colour. */
+internal fun panelColourItem(opts: UiOptsViewModel): SettingItem {
+    val lc = io.github.petebutty.viewarr.ui.theme.LiveColours; val gc = io.github.petebutty.viewarr.ui.theme.GuideColours
+    val all = lc.boxes.mapIndexed { i, (n, _) -> SwatchChoice(if (i == 0) "As the background" else n, i, gc.surface(i) ?: AppColors.tinted(AppColors.Background)) }
+    val at = AppColors.palette.opt(UiOpts.PANEL_COLOUR).coerceIn(0, all.lastIndex)
+    return SettingItem("Panel colour", "The colour of this panel: the same as the background, or a colour of its own. The same for every Customise panel.", all, all[at]) { c -> opts.set(UiOpts.PANEL_COLOUR, (c as SwatchChoice).index) }
+        .also { it.changed = at != 0; it.default = all[0] }
+}
+
 /** Settings → Appearance → Colours (Previewarr): its colours, used everywhere. */
 private fun liveColourItems(opts: UiOptsViewModel, palette: io.github.petebutty.viewarr.ui.theme.Palette): List<SettingItem> {
     val lc = io.github.petebutty.viewarr.ui.theme.LiveColours
     fun item(title: String, about: String, name: String, list: List<Pair<String, Color?>>, fallback: Color, dot: (Color) -> Color = { it }): SettingItem {
         val all = list.mapIndexed { i, (n, c) -> SwatchChoice(n, i, dot(c ?: fallback)) }
         val now = palette.opt(name).coerceIn(0, all.lastIndex)
-        return SettingItem(title, about, all, all[now]) { c -> opts.set(name, (c as SwatchChoice).index) }.also { it.changed = now != 0 }
+        return SettingItem(title, about, all, all[now]) { c -> opts.set(name, (c as SwatchChoice).index) }.also { it.changed = now != 0; it.default = all[0] }
     }
     val accent = lc.accents.getOrNull(palette.opt(UiOpts.LIVE_ACCENT))?.second ?: lc.accents[0].second
     return listOf(
@@ -108,7 +149,7 @@ private fun liveColourItems(opts: UiOptsViewModel, palette: io.github.petebutty.
         item("Selection colour", "The guide's highlighted programme and channel: the same as the highlight colour, or a colour of its own.", UiOpts.LIVE_SELECT, lc.selections, accent),
         // (Previewarr hides the Main menu settings, it has no side menu, but the channel groups list beside the guide
         // uses these two: they were stuck as they were. 2026-11-30.)
-        optItem(opts, "Channel groups: colour tint", "The channel groups list (Left from the guide) faintly tinted in Live TV's colour.", UiOpts.MENU_TINT),
+        menuTintItem(opts, "Channel groups: colour tint", "The channel groups list (Left from the guide) tinted: faintly in Live TV's colour, or in a colour of your own.", "Live TV's colour"),
         optItem(opts, "Channel groups: colour edge", "A thin bar down the channel groups list's edge, in your accent colour.", UiOpts.MENU_EDGE),
     )
 }
@@ -247,6 +288,8 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
                 optItem(opts, "Channel rows", "How many channels the guide shows at once. More rows are thinner.", UiOpts.GUIDE_ROWS),
                 optItem(opts, "Upcoming programmes", "At the top of the guide, what's on the highlighted channel next and after that. Off: just the programme's details.", UiOpts.GUIDE_NEXT),
                 optItem(opts, "Film ratings", "A film's score from TMDB (out of 10) and its year, beside its times at the top of the guide. Only for programmes that look like films: no episode number, 70 minutes or more, and a film of that name on TMDB.", UiOpts.GUIDE_FILM_RATING),
+                optItem(opts, "Details box", "The programme's name, times and description at the top of the guide on a panel of their own, beside the picture: filled, filled with a border, or just a border. Off: straight on the guide's background.", UiOpts.GUIDE_DETAILS_BOX),
+                *guideColourItems(opts, palette).toTypedArray(),
                 // (One setting for both badges, 2026-12-01: they were two switches beside Episode numbers and Catch-up icons.
                 // Still stored as the two, so a choice made before is kept.)
                 SettingItem("Badges at the top", "The small badges at the top right of the guide, under the upcoming programmes: the series and episode (\"S12 E4\") and \"Catch-up\" on programmes that can be replayed. The Recording badge always shows.", topBadges,
@@ -257,7 +300,7 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
                 // The info bar over live TV.
                 // The glass: the info bar and controls, and every pop-up (next episode, skip intro, reminders, notes).
                 optSlider(opts, "Pop-up transparency", "Left / Right: how see-through the info bar, the player's controls and every pop-up and notice are (record options, next episode, skip intro, reminders, notes), from solid (0%) to clear (100%).", UiOpts.POPUP_SEE, AppColors.palette.popupSee),
-                optItem(opts, "Glass border", "The thin light edge round the glass: the info bar and every pop-up.", UiOpts.BANNER_BORDER),
+                optItem(opts, "Glass border", "The thin edge round the info bar and every pop-up, on or off. (Outline's edge is in your highlight colour. Full-width bar, Slim strip and the fading styles have no edge to switch.)", UiOpts.BANNER_BORDER),
                 optItem(opts, "Info bar: channel number", "The channel's number at the left of the info bar.", UiOpts.BANNER_NUMBER),
                 optItem(opts, "Info bar: episode numbers", "Series and episode numbers after programme names (\"S2026E180\") in the info bar.", UiOpts.BANNER_EPISODE),
                 optItem(opts, "Info bar: picture quality", "Badges for the channel's picture (HD, FHD, 4K, or 720p, 1080p, 2160p) and 5.1 sound, from the stream itself.", UiOpts.BANNER_BADGES),
@@ -371,8 +414,8 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
                 optItem(opts, "Source in the Live TV heading", "With more than one Live TV source: its name in the heading (\"LIVE TV · DISPATCHARR\").", UiOpts.MENU_HEAD_SOURCE),
                 optItem(opts, "TV mark on channel groups", "A small 📺 before each channel group's name.", UiOpts.MENU_GROUP_ICON),
                 optItem(opts, "Colour edge", "A thin bar down the edge of each list in your highlight colour.", UiOpts.MENU_EDGE),
-                optItem(opts, "Colour tint", "Each list's glass faintly tinted in its section's colour.", UiOpts.MENU_TINT),
-                optItem(opts, "LIVE mark", "A red ● LIVE on the channel groups' All channels.", UiOpts.MENU_LIVE_MARK),
+                menuTintItem(opts, "Colour tint", "The menu's glass tinted: faintly in each section's colour, or in one colour of your own for every list.", "Each section's colour"),
+                // (No "LIVE mark" any more: a red LIVE after "All channels" that said nothing about what was live. 2026-12-01.)
                 optItem(opts, "Hidden groups row", "A \"Hidden groups\" row at the end of the channel groups. Off: hold OK on any group → Show hidden groups.", UiOpts.MENU_HIDDEN),
                 optItem(opts, "Left / Right hints", "Small hints in the list: what Left and Right do there, and how to move or hide an entry.", UiOpts.MENU_HINTS),
                 menuItem("Sports", "menu:Sports", "Your teams' and leagues' games: what's on, coming up and results, and where to watch them."),

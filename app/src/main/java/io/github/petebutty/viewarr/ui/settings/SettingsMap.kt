@@ -60,13 +60,16 @@ object SettingsMap {
             Section("Sign out", "Signs this TV out of all your accounts and sources.", all(L, "Sign out")),
         )),
         Page(APPEARANCE, "Appearance", listOfNotNull(
+            // The screens whose look is changed on the screen itself: each row opens it with its Customise panel beside
+            // it. All in one place, first (2026-12-01: they were four sections of one row each, down the list).
+            Section(CUSTOMISE, "Change how a screen looks on the screen itself: each of these opens it with a panel beside it, so you see every change as you make it.", all(L, CUSTOMISE)),
             Section("General", "Text, the clock, and how dates and times show.",
                 r(A, "Colours & text", "Text size", "Font", "Clock", "Date format", "Time format")),
             // The colours and the TV guide's look: changed on the guide itself, in its Customise panel (GuideCustomise), so
             // each change is seen as it's made. On a TV only the row that opens it is listed: the settings named here are
             // left out (onGuide), so nothing is in two places. (A phone has no panel: there they're listed as usual.)
             Section("Colours & TV guide", "The app's colours and how the TV guide looks, changed on the guide itself so you see each change as you make it.",
-                all(L, "TV guide look") + r(A, "Live TV", "Background colour", "Highlight colour", "Selection colour") +
+                r(A, "Live TV", "Background colour", "Highlight colour", "Selection colour") +
                     r(A, "Colours & text", "Background colour", "Highlight colour", "Highlight dimming") +
                     r(A, "Live TV", "Channel numbers", "Channel logos", "Channel rows", "Hours shown", "Guide progress bars", "Episode numbers", "Programme pictures", "Programme picture shows as",
                         "Upcoming programmes", "Film ratings", "Catch-up icons", "Programme corners", "Shade time already passed", "Badges at the top")),
@@ -77,14 +80,14 @@ object SettingsMap {
             Section("Home screen", "Which tiles the home screen shows. (Hold OK on a tile there to move or hide it.)", all(L, "Home screen")),
             // (Previewarr has no side menu: the settings for its channel groups list are under Channel list.)
             if (modern) null else Section("Menu", "How the menu on the left looks: headings, colours, hints and marks.",
-                r(A, "Main menu", "List headings", "Source in the Live TV heading", "Colour edge", "Colour tint", "Left / Right hints", "TV mark on channel groups", "LIVE mark")),
+                r(A, "Main menu", "List headings", "Source in the Live TV heading", "Colour edge", "Colour tint", "Left / Right hints", "TV mark on channel groups")),
             Section("Channel list", "The channel list over live TV (Left while watching), and the channel groups beside the guide.",
-                r(A, "Live TV", "Channel list width", "Channel list progress", "Highlighted progress colour", "Channel groups: colour tint", "Channel groups: colour edge") +
-                (if (modern) r(A, "Main menu", "List headings", "Source in the Live TV heading", "TV mark on channel groups", "LIVE mark", "Hidden groups row", "Left / Right hints") else emptyList())),
+                // (Previewarr's channel groups list settings are in the guide's panel: GuideCustomise.GROUPS.)
+                r(A, "Live TV", "Channel list width", "Channel list progress", "Highlighted progress colour")),
             // The info bar, its buttons and the film player's controls (the same bar): changed with the bar on screen over a still picture,
             // up, in its Customise panel. As Colours & TV guide: on a TV only the row that opens it is listed.
             Section("Info bar & player controls", "The bar over live TV and films (when you change channel or press OK / Info): its style and size, what it shows, its buttons and the rows under it. Changed with the bar on screen, so you see each change as you make it.",
-                all(L, "Info bar") + r(A, "Live TV", "Info bar style", "Info bar size", "Info bar width", "Info bar corners", "Clock on the info bar",
+                r(A, "Live TV", "Info bar style", "Info bar size", "Info bar width", "Info bar corners", "Clock on the info bar",
                     "Info bar: channel number", "Info bar: episode numbers", "Info bar: picture quality", "Info bar: source", "Info bar: frame rate", "Rows under the info bar", "Preview cards") +
                     all(A, "Info bar buttons") + r(P, "Player", "Time left / end time", "Controls stay up for", "Seek-bar previews")),
             Section("Movies & shows", "The look of Movies, Shows and the networks' pages, and what's drawn on posters.",
@@ -132,7 +135,7 @@ object SettingsMap {
             Section("Watch history", "What's connected for your watch history (Trakt, your servers, Dispatcharr), sending plays to Trakt and sharing IPTV progress between TVs.",
                 all(P, "Watch progress")),
             Section("Advanced", "$CARE Which player plays films, how the picture and sound are sent to your TV, quality when converting, and how much is loaded ahead.",
-                r(P, "Player", "Player", "Video output", "Video decoding (mpv)") + r(P, "Video", "Deinterlacing", "Sound after a frame-rate switch") + r(P, "Audio", "Audio sync") +
+                r(P, "Player", "Player", "Video output", "Video decoding (mpv)", "Tunnelled playback") + r(P, "Video", "Deinterlacing", "Sound after a frame-rate switch") + r(P, "Audio", "Audio sync") +
                     r(P, "Streams", "Plex conversion quality", "Buffer size", "Remote playback signal")),
         )),
         Page(NAVIGATION, if (modern) "Navigation & notifications" else "Menu & navigation", listOf(
@@ -200,8 +203,10 @@ object SettingsMap {
     /** The section whose row opens the panel [e] is changed in (null: listed in Settings as usual). */
     private fun panelOf(e: Entry): String? = when {
         io.github.petebutty.viewarr.ui.mobile.Mobile.on -> null
-        e.key in io.github.petebutty.viewarr.ui.guide.GuideCustomise.keys -> "Colours & TV guide"
-        e.key in io.github.petebutty.viewarr.ui.guide.InfoBarCustomise.keys || e.key.startsWith(io.github.petebutty.viewarr.ui.guide.InfoBarCustomise.BUTTON_ROWS) -> "Info bar & player controls"
+        e.key in io.github.petebutty.viewarr.ui.guide.GuideCustomise.keys -> CUSTOMISE
+        e.key in io.github.petebutty.viewarr.ui.guide.InfoBarCustomise.keys || e.key.startsWith(io.github.petebutty.viewarr.ui.guide.InfoBarCustomise.BUTTON_ROWS) -> CUSTOMISE
+        e.key in io.github.petebutty.viewarr.ui.guide.ChannelListCustomise.keys -> CUSTOMISE
+        io.github.petebutty.viewarr.ui.guide.MediaCustomise.owns(e.key) -> CUSTOMISE
         else -> null
     }
 
@@ -273,22 +278,29 @@ fun settingsPool(
  * sections. Previewarr: its Settings is a page of its own, so the guide's screens are opened and the panel asked for
  * once they're up. Viewarr: its Settings is in the side menu over those screens, which the panel closes.
  */
+/** Appearance's first section: the rows that open a Customise panel, all in one place. */
+private const val CUSTOMISE = "Customise"
+
 private fun customiseLinks(): List<SettingsMap.Entry> {
     val launcher = io.github.petebutty.viewarr.ui.launcher.Launcher
     // (Previewarr's own Settings, over its home screen: the guide's screens are opened, and the panel asked for once
     // they're up. From a settings page inside those screens (Viewarr always; Previewarr never now) they're already up:
     // opening them again covered the page for good, the blank screen of 2026-11-30.)
-    fun go(ask: () -> Unit) {
+    fun go(page: io.github.petebutty.viewarr.ui.home.Page = io.github.petebutty.viewarr.ui.home.Page.Tv, ask: () -> Unit) {
         if (launcher.enabled && launcher.home) {
             launcher.settingsOpen = false
-            launcher.open(io.github.petebutty.viewarr.ui.home.Page.Tv, action = { _ -> ask() })
+            launcher.open(page, action = { _ -> ask() })
         } else ask()
     }
     return listOf(
-        SettingsMap.Entry("Links", "TV guide look", SettingItem("Customise on the guide", "Opens the TV guide with a panel beside it: the colours, the guide's layout and what each programme shows. You see each change as you make it. (Also in the guide: hold OK on a programme → Customise guide.)",
-            emptyList(), PlainChoice("OK: open"), action = { go { io.github.petebutty.viewarr.ui.guide.GuideCustomise.open = true } }, onSelect = {})),
-        SettingsMap.Entry("Links", "Info bar", SettingItem("Customise the info bar", "Shows the info bar over a still picture with a panel beside it (nothing is played): its style, size and width, what it shows, its buttons and the rows under it, and the film player's controls. You see each change as you make it.",
-            emptyList(), PlainChoice("OK: open"), action = { go { io.github.petebutty.viewarr.ui.guide.InfoBarCustomise.open = true } }, onSelect = {})),
+        SettingsMap.Entry("Links", CUSTOMISE, SettingItem("TV guide & colours", "Opens the TV guide with a panel beside it: the colours, the guide's layout and what each programme shows. You see each change as you make it. (Also in the guide: hold OK on a programme → Customise guide.)",
+            emptyList(), PlainChoice("OK: open"), action = { SettingsJump.panelOpenedFrom(CUSTOMISE, "TV guide & colours"); go { io.github.petebutty.viewarr.ui.guide.GuideCustomise.open = true } }, onSelect = {})),
+        SettingsMap.Entry("Links", CUSTOMISE, SettingItem("Info bar & player controls", "Shows the info bar over a still picture with a panel beside it (nothing is played): its style, size and width, what it shows, its buttons and the rows under it, and the film player's controls. You see each change as you make it.",
+            emptyList(), PlainChoice("OK: open"), action = { SettingsJump.panelOpenedFrom(CUSTOMISE, "Info bar & player controls"); go { io.github.petebutty.viewarr.ui.guide.InfoBarCustomise.open = true } }, onSelect = {})),
+        SettingsMap.Entry("Links", CUSTOMISE, SettingItem("Channel list", "Shows the channel list (Left while watching) over a still picture with a panel beside it (nothing is played): its width, how see-through it is, and what each channel shows. You see each change as you make it.",
+            emptyList(), PlainChoice("OK: open"), action = { SettingsJump.panelOpenedFrom(CUSTOMISE, "Channel list"); go { io.github.petebutty.viewarr.ui.guide.ChannelListCustomise.open = true } }, onSelect = {})),
+        SettingsMap.Entry("Links", CUSTOMISE, SettingItem("Movies & shows", "Opens the Movies page with a panel beside it: the browsing style, the details panel, and the posters' size and what's drawn on them. You see each change as you make it.",
+            emptyList(), PlainChoice("OK: open"), action = { SettingsJump.panelOpenedFrom(CUSTOMISE, "Movies & shows"); go(io.github.petebutty.viewarr.ui.home.Page.Movies) { io.github.petebutty.viewarr.ui.guide.MediaCustomise.open = true } }, onSelect = {})),
     )
 }
 

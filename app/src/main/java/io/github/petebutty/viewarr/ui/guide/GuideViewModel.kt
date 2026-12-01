@@ -740,6 +740,25 @@ class GuideViewModel @Inject constructor(
     }
 
     /**
+     * The highlight on [channelId], whichever group it's in (the guide opening on the channel being watched). Waits for
+     * the channel list when the guide has only just been built, and moves the guide to a group that has the channel
+     * when the one showing doesn't. ([selectChannel] alone did nothing in either case: watching a channel from
+     * another group, the guide came back on a channel of the group it had been left on. 2026-12-01.)
+     */
+    fun showChannel(channelId: Int) {
+        viewModelScope.launch {
+            val list = withTimeoutOrNull(5_000) { channels.first { it.isNotEmpty() } } ?: return@launch
+            if (list.none { it.id == channelId }) {
+                val hit = allChannelsById()[channelId] ?: return@launch
+                // (Its own group, as in the channel groups list; All channels only when that group isn't listed.)
+                _groupId.value = groups.value.firstOrNull { it.name == hit.groupName }?.id ?: groupToShow(hit)
+                withTimeoutOrNull(3_000) { channels.first { l -> l.any { it.id == channelId } } } ?: return@launch
+            }
+            selectChannel(channelId)
+        }
+    }
+
+    /**
      * Finds a channel by its number (typed on the remote). Looks in the current category first, then in all
      * channels; if it's in another category the guide switches to All channels so it can be shown.
      */

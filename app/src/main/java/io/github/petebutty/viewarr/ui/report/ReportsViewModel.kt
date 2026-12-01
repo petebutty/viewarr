@@ -82,6 +82,13 @@ class ReportsViewModel @Inject constructor(
                 }
             }
             onDone(applied)
+            // The picked guide shows on this box straight away (it waited for the next full guide update: a channel
+            // with no guide stayed empty after the right one was chosen).
+            if (r.kind == ChannelReport.GUIDE_WRONG && r.epgDataId != null) viewModelScope.launch {
+                val s = session() ?: return@launch
+                val tvgId = runCatching { guide.allGuides(s).firstOrNull { it.id == r.epgDataId }?.tvgId }.getOrNull() ?: return@launch
+                runCatching { guide.useGuide(s, r.channelId, tvgId) }
+            }
             // (The plugin acts within a minute or so: the house data read again shortly after.)
             kotlinx.coroutines.delay(45_000); house.refresh()
         }

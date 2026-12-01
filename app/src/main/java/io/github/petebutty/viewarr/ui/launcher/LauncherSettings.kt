@@ -148,9 +148,11 @@ internal fun LauncherSettings(session: Session?, onSignOut: () -> Unit) {
 @Composable
 private fun LauncherSettingsBody(session: Session?, onSignOut: () -> Unit, miniUp: Boolean) {
     // ([miniUp]: a film or a live channel in the corner, over at the top right: what's beside the list starts under it.)
-    var open by remember { mutableStateOf<String?>(null) }
-    var start by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var returnTo by remember { mutableStateOf<String?>(null) }
+    // (Back from a Customise panel opened from its row here: Settings opens on that page and row again.)
+    val resume = remember { SettingsJump.resume.also { SettingsJump.resume = null } }
+    var open by remember { mutableStateOf<String?>(resume?.first) }
+    var start by remember { mutableStateOf<Pair<String, String>?>(resume?.second) }
+    var returnTo by remember { mutableStateOf<String?>(resume?.first) }
     // A row on a menu's page that opened a screen of its own (Sports from Live TV, About from System…): the page it
     // is on and the row, which Back from that screen returns to.
     var cameFrom by remember { mutableStateOf<Pair<String, Pair<String, String>?>?>(null) }

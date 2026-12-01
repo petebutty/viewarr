@@ -232,6 +232,16 @@ interface GuideDao {
     @Query("SELECT COUNT(*) FROM programs")
     suspend fun programCount(): Int
 
+    /** A channel given another guide (a wrong-guide report applied): see GuideRepository.useGuide. */
+    @Query("UPDATE channels SET guideKey = :guideKey WHERE id = :channelId")
+    suspend fun setGuideKey(channelId: Int, guideKey: String)
+
+    @Query("SELECT COUNT(*) FROM programs WHERE tvgId = :tvgId AND endTime > :from")
+    suspend fun programCountFor(tvgId: String, from: Long): Int
+
+    @Query("DELETE FROM programs WHERE tvgId = :tvgId AND endTime > :from")
+    suspend fun deleteProgramsFor(tvgId: String, from: Long)
+
     /** One channel's programmes between [from] and [to] (the channel list's programme panel). */
     @Query(
         """

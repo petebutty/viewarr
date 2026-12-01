@@ -1637,15 +1637,26 @@ class MediaViewModel @Inject constructor(
     fun playPlexEpisode(season: Int, episode: Int) {
         val d = _detail.value ?: return
         launchPlay {
-            val plexEps = d.plexEpisodes.ifEmpty { d.plexShowKey?.let { k -> safely { repo.plexEpisodes(k) } }.orEmpty() }
-            val ref = plexEps[season to episode]?.ratingKey
-            if (ref == null) {
+            // Every Plex server that has the episode, in turn (home first, as the copies are sorted), until one opens.
+            // (It asked the first server only: when that didn't open, your other Plex server was never tried. 2026-12-01.)
+            val watch = watchTarget(d.detail.item, season, episode)
+            val first = d.plexEpisodes.ifEmpty { d.plexShowKey?.let { k -> safely { repo.plexEpisodes(k) } }.orEmpty() }
+            val copies = d.copies.orEmpty().filter { it.source == "Plex" && it.ref != null }
+            val refs = LinkedHashMap<String, String>() // the episode's key on a server → that server's name
+            first[season to episode]?.ratingKey?.let { refs[it] = copies.firstOrNull()?.let(::copyLabel) ?: "Plex" }
+            copies.drop(1).forEach { c -> safely { repo.plexEpisodes(c.ref!!) }.orEmpty()[season to episode]?.ratingKey?.let { rk -> refs.getOrPut(rk) { copyLabel(c) } } }
+            if (refs.isEmpty()) {
                 _detail.update { it?.copy(message = "S$season · E$episode isn't in your Plex library.") }
                 return@launchPlay
             }
-            _detail.update { it?.copy(message = "Opening on Plex…") }
-            val stream = runCatching { repo.plexStream(ref, watchTarget(d.detail.item, season, episode)) }.getOrNull()
-            if (stream == null) _detail.update { it?.copy(message = "Couldn't open this on Plex.") }
+            var stream: VodStream? = null
+            for ((ref, name) in refs) {
+                _detail.update { it?.copy(message = "Opening on $name…") }
+                stream = kotlinx.coroutines.withTimeoutOrNull(20_000) { runCatching { repo.plexStream(ref, watch) }.getOrNull() }
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (stream != null) break
+            }
+            if (stream == null) _detail.update { it?.copy(message = "Couldn't open this on Plex. Try another source.") }
             else {
                 _detail.update { it?.copy(message = null, episode = null) }
                 playIfCurrent(d.detail.item.key, stream.copy(title = "${d.detail.item.title} · S$season · E$episode"))
@@ -1668,7 +1679,7 @@ class MediaViewModel @Inject constructor(
             val stream = runCatching {
                 repo.serverStream(source, id, "${d.detail.item.title} · S$season · E$episode", watchTarget(d.detail.item, season, episode))
             }.getOrNull()
-            if (stream == null) _detail.update { it?.copy(message = "Couldn't open this on $source.") }
+            if (stream == null) _detail.update { it?.copy(message = "Couldn't open this on $source. Try another source.") }
             else { _detail.update { it?.copy(message = null, episode = null) }; playIfCurrent(d.detail.item.key, stream) }
         }
     }
@@ -1781,7 +1792,11 @@ class MediaViewModel @Inject constructor(
         }
     }
 
-    fun playBestEpisode(season: Int, episode: Int) {
+    /**
+     * [carryingOn]: the next episode, started by the one before ending: an addon's stream is picked for it (never a
+     * list to choose from, with nobody asked), and with nothing to play it from the player closes.
+     */
+    fun playBestEpisode(season: Int, episode: Int, carryingOn: Boolean = false) {
         val d = _detail.value ?: return
         val item = d.detail.item
         val title = "${item.title} · S$season · E$episode"
@@ -1853,7 +1868,7 @@ class MediaViewModel @Inject constructor(
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 _detail.update { it?.copy(searching = false) }
                 if (found.isEmpty()) return false
-                if (!autoPick()) {
+                if (!autoPick() && !carryingOn) {
                     val ep = d.episodes?.firstOrNull { it.season == season && it.number == episode }
                     _detail.update { it?.copy(message = null, streams = found, episode = ep ?: it.episode) }
                     return true
@@ -1873,6 +1888,8 @@ class MediaViewModel @Inject constructor(
             for (s in PlayOrder.current()) if (when (s) { PlayOrder.Source.Iptv -> iptv(); PlayOrder.Source.Addons -> addons(); else -> servers(s) }) return@launchPlay
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             _detail.update { it?.copy(message = "Couldn't play S$season · E$episode from any of your sources. Hold OK on it to pick one.") }
+            // (Nothing to carry on with: the player closes rather than waiting on a black screen.)
+            if (carryingOn) stopPlaying()
         }
     }
 
@@ -2191,7 +2208,7 @@ class MediaViewModel @Inject constructor(
     }
 
     /**
-     * The next episode, from wherever it is: Plex, Jellyfin / Emby, the addons (best stream), else IPTV. Only for the
+     * The next episode, from wherever it is, tried in your Play order until one plays ([playBestEpisode]). Only for the
      * show that was playing (with the film in the corner, the page may be another show's by now); nothing to play it
      * from: the player closes rather than waiting on a black screen.
      */
@@ -2202,14 +2219,10 @@ class MediaViewModel @Inject constructor(
             (was.imdbId != null && was.imdbId == d.detail.item.imdbId) || (was.tmdbId == null && was.imdbId == null))
         if (d == null || !sameShow) { stopPlaying(); return }
         _detail.update { it?.copy(episode = next) }
-        val key = next.season to next.number
-        when {
-            d.plexEpisodes.containsKey(key) -> playPlexEpisode(next.season, next.number)
-            d.serverEpisodes.containsKey(key) -> playServerEpisode(next.season, next.number)
-            d.hasAddons -> searchEpisode(next, forceAuto = true)
-            d.providerEpisodes.containsKey(key) -> playProviderEpisode(next.season, next.number)
-            else -> stopPlaying()
-        }
+        // Every source in turn, in your Play order, as Play does (2026-12-01: it went to the first place that listed the
+        // episode and stopped there if that didn't open: a Plex copy that failed left the next episode unplayed, with
+        // your other servers and the addons never asked).
+        playBestEpisode(next.season, next.number, carryingOn = true)
     }
 
     fun cancelUpNext() { _upNext.value = null }

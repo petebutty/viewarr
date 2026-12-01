@@ -136,7 +136,10 @@ fun PlayerLayer(
         if (state is PlaybackState.Idle && afrActivity != null) io.github.petebutty.viewarr.playback.FrameRateMatcher.Live.restore(afrActivity)
     }
     androidx.compose.runtime.DisposableEffect(Unit) {
-        onDispose { afrActivity?.let { io.github.petebutty.viewarr.playback.FrameRateMatcher.Live.restore(it) } }
+        // (Only once nothing is playing: Previewarr takes these screens away for its home screen with the channel
+        // still playing in the corner, and putting the TV's rate back there blanked the screen. LiveVideoHost puts
+        // it back when the channel does stop.)
+        onDispose { if (vm.channel.value == null || !LiveVideo.hosted) afrActivity?.let { io.github.petebutty.viewarr.playback.FrameRateMatcher.Live.restore(it) } }
     }
 
     Box(modifier.background(Color.Black).tapIsOk(fullscreen)) {
@@ -308,15 +311,15 @@ internal fun InfoBarPanel(modifier: Modifier, content: @Composable androidx.comp
     val bg = AppColors.tinted(AppColors.Background)
     // Settings → Appearance → Pop-up glass (0–100% see-through): every style follows it, all the way to clear.
     val glassAlpha = p.popupAlpha
-    // Every style runs the whole way: solid at 0% see-through, clear at 100%. The styles drawn more solid than the
-    // plain glass ([k] > 1: Floating card, Slim strip, the dark edge of Fade / Side fade) or lighter ([k] < 1: Outline,
-    // the fades' soft parts) bend the slider instead of capping it (a multiply-and-clamp left Floating card the same
-    // from 0 to 30%, and Outline could never be solid).
-    val see = 1f - glassAlpha
-    // (Lighter styles bend the other way: alpha = (1 − see)^(1/k). The first way, 1 − see^k, made them jump to about
-    // half see-through at the slider's first step and barely change after; 2026-11-16.)
-    fun more(k: Float) = (if (k >= 1f) 1f - Math.pow(see.toDouble(), k.toDouble()).toFloat()
-        else Math.pow(glassAlpha.toDouble(), 1.0 / k).toFloat()).coerceIn(0f, 1f)
+    // Glass border (on / off) is every boxed style's: Outline's coloured edge, Frosted's and Floating card's too. (It
+    // only switched the plain glass styles' edge: on Outline or Frosted it did nothing.) Full-width bar, Slim strip and
+    // the fades have no box to edge.
+    val edged = p.opt(UiOpts.BANNER_BORDER) == 0
+    // A style is a shape, not a transparency (2026-12-01): every style's solid part is exactly as see-through as the
+    // slider says. (Outline, the fades' soft parts and Floating card each bent the slider their own way: Outline at
+    // 10% let a quarter of the picture through.) Only a fade differs, and only by fading: its strongest part is the
+    // slider's, and [part] of that on the way to clear.
+    fun part(f: Float) = (glassAlpha * f).coerceIn(0f, 1f)
     val outer = when (p.opt(UiOpts.INFOBAR_STYLE)) {
         // Square glass: the same panel, sharp corners.
         1 -> modifier.fillMaxWidth(w).padding(start = 40.dp, end = 40.dp, bottom = 28.dp).glass(radius = 0.dp).padding(horizontal = 24.dp, vertical = 18.dp)
@@ -324,20 +327,20 @@ internal fun InfoBarPanel(modifier: Modifier, content: @Composable androidx.comp
         2 -> modifier.fillMaxWidth(w).padding(start = 56.dp, end = 56.dp, bottom = 40.dp).glass(radius = 56.dp).padding(horizontal = 40.dp, vertical = 20.dp)
         // Fade: no panel, a dark fade up from the bottom edge, the text straight on the picture.
         3 -> modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to bg.copy(alpha = more(0.7f)), 1f to bg.copy(alpha = more(2.2f))))
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to bg.copy(alpha = part(0.6f)), 1f to bg.copy(alpha = glassAlpha)))
             .padding(start = 64.dp, end = 64.dp, top = 64.dp, bottom = 36.dp)
         // Full-width bar: edge to edge along the bottom, square, no border (a classic TV box).
         4 -> modifier.fillMaxWidth().background(bg.copy(alpha = glassAlpha)).padding(horizontal = 64.dp, vertical = 20.dp)
         // Minimal: just the text and buttons, a soft shade behind for reading.
         5 -> modifier.fillMaxWidth(w)
-            .background(Brush.verticalGradient(0f to Color.Transparent, 1f to bg.copy(alpha = more(1f))))
+            .background(Brush.verticalGradient(0f to Color.Transparent, 1f to bg.copy(alpha = glassAlpha)))
             .padding(start = 64.dp, end = 64.dp, top = 28.dp, bottom = 30.dp)
         // Faded glass: the Glass panel (inset, rounded, its width), solid along the bottom and fading to clear at the
         // top, its edge fading with it, so no hard line crosses the picture. (Fade spans the whole screen; this doesn't.)
         6 -> {
             val shape = RoundedCornerShape(r)
             modifier.fillMaxWidth(w).padding(start = 40.dp, end = 40.dp, bottom = 28.dp)
-                .background(Brush.verticalGradient(0f to bg.copy(alpha = 0f), 0.35f to bg.copy(alpha = more(0.55f)), 1f to bg.copy(alpha = glassAlpha)), shape)
+                .background(Brush.verticalGradient(0f to bg.copy(alpha = 0f), 0.35f to bg.copy(alpha = part(0.7f)), 1f to bg.copy(alpha = glassAlpha)), shape)
                 .then(if (p.opt(UiOpts.BANNER_BORDER) == 0)
                     Modifier.border(1.dp, Brush.verticalGradient(0f to Color.White.copy(alpha = 0f), 1f to Color.White.copy(alpha = 0.28f)), shape) else Modifier)
                 .padding(start = 24.dp, end = 24.dp, top = 30.dp, bottom = 18.dp)
@@ -349,43 +352,44 @@ internal fun InfoBarPanel(modifier: Modifier, content: @Composable androidx.comp
         // Side fade: dark behind the text on the left, fading to clear by two thirds across, and up from the bottom;
         // the text and buttons keep to the left part.
         8 -> modifier.fillMaxWidth()
-            .background(Brush.horizontalGradient(0f to bg.copy(alpha = more(1.9f)), 0.35f to bg.copy(alpha = more(0.7f)), 0.68f to bg.copy(alpha = 0f)))
-            .background(Brush.verticalGradient(0f to Color.Transparent, 1f to bg.copy(alpha = more(0.5f))))
+            .background(Brush.horizontalGradient(0f to bg.copy(alpha = glassAlpha), 0.35f to bg.copy(alpha = part(0.6f)), 0.68f to bg.copy(alpha = 0f)))
+            .background(Brush.verticalGradient(0f to Color.Transparent, 1f to bg.copy(alpha = part(0.5f))))
             .padding(start = 64.dp, top = 56.dp, bottom = 34.dp)
             .wrapContentWidth(Alignment.Start).fillMaxWidth(0.62f)
-        // Outline: almost clear glass with a fine edge in the highlight colour.
+        // Outline: the glass panel with a fine edge in the highlight colour.
         9 -> {
             val shape = RoundedCornerShape(r)
             modifier.fillMaxWidth(w).padding(start = 40.dp, end = 40.dp, bottom = 28.dp)
-                .background(bg.copy(alpha = more(0.35f)), shape)
-                .border(1.dp, AppColors.Accent.copy(alpha = 0.75f), shape)
+                .background(bg.copy(alpha = glassAlpha), shape)
+                .then(if (edged) Modifier.border(1.dp, AppColors.Accent.copy(alpha = 0.75f), shape) else Modifier)
                 .padding(horizontal = 24.dp, vertical = 18.dp)
         }
         // Corner card: a smaller glass panel in the bottom left, leaving most of the picture clear.
         10 -> modifier.fillMaxWidth().padding(start = 40.dp, bottom = 32.dp)
             .wrapContentWidth(Alignment.Start).fillMaxWidth(0.58f)
             .glass(radius = r).padding(horizontal = 22.dp, vertical = 16.dp)
-        // Floating card: a more solid card lifted off the picture, a soft shadow under it, sitting higher up.
+        // Floating card: a card lifted off the picture, a soft shadow under it, sitting higher up.
         11 -> {
             val shape = RoundedCornerShape(maxOf(r, 22.dp))
             modifier.fillMaxWidth(w).padding(start = 64.dp, end = 64.dp, bottom = 52.dp)
                 // (No shadow once it's clear: it left a dark halo round nothing.)
                 .then(if (glassAlpha > 0.05f) Modifier.shadow((28 * glassAlpha.coerceAtMost(1f)).dp, shape, ambientColor = Color.Black, spotColor = Color.Black) else Modifier)
-                .background(bg.copy(alpha = more(2.2f)), shape)
+                .background(bg.copy(alpha = glassAlpha), shape)
+                .then(if (edged) Modifier.border(1.dp, Color.White.copy(alpha = 0.28f), shape) else Modifier)
                 .padding(horizontal = 28.dp, vertical = 20.dp)
         }
         // Slim strip: a thin full-width band along the bottom, a line in the highlight colour across its top.
         12 -> modifier.fillMaxWidth()
-            .background(bg.copy(alpha = more(1.5f)))
+            .background(bg.copy(alpha = glassAlpha))
             .drawBehind { drawRect(AppColors.Accent, size = Size(size.width, 2.dp.toPx())) }
             .padding(start = 64.dp, end = 64.dp, top = 12.dp, bottom = 12.dp)
         // Frosted: milky light glass (white-tinted, a soft sheen from the top), rather than the dark tint.
         13 -> {
             val shape = RoundedCornerShape(r)
             modifier.fillMaxWidth(w).padding(start = 40.dp, end = 40.dp, bottom = 28.dp)
-                .background(Color.Black.copy(alpha = more(0.75f)), shape)
-                .background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.45f * more(1f)), 1f to Color.White.copy(alpha = 0.16f * more(1f))), shape)
-                .border(1.dp, Color.White.copy(alpha = 0.35f), shape)
+                .background(Color.Black.copy(alpha = glassAlpha), shape)
+                .background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.45f * glassAlpha), 1f to Color.White.copy(alpha = 0.16f * glassAlpha)), shape)
+                .then(if (edged) Modifier.border(1.dp, Color.White.copy(alpha = 0.35f), shape) else Modifier)
                 .padding(horizontal = 24.dp, vertical = 18.dp)
         }
         // Glass (the Viewarr look): the panel inset from the edges, everything inside it.
@@ -468,8 +472,8 @@ private fun InfoBarClock() {
 internal fun SourceBadge(source: String?) {
     if (source == null || AppColors.palette.opt(UiOpts.BANNER_SOURCE) != 0) return
     Spacer(Modifier.width(8.dp))
-    Text(source, fontSize = 11.sp, color = AppColors.TextSecondary, maxLines = 1, softWrap = false,
-        modifier = Modifier.border(1.dp, AppColors.TextSecondary.copy(alpha = 0.5f), RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+    Text(source, fontSize = 13.sp, color = AppColors.TextSecondary, maxLines = 1, softWrap = false,
+        modifier = Modifier.border(1.dp, AppColors.TextSecondary.copy(alpha = 0.5f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
 }
 
 /** The stream's own picture / sound / frame-rate badges (Settings → Appearance → Live TV). */
@@ -492,8 +496,9 @@ internal fun QualityBadges(q: StreamQuality?) {
     val audio = q.audio?.takeIf { badgeStyle != 2 }
     listOfNotNull(res, hdr, audio, sound, fps).forEach { b ->
         Spacer(Modifier.width(8.dp))
-        Text(b, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false,
-            modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+        // (A step bigger, 2026-12-01: at the bar's smaller sizes they were hard to read.)
+        Text(b, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false,
+            modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
     }
 }
 

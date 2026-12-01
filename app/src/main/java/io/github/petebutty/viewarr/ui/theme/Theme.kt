@@ -36,7 +36,17 @@ data class Palette(val main: Color, val highlight: Color, val transparency: Floa
      * Appearance → Pop-up glass, 0–100% see-through in tens (since 0.28.5; the old setting only went from 70%
      * see-through to solid, and is carried over until the new one is set).
      */
-    val popupAlpha: Float get() = opts[UiOpts.POPUP_SEE]?.let { 1f - it.coerceIn(0, 10) / 10f } ?: (0.3f + 0.07f * opt(UiOpts.POPUP_GLASS).coerceIn(0, 10))
+    // (The slider's percentage is how see-through it LOOKS, not the plain blend: at a plain 10% a bright picture still
+    // showed clearly through a dark panel and read as half see-through. Measured on a box, 2026-12-01: the blend was
+    // right, the look wasn't. So the low end is gentler: 10% lets about 2% through, 20% about 6%, 50% about 31%, and
+    // 100% is still fully clear.)
+    val popupAlpha: Float get() = opts[UiOpts.POPUP_SEE]?.let { seeAlpha(it.coerceIn(0, 10) / 10f) } ?: (0.3f + 0.07f * opt(UiOpts.POPUP_GLASS).coerceIn(0, 10))
+    val tunnelLive get() = opt(UiOpts.TUNNEL).let { it == 1 || it == 3 }
+    val tunnelFilms get() = opt(UiOpts.TUNNEL).let { it == 2 || it == 3 }
+    /** How solid a Customise panel is (its own slider, Panel transparency). */
+    val panelAlpha: Float get() = seeAlpha(opt(UiOpts.PANEL_SEE).coerceIn(0, 8) / 10f)
+    /** How solid something [see]-through (0 solid … 1 clear, as its slider says) is drawn. */
+    private fun seeAlpha(see: Float): Float = 1f - Math.pow(see.toDouble(), 1.7).toFloat()
     /** [popupAlpha] as the slider's step (0 solid … 10 clear). */
     val popupSee: Int get() = opts[UiOpts.POPUP_SEE] ?: ((1f - popupAlpha) * 10).roundToInt().coerceIn(0, 10)
     /** Low-memory mode: the heavy extras are off whatever their own settings say. */
@@ -55,7 +65,9 @@ data class Palette(val main: Color, val highlight: Color, val transparency: Floa
     val boxPreviews get() = opt(UiOpts.SEEK_PREVIEWS) == 0 && !lowMemory
     /** Settings → Appearance → Info bar size / Preview cards. */
     // (On a touch screen both are drawn bigger, finger-sized: TouchScreen.controls. A TV: unchanged.)
-    val infoBarScale get() = floatArrayOf(1f, 0.85f, 0.72f, 1.12f)[opt(UiOpts.INFOBAR_SIZE).coerceIn(0, 3)] * io.github.petebutty.viewarr.ui.common.TouchScreen.controls
+    // (2026-12-01: every size a step down. Small (0.72) was still big, so Normal sits below it; Large and Extra large
+    // are near what Small and Compact were.)
+    val infoBarScale get() = floatArrayOf(0.62f, 0.55f, 0.48f, 0.75f, 0.9f)[opt(UiOpts.INFOBAR_SIZE).coerceIn(0, 4)] * io.github.petebutty.viewarr.ui.common.TouchScreen.controls
     /** A library poster's width (dp): Small matches the rows' posters. */
     /** Settings → Appearance → Posters → Row cards: wide pictures in the rows instead of posters. */
     val wideRows get() = opt(UiOpts.ROW_CARDS) == 1
@@ -162,6 +174,50 @@ object LiveColours {
     )
     /** Null: the same as the accent. */
     val selections: List<Pair<String, Color?>> = listOf("Same as highlight" to null, "Soft white" to Color(0xFFE6E8EC)) + accents
+    /**
+     * The guide's details box (Customise guide → Details box colour): every background and highlight colour above.
+     * Null: the shade of the guide's programmes. (A name both lists have gets "(highlight)" on the second.)
+     */
+    val boxes: List<Pair<String, Color?>> = listOf<Pair<String, Color?>>("As the guide's programmes" to null) +
+        backgrounds + accents.map { (n, c) -> (if (backgrounds.any { it.first == n }) "$n (highlight)" else n) to c }
+    /**
+     * The channel groups list's (Viewarr: the side menu's) Colour tint, by its setting: 0 off and 1 the section's own
+     * colour (null here: the menu knows those), 2 on: a colour of [boxes], washed over the glass.
+     */
+    fun menuTint(setting: Int): Color? {
+        val i = setting - 1
+        val c = boxes.getOrNull(i)?.second ?: return null
+        return if (i <= backgrounds.size) backgroundDot(c).copy(alpha = 0.55f) else c.copy(alpha = 0.22f)
+    }
+    /** A details box colour's fill and border: a background as the guide draws it, a highlight colour as a tint with its own line. */
+    fun boxLook(index: Int): Pair<Color, Color>? {
+        val c = boxes.getOrNull(index)?.second ?: return null
+        return if (index <= backgrounds.size) backgroundDot(c) to Color.White.copy(alpha = 0.22f) else c.copy(alpha = 0.28f) to c
+    }
+}
+
+/**
+ * The TV guide's own colours (Customise guide → Colours, 2026-12-01): each part "as now" until a colour is picked for
+ * it. Surfaces (programmes, the channel column) take any background or highlight colour ([LiveColours.boxes]: a
+ * background as the guide draws it, a highlight as a tint of the page's colour, so names stay readable); lines (the
+ * time line, progress bars) take [LiveColours.selections]; names a short list of whites ([texts]).
+ */
+object GuideColours {
+    val texts: List<Pair<String, Color>> = listOf("White" to Color.White, "Soft white" to Color(0xFFE6E8EC), "Light grey" to Color(0xFFC4C8D0), "Warm white" to Color(0xFFF3E9D8))
+    private val p get() = AppColors.palette
+    fun surface(index: Int): Color? {
+        val c = LiveColours.boxes.getOrNull(index)?.second ?: return null
+        return if (index <= LiveColours.backgrounds.size) LiveColours.backgroundDot(c) else lerp(p.main, c, 0.28f)
+    }
+    private val cell get() = surface(p.opt(UiOpts.GUIDE_CELL_COLOUR))
+    /** Programmes still to come, on now (a little lighter) and over (stepped back towards the page). */
+    val cellFuture get() = cell ?: p.cellFuture
+    val cellCurrent get() = cell?.let { lerp(it, Color.White, 0.08f) } ?: p.cellCurrent
+    val cellPast get() = cell?.let { lerp(it, p.main, 0.6f) } ?: p.cellPast
+    val channel get() = surface(p.opt(UiOpts.GUIDE_CHANNEL_COLOUR)) ?: p.cellFuture
+    val line get() = LiveColours.selections.getOrNull(p.opt(UiOpts.GUIDE_LINE_COLOUR))?.second ?: AppColors.Accent
+    val progress get() = LiveColours.selections.getOrNull(p.opt(UiOpts.GUIDE_PROGRESS_COLOUR))?.second ?: AppColors.Accent
+    val text get() = texts.getOrNull(p.opt(UiOpts.GUIDE_TEXT_COLOUR))?.second ?: Color.White
 }
 
 data class ThemePreset(val name: String, val main: Color, val highlight: Color)
@@ -378,7 +434,13 @@ object UiOpts {
     /** The glass's strength for the info bar and every pop-up, as a slider: 0 the clearest … 10 solid. */
     const val POPUP_GLASS = "popup_glass"
     /** Pop-up glass, 0–100% see-through (replaces [POPUP_GLASS]): see Palette.popupAlpha. */
+    /** Tunnelled playback (the built-in player): 0 off, 1 live TV, 2 films and shows, 3 both. */
+    const val TUNNEL = "tunnel"
     const val POPUP_SEE = "popup_see"
+    /** The Customise panels' own see-through (a slider at the foot of each panel), 0–80%. */
+    const val PANEL_SEE = "panel_see"
+    /** The Customise panels' own colour (LiveColours.boxes; 0: the background, with the glass colour through it). */
+    const val PANEL_COLOUR = "panel_colour"
     const val BANNER_BORDER = "banner_border"
     const val CLOCK = "clock"
     /** The time on the info bar's top row (live TV, its controls, and films): Settings → Appearance → Info bar. */
@@ -408,6 +470,13 @@ object UiOpts {
     const val GUIDE_NEXT = "guide_next"
     /** A film's TMDB score in the guide's top panel (0 on). */
     const val GUIDE_FILM_RATING = "guide_film_rating"
+    const val GUIDE_DETAILS_BOX = "guide_details_box"
+    const val GUIDE_DETAILS_COLOUR = "guide_details_colour"
+    const val GUIDE_CELL_COLOUR = "guide_cell_colour"
+    const val GUIDE_CHANNEL_COLOUR = "guide_channel_colour"
+    const val GUIDE_LINE_COLOUR = "guide_line_colour"
+    const val GUIDE_PROGRESS_COLOUR = "guide_progress_colour"
+    const val GUIDE_TEXT_COLOUR = "guide_text_colour"
     const val GUIDE_ROWS = "guide_rows"
     const val SNOW = "snow"
     /** Movies / Shows background: the highlighted title's artwork, or the wallpaper (a tester, 2026-11-19). */
@@ -500,6 +569,7 @@ object UiOpts {
         POSTER_DIM to 2, // (20% faded to start: 2026-11-18)
         // (The Viewarr look: light glass, as "Info bar: glass" Light was.)
         POPUP_GLASS to 2,
+        PANEL_SEE to 2, // (20% see-through)
         UP_NEXT_S to 4,
         TRAILER_GROW to 4, // (5 seconds)
         AFR_SOUND_DELAY to 2, // (3 seconds)
@@ -541,7 +611,7 @@ object UiOpts {
         MUSIC_VIS to listOf("Bars", "Mirrored bars", "Wave", "Dots", "Off"),
         MUSIC_SAVER to listOf("After 2 minutes", "After 5 minutes", "After 10 minutes", "Off"),
         MUSIC_LYRICS to listOf("On", "Off"),
-        INFOBAR_SIZE to listOf("Normal", "Compact", "Small", "Large"),
+        INFOBAR_SIZE to listOf("Normal", "Compact", "Small", "Large", "Extra large"),
         LIBRARY_POSTERS to listOf("Small (as the rows)", "Normal", "Smaller", "Large"),
         ROW_CARDS to listOf("Posters", "Wide (16:9)"),
         INFOBAR_WIDTH to listOf("Full width", "90%", "80%", "70%", "60%"),
@@ -551,7 +621,9 @@ object UiOpts {
         GUIDE_DAYS to listOf("3 days", "1 day", "5 days", "7 days"),
         GUIDE_REFRESH to listOf("Every 4 hours", "Every 2 hours", "Every 8 hours", "Every 12 hours", "Once a day", "Only when I ask"),
         POPUP_GLASS to (0..10).map { if (it == 10) "Solid" else "${100 - (30 + it * 7)}% see-through" },
+        TUNNEL to listOf("Off", "Live TV", "Movies & shows", "Both"),
         POPUP_SEE to (0..10).map { "${it * 10}%" },
+        PANEL_SEE to (0..8).map { "${it * 10}%" },
         BANNER_BORDER to listOf("On", "Off"),
         CLOCK to listOf("Off", "On"),
         INFOBAR_CLOCK to listOf("Off", "On"),
@@ -568,6 +640,7 @@ object UiOpts {
         GUIDE_ART_PLACE to listOf("Background", "Banner"),
         GUIDE_NEXT to listOf("On", "Off"),
         GUIDE_FILM_RATING to listOf("On", "Off"),
+        GUIDE_DETAILS_BOX to listOf("Off", "On", "With a border", "Border only"),
         GUIDE_ROWS to listOf("10 rows", "12 rows", "9 rows", "8 rows"),
         SNOW to listOf("On", "Off"),
         TITLE_BG to listOf("What's selected", "Your wallpaper", "None"),

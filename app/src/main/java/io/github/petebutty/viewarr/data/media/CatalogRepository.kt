@@ -2333,6 +2333,18 @@ class CatalogRepository @Inject constructor(
 
     // ------------------------------------------------------------------ playback sources
 
+    /** Whether a server really sends the file at [url] (its first byte asked for; a few seconds at most). */
+    private suspend fun fileAnswers(url: String): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        runCatching {
+            val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            try {
+                c.connectTimeout = 5_000; c.readTimeout = 6_000
+                c.setRequestProperty("Range", "bytes=0-0")
+                c.responseCode in 200..299
+            } finally { c.disconnect() }
+        }.getOrDefault(false)
+    }
+
     /**
      * A Plex item to play: the file itself when this TV can decode it, with Plex transcoding (HLS) as the fallback.
      * Files the TV can't handle at all (e.g. AVI, VC-1 on some boxes) go straight to transcoding.
@@ -2350,14 +2362,24 @@ class CatalogRepository @Inject constructor(
             SkipMarker(kind, st, en).takeIf { en > st }
         }
         // The version asked for (4K or 1080p…), else the first.
-        val idx = mediaIndex?.takeIf { it in m.array("Media").indices } ?: 0
-        val media = m.array("Media").getOrNull(idx)
+        // Plex's "the file is missing" isn't taken at its word, nor ignored (2026-12-01: an episode was refused here that
+        // Plex's own app played; the server said missing about a file it could send). Another version whose file is there
+        // is used if there is one. With none, the file itself is asked for (its first byte): if the server sends it, it
+        // plays; if not, it really has gone and this copy is passed over, so the next source is tried.
+        fun missing(md: kotlinx.serialization.json.JsonElement?) = (md?.array("Part")?.firstOrNull()?.child("exists") as? JsonPrimitive)?.content.let { it == "0" || it == "false" }
+        val medias = m.array("Media")
+        var idx = mediaIndex?.takeIf { it in medias.indices } ?: 0
+        val saidMissing = missing(medias.getOrNull(idx))
+        if (saidMissing) medias.indices.firstOrNull { !missing(medias[it]) }?.let { there ->
+            Log.i(TAG, "plex: ${p.serverName}: version $idx of ${m.str("title")} has no file, using version $there"); idx = there
+        }
+        val media = medias.getOrNull(idx)
         val partObj = media?.array("Part")?.firstOrNull()
         val part = partObj?.str("key") ?: return null
-        val exists = (partObj.child("exists") as? JsonPrimitive)?.content
-        if (exists == "0" || exists == "false") {
-            Log.w(TAG, "plex: ${p.serverName} lists ${m.str("title")} but its file is missing")
-            return null
+        if (saidMissing && missing(media)) {
+            val sent = fileAnswers("${p.serverUrl}$part?X-Plex-Token=${enc(p.token)}")
+            Log.w(TAG, "plex: ${p.serverName} says the file of ${m.str("title")} is missing (versions ${medias.size}); asked for it: ${if (sent) "it's there, playing it" else "not sent, passed over"}")
+            if (!sent) return null
         }
         // Plex's own previews, if "Generate video preview thumbnails" made them for this file.
         val thumbs = partObj.str("id")?.takeIf { partObj.str("indexes")?.contains("sd") == true }

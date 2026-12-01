@@ -40,7 +40,7 @@ internal object LauncherLook {
     private val hiddenSections = listOf("Appearance/Wallpaper/", "Navigation/Start/")
 
     /** Of Main menu's settings, the ones for the channel groups list beside the guide; the rest pick what Viewarr's side menu lists, which Previewarr hasn't got. */
-    private val groupsList = setOf("List headings", "Source in the Live TV heading", "TV mark on channel groups", "LIVE mark", "Hidden groups row", "Left / Right hints")
+    private val groupsList = setOf("List headings", "Source in the Live TV heading", "TV mark on channel groups", "Hidden groups row", "Left / Right hints")
 
     fun hides(key: String): Boolean = on && (key in hidden || hiddenSections.any { key.startsWith(it) } ||
         (key.startsWith("Appearance/Main menu/") && key.removePrefix("Appearance/Main menu/") !in groupsList))

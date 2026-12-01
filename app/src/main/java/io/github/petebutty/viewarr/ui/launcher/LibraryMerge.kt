@@ -289,8 +289,8 @@ internal class MergedList(val key: String, private val members: List<Pair<MediaL
             // (Each library's own name for the order asked for.)
             val sort = when (order) {
                 MergedOrder.AZ -> o?.titleSort.orEmpty()
-                MergedOrder.Added -> o?.sorts?.firstOrNull { it.id in ADDED_SORTS }?.id ?: return@run null
-                MergedOrder.Rated -> o?.sorts?.firstOrNull { it.id in RATED_SORTS }?.id ?: return@run null
+                MergedOrder.Added -> addedSort(o, c.lib) ?: return@run null
+                MergedOrder.Rated -> ratedSort(o, c.lib) ?: return@run null
             }
             LibraryQuery(sort, order != MergedOrder.AZ, picks, toggles, q.text)
         }

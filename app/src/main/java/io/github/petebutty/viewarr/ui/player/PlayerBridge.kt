@@ -11,6 +11,8 @@ data class OsdPoster(
     val subtitle: String? = null,
     val image: String? = null,
     val logo: Boolean = false,
+    /** A tall card, 2:3 (an actor's photo, a film's poster), not the usual wide one. */
+    val portrait: Boolean = false,
     val progress: Float? = null,
     /** No picture: this instead, big, on a [tint] gradient (Live now's sport icon). */
     val emoji: String? = null,

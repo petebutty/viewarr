@@ -1,5 +1,11 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package io.github.petebutty.viewarr.ui.guide
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,11 +70,21 @@ object GuideCustomise {
         // (Previewarr's three are Live TV's; Viewarr's two are the app's. Each app has only its own.)
         "Colours" to listOf("Live TV/Background colour", "Live TV/Highlight colour", "Live TV/Selection colour",
             "Colours & text/Background colour", "Colours & text/Highlight colour", "Colours & text/Highlight dimming", "Transparency/Guide transparency",
-            "Live TV/Channel groups: colour tint", "Live TV/Channel groups: colour edge"),
-        "Layout" to listOf("Live TV/Channel rows", "Live TV/Hours shown", "Live TV/Channel numbers", "Live TV/Channel logos", "Live TV/Programme corners"),
+            "Live TV/Programme colour", "Live TV/Channel column colour", "Live TV/Time line colour", "Live TV/Progress bar colour", "Live TV/Guide text colour"),
+        "Layout" to listOf("Live TV/Channel rows", "Live TV/Hours shown", "Live TV/Channel numbers", "Live TV/Channel logos", "Live TV/Programme corners", "Live TV/Details box", "Live TV/Details box colour"),
         "Programmes" to listOf("Live TV/Guide progress bars", "Live TV/Episode numbers", "Live TV/Programme pictures", "Live TV/Programme picture shows as",
             "Live TV/Upcoming programmes", "Live TV/Film ratings", "Live TV/Catch-up icons", "Live TV/Shade time already passed", "Live TV/Badges at the top"),
+        // The channel groups list (Left from the guide): on these rows the list is opened beside the guide, so the
+        // change shows ([showGroups]). (Previewarr: in Viewarr the headings and marks are its side menu's, under Menu.)
+        GROUPS to listOf("Live TV/Channel groups: colour tint", "Live TV/Channel groups: colour edge") +
+            (if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled) listOf("Main menu/List headings", "Main menu/Source in the Live TV heading",
+                "Main menu/TV mark on channel groups", "Main menu/Hidden groups row", "Main menu/Left / Right hints") else emptyList()),
     )
+    internal const val GROUPS = "Channel groups list"
+    /** A row of [GROUPS] is highlighted: the channel groups list is shown beside the guide meanwhile. */
+    var showGroups by mutableStateOf(false)
+    /** The groups list is up because the panel opened it (until the panel has closed it again): the panel stays meanwhile. */
+    var groupsUp by mutableStateOf(false)
 
     /**
      * The same rows as "Appearance/Section/Title" keys: Settings doesn't list these itself on a TV (SettingsMap), they're
@@ -91,16 +107,39 @@ object InfoBarCustomise {
     /** By "Source/Section/Title". */
     internal val rows = listOf(
         "Look" to listOf("Appearance/Live TV/Info bar style", "Appearance/Live TV/Info bar size", "Appearance/Live TV/Info bar width",
-            "Appearance/Live TV/Info bar corners", "Appearance/Live TV/Clock on the info bar"),
+            "Appearance/Live TV/Info bar corners", "Appearance/Live TV/Pop-up transparency", "Appearance/Transparency/Glass colour", "Appearance/Live TV/Glass border",
+            "Appearance/Live TV/Clock on the info bar"),
         "What it shows" to listOf("Appearance/Live TV/Info bar: channel number", "Appearance/Live TV/Info bar: episode numbers",
             "Appearance/Live TV/Info bar: picture quality", "Appearance/Live TV/Info bar: source", "Appearance/Live TV/Info bar: frame rate"),
         "Buttons and rows" to listOf(BUTTONS, "Appearance/Live TV/Rows under the info bar", "Appearance/Live TV/Preview cards"),
         "Films and episodes" to listOf("Playback/Player/Time left / end time", "Playback/Player/Controls stay up for", "Playback/Player/Seek-bar previews"),
     )
+    // (The glass settings are the film controls' and every pop-up's too: they're changed here, on the bar, and listed
+    // nowhere else. The plan, 2026-12-01: the look is changed in these panels, not in Settings' pages.)
     val keys: Set<String> by lazy { rows.flatMap { it.second }.toSet() }
     /** Also left out of Settings on a TV: each button's own row (the bar's buttons editor has them). */
     const val BUTTON_ROWS = "Appearance/Info bar buttons/"
 }
+
+/**
+ * Customise the channel list (2026-12-01): the channel list (Left while watching) drawn over a still picture, its
+ * settings in the panel beside it. [keys]: Settings lists those here only. (Episode numbers is the guide's panel's too.)
+ */
+object ChannelListCustomise {
+    var open by mutableStateOf(false)
+    internal val rows = listOf(
+        "Look" to listOf("Appearance/Live TV/Channel list width", "Appearance/Transparency/Menu and channel list transparency"),
+        "What it shows" to listOf("Appearance/Live TV/Channel list progress", "Appearance/Live TV/Highlighted progress colour", "Appearance/Live TV/Episode numbers"),
+    )
+    val keys = setOf("Appearance/Live TV/Channel list width", "Appearance/Live TV/Channel list progress", "Appearance/Live TV/Highlighted progress colour",
+        "Appearance/Transparency/Menu and channel list transparency")
+}
+
+/** On the right, the channel list in full view on the left. */
+@Composable
+internal fun ChannelListCustomisePanel() = CustomisePanel("Customise channel list", ChannelListCustomise.rows, setOf("Appearance")) { ChannelListCustomise.open = false; io.github.petebutty.viewarr.ui.settings.SettingsJump.panelClosed() }
+
+private const val THIS_PANEL = "This panel"
 
 /** The next (+1) or previous (-1) choice of a setting: a slider stops at its ends, a list goes round. */
 private fun step(item: SettingItem, by: Int) {
@@ -112,7 +151,25 @@ private fun step(item: SettingItem, by: Int) {
 }
 
 @Composable
-internal fun GuideCustomisePanel() = CustomisePanel("Customise guide", GuideCustomise.rows.map { (h, titles) -> h to titles.map { "Appearance/$it" } }, setOf("Appearance")) { GuideCustomise.open = false }
+internal fun GuideCustomisePanel() = CustomisePanel("Customise guide", GuideCustomise.rows.map { (h, titles) -> h to titles.map { "Appearance/$it" } }, setOf("Appearance"),
+    onHeading = { GuideCustomise.showGroups = it == GuideCustomise.GROUPS }) { GuideCustomise.showGroups = false; GuideCustomise.open = false; io.github.petebutty.viewarr.ui.settings.SettingsJump.panelClosed() }
+
+/**
+ * Customise Movies & shows (2026-12-01): the browsing style and the posters' look, changed on the Movies page itself.
+ * Every setting of those two groups (a row ending in a star); Settings lists none of them itself on a TV ([owns]).
+ */
+object MediaCustomise {
+    var open by mutableStateOf(false)
+    private val groups = listOf("Appearance/Browsing style/", "Appearance/Posters/")
+    internal val rows = listOf("Layout" to listOf(groups[0] + "*"), "Posters" to listOf(groups[1] + "*"))
+    fun owns(key: String) = groups.any { key.startsWith(it) }
+    /** The Library posters row is highlighted: a library's grid is opened behind the panel meanwhile (it sets the grid's posters, not the rows'). */
+    var showLibrary by mutableStateOf(false)
+}
+
+@Composable
+internal fun MediaCustomisePanel() = CustomisePanel("Customise Movies & shows", MediaCustomise.rows, setOf("Appearance"),
+    onRow = { MediaCustomise.showLibrary = it == "Library posters" }) { MediaCustomise.showLibrary = false; MediaCustomise.open = false; io.github.petebutty.viewarr.ui.settings.SettingsJump.panelClosed() }
 
 /** Over full-screen live TV: a shorter panel at the top right, so the whole info bar shows under it. */
 @Composable
@@ -120,7 +177,7 @@ internal fun InfoBarCustomisePanel() = CustomisePanel(
     "Customise info bar", InfoBarCustomise.rows, setOf("Appearance", "Playback"), bottomClear = 250.dp,
     extra = mapOf(InfoBarCustomise.BUTTONS to SettingItem("Buttons on the bar", "Which buttons the info bar has, and their order: OK puts one on or takes it off, hold OK moves it. (Also: hold OK on any button of the bar.)",
         emptyList(), PlainChoice("OK: edit"), action = { InfoBarCustomise.editButtons = true }, onSelect = {})),
-) { InfoBarCustomise.open = false }
+) { InfoBarCustomise.open = false; io.github.petebutty.viewarr.ui.settings.SettingsJump.panelClosed() }
 
 /**
  * A screen's settings in a panel over that screen, which redraws behind it with every change. [rows]: headings with
@@ -129,8 +186,9 @@ internal fun InfoBarCustomisePanel() = CustomisePanel(
  */
 @Composable
 private fun CustomisePanel(title: String, rows: List<Pair<String, List<String>>>, sources: Set<String>, bottomClear: androidx.compose.ui.unit.Dp = 0.dp,
-    extra: Map<String, SettingItem> = emptyMap(), close: () -> Unit) {
+    extra: Map<String, SettingItem> = emptyMap(), onHeading: (String) -> Unit = {}, onRow: (String) -> Unit = {}, close: () -> Unit) {
     val pool = settingsPool(sources = sources)
+    val optsVm: io.github.petebutty.viewarr.ui.settings.UiOptsViewModel = androidx.hilt.navigation.compose.hiltViewModel()
     val byTitle = pool.associate { it.key to it.item } + extra
     var about by remember { mutableStateOf("") }
     val first = remember { FocusRequester() }
@@ -142,7 +200,8 @@ private fun CustomisePanel(title: String, rows: List<Pair<String, List<String>>>
             Column(
                 // (Solid: at the pop-ups' usual see-through the guide's text showed through the rows. 2026-11-30.)
                 Modifier.width(340.dp).fillMaxHeight()
-                    .background(AppColors.tinted(AppColors.Background), RoundedCornerShape(Tokens.PopupRadius))
+                    // (Its own slider and colour, Panel transparency and Panel colour, at the foot of the list.)
+                    .background((io.github.petebutty.viewarr.ui.theme.GuideColours.surface(AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.PANEL_COLOUR)) ?: AppColors.tinted(AppColors.Background)).copy(alpha = AppColors.palette.panelAlpha), RoundedCornerShape(Tokens.PopupRadius))
                     .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(Tokens.PopupRadius))
                     .padding(horizontal = 16.dp, vertical = 14.dp).trapFocus(),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -151,19 +210,32 @@ private fun CustomisePanel(title: String, rows: List<Pair<String, List<String>>>
                 Text("Left / Right or OK changes it  ·  Back closes", fontSize = 11.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(bottom = 6.dp))
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     var firstDone = false
-                    rows.forEach { (heading, titles) ->
-                        val items = titles.mapNotNull { byTitle[it] }
+                    // (Every row shown, for Reset to defaults below.)
+                    val shown = ArrayList<SettingItem>()
+                    // This panel's own see-through, the last group of every panel (not part of Reset to defaults: it's the
+                    // panel's, not the screen's).
+                    val panelSee = io.github.petebutty.viewarr.ui.settings.optSlider(optsVm, "Panel transparency", "Left / Right: how see-through this panel is, so you can see what's behind it as you change things. The same for every Customise panel.",
+                        io.github.petebutty.viewarr.ui.theme.UiOpts.PANEL_SEE, AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.PANEL_SEE))
+                    // (A row ending in a star: every setting of that section.)
+                    (rows.map { (h, titles) -> h to titles.flatMap { k -> if (k.endsWith("/*")) pool.filter { it.key.startsWith(k.dropLast(1)) }.map { it.item } else listOfNotNull(byTitle[k]) } } +
+                        (THIS_PANEL to listOf(panelSee, io.github.petebutty.viewarr.ui.settings.panelColourItem(optsVm)))).forEach { (heading, items) ->
                         if (items.isEmpty()) return@forEach
-                        Text(heading.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Accent, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+                        if (heading != THIS_PANEL) shown += items
+                        // (Not the highlight colour: a dark or dimmed highlight left the headings unreadable.)
+                        Text(heading.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextSecondary, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
                         items.forEach { item ->
                             val isFirst = !firstDone
                             firstDone = true
+                            // (The highlighted row is always scrolled fully into view: the last one was left cut off.)
+                            val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+                            val scope = androidx.compose.runtime.rememberCoroutineScope()
                             MenuItem(
                                 text = item.title, trailing = if (item.action != null) item.current.label else "‹ ${item.current.label} ›", selected = false, compact = true, dim = item.locked != null,
                                 // (A row that opens something, the buttons editor or the rows chooser: OK opens it.)
                                 onClick = { item.action?.invoke() ?: step(item, 1) },
                                 modifier = (if (isFirst) Modifier.focusRequester(first) else Modifier)
-                                    .onFocusChanged { if (it.isFocused) about = item.locked ?: item.description }
+                                    .bringIntoViewRequester(bring)
+                                    .onFocusChanged { if (it.isFocused) { about = item.locked ?: item.description; onHeading(heading); onRow(item.title); scope.launch { awaitFrame(); runCatching { bring.bringIntoView() } } } }
                                     .onPreviewKeyEvent { e ->
                                         if (item.action != null || (e.key != Key.DirectionLeft && e.key != Key.DirectionRight)) return@onPreviewKeyEvent false
                                         if (e.type == KeyEventType.KeyDown) step(item, if (e.key == Key.DirectionRight) 1 else -1)
@@ -172,9 +244,23 @@ private fun CustomisePanel(title: String, rows: List<Pair<String, List<String>>>
                             )
                         }
                     }
+                    // Reset to defaults: every row of this panel that knows its default, put back. Two presses, so one
+                    // by mistake doesn't undo a look that took a while to get right.
+                    var armed by remember { mutableStateOf(false) }
+                    val changed = shown.filter { it.locked == null && it.default != null && it.current != it.default }
+                    Spacer(Modifier.height(8.dp))
+                    MenuItem(
+                        text = "Reset to defaults", trailing = if (changed.isEmpty()) "Nothing changed" else if (armed) "OK again to reset" else "OK", selected = false, compact = true, dim = changed.isEmpty(),
+                        onClick = { if (changed.isNotEmpty()) { if (armed) { changed.forEach { it.onSelect(it.default!!) }; armed = false } else armed = true } },
+                        modifier = Modifier.onFocusChanged {
+                            if (it.isFocused) about = "Puts every setting in this panel back as it came" + (if (changed.isEmpty()) "." else ": ${changed.size} changed. Press OK twice.") else armed = false
+                        },
+                    )
                 }
                 // What the highlighted row does, as Settings says it.
-                Text(about, fontSize = 11.sp, lineHeight = 15.sp, color = AppColors.TextSecondary, maxLines = 5, modifier = Modifier.padding(top = 8.dp))
+                // (Always five lines' room: a longer description grew, the list above shrank, and the row just moved to,
+                // the last one, was left cut off below the list's edge.)
+                Text(about, fontSize = 11.sp, lineHeight = 15.sp, color = AppColors.TextSecondary, minLines = 5, maxLines = 5, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
             }
         }
     }
