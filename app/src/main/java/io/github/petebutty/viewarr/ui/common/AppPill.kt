@@ -40,10 +40,11 @@ fun AppPill(
     outlined: Boolean = false,
     height: Dp = 34.dp,
 ) {
-    // Previewarr: a selected pill (the tab that's showing, a filter that's on) keeps the plain colour and gets a thin
-    // white edge. The shared tint, a muted highlight colour, read there as the highlight itself (2026-11-26: "always
-    // looks highlighted but it's not"). The highlight colour then means only where the remote is.
-    val edged = selected && io.github.petebutty.viewarr.ui.launcher.LauncherLook.on
+    // A selected pill (the tab that's showing, a filter that's on) keeps the plain colour and gets a thin white edge.
+    // The shared tint, a muted highlight colour, read as the highlight itself (2026-11-26: "always looks highlighted
+    // but it's not"). The highlight colour then means only where the remote is. (Both TV apps since 2026-12-01: it was
+    // Previewarr's alone.)
+    val edged = selected
     val ring = when {
         carried -> Border(BorderStroke(3.dp, Color.White), shape = Tokens.PillShape)
         edged -> Border(BorderStroke(1.5.dp, Color.White.copy(alpha = 0.9f)), shape = Tokens.PillShape)

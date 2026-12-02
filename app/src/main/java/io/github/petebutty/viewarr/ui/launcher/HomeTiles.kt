@@ -11,6 +11,18 @@ internal object HomeTiles {
 
     fun hidden(c: Context): Set<String> = prefs(c).getStringSet("hidden_tiles", emptySet()).orEmpty()
 
+    // The home screen's rows (Play next, Recently added, each service…): your order and the ones you've hidden (Left
+    // at the start of a row there). By the row's key; a row not placed yet keeps its usual place after the placed ones.
+    fun rowOrder(c: Context): List<String> = prefs(c).getString("row_order", "").orEmpty().split('\n').filter { it.isNotEmpty() }
+    fun setRowOrder(c: Context, keys: List<String>): List<String> { prefs(c).edit().putString("row_order", keys.joinToString("\n")).apply(); return keys }
+    fun hiddenRows(c: Context): Set<String> = prefs(c).getStringSet("hidden_rows", emptySet()).orEmpty()
+    fun setRowHidden(c: Context, key: String?, hide: Boolean): Set<String> {
+        // (key null: every hidden row back.)
+        val now = if (key == null) emptySet() else hiddenRows(c).toMutableSet().apply { if (hide) add(key) else remove(key) }
+        prefs(c).edit().putStringSet("hidden_rows", now).apply()
+        return now
+    }
+
     /** Hides or shows [icon]; the new hidden set. */
     fun setHidden(c: Context, icon: String, hide: Boolean): Set<String> {
         val now = hidden(c).toMutableSet().apply { if (hide) add(icon) else remove(icon) }

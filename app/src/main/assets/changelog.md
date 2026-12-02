@@ -1,5 +1,27 @@
 # Viewarr changelog (built by tools/changelog.py from the GitHub releases; don't edit by hand)
 
+## 0.30.4 · 2 Dec 2026
+
+Viewarr 0.30.4 and Previewarr 0.30.4: live TV streams left to Dispatcharr unless you ask otherwise, and the two apps brought closer together.
+
+### Viewarr
+- **Best stream first** (Settings → Live TV → Watching; was "Start with the best source") is now one switch for who looks after a channel's streams, and it starts **off**. Off: Dispatcharr does all of it. The channel plays as Dispatcharr orders its streams and Dispatcharr switches stream when one fails; the app counts no provider lines and shows no notes about them. On: the app picks the best stream, moves on when one fails and counts free lines, as before. If you liked it on, switch it back on after updating
+- **Quicker channel changes on a one-line provider**: with one provider allowing one stream, the channel you leave is stopped first and the new one asked for straight after
+- **The channel you just left** no longer counts as a line in use, so "All connections in use" doesn't show on every channel change
+- **The next episode plays** when you had gone Home with the episode in the corner and come back to it; it used to just close at the end
+- **Channel list**: opening a channel's programmes slides the list away so they take its place, with the highlighted programme's details beside them
+- **Wallpapers are gone from Viewarr**: every page has a plain background in your colours, and the look is set in Appearance → Customise. A title's own artwork still shows on its page
+- **Home stops what's playing**: "Keep playing after Home" is removed (the small window over Android's home screen couldn't be reached or closed with the remote)
+- A selected filter button has a white outline, the highlight colour only where the remote is; Music opens on its top buttons; Back from an actor returns to the title you came from; title pages appear whole; the guide's banner picture choice is removed
+
+### Previewarr (preview)
+- Everything above that applies, and:
+- **Move and hide home rows**: press Left on a row's first card for a gear (Hide this row, Show hidden rows), Left again for the move control (Up / Down move the row)
+- **Row cards** (Customise → Movies & shows): Posters or Wide for the rows on the Movies and Shows pages
+
+Viewarr: Downloader code **7623981**, or download `viewarr.apk` below.
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+
 ## 0.30.3 · 1 Dec 2026
 
 Viewarr 0.30.3 and Previewarr 0.30.3: more of the look changed on the screen itself, more colours for the guide, and a round of fixes.
@@ -12,6 +34,8 @@ Viewarr 0.30.3 and Previewarr 0.30.3: more of the look changed on the screen its
 - **Info bar**: smaller sizes (Normal is smaller than Small was; Large and Extra large are there if you liked it bigger), bigger badges, and transparency that looks like the number on the slider. A bar style is now only a shape: every style is as see-through as you set it, and Glass border works on all of them
 - **Rows under the info bar**: programme pictures in Coming up, On now, Recent channels and Favourite channels; tall cards for the cast and posters for an actor's films
 - **Skip intro and Skip credits** have a clearer button: an icon, OK shown as a key, a line showing how long is left, and the next episode's countdown as a ring. With Play next episode automatically off, a **"Play next episode?"** card now shows when an episode ends
+- **Playing from your servers**: the next episode now tries every source in your Play order (each Plex server, your other servers, addons, IPTV) until one plays; "Play on Plex" tries each of your Plex servers; a file Plex wrongly reports as missing is checked and played; a source that fails says so at the top of the list
+- **TV guide opens on the channel you're watching**, whatever group it's in
 - **A newly chosen guide** (Report a problem → Wrong programme guide) shows straight away
 - **Tunnelled playback** (Settings → Playback → Advanced, off): for boxes whose own hardware can keep picture and sound in step. Not every box can; switch it off if the picture or sound goes wrong
 - Colour tint for the menu in any colour; the name on a wide card clear of its progress bar; the "LIVE mark" setting removed
@@ -22,6 +46,7 @@ Viewarr 0.30.3 and Previewarr 0.30.3: more of the look changed on the screen its
 - **Recently added and Top rated** work in a merged TV shows library
 - **Library posters** changes the poster size in Previewarr's libraries
 - The channel groups list's settings are in the guide's panel, and the list opens beside the guide as you change them
+- **Home screen**: each tile's background picture varies; every streaming service's row starts with that service's own card
 
 Viewarr: Downloader code **7623981**, or download `viewarr.apk` below.
 Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases

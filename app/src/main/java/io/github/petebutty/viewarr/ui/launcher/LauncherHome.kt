@@ -156,6 +156,11 @@ internal fun LauncherHome() {
     var carrying by remember { mutableStateOf<String?>(null) }
     // Hold OK on a tile: Move or Hide (hidden ones come back in Settings → Home screen tiles).
     var tileMenu by remember { mutableStateOf<Tile?>(null) }
+    // The rows' own order and the hidden ones (Left at the start of a row: Move up / Move down / Hide).
+    var rowOrder by remember { mutableStateOf(HomeTiles.rowOrder(context)) }
+    var hiddenRows by remember { mutableStateOf(HomeTiles.hiddenRows(context)) }
+    /** The row whose menu is up: its key, its name, and the rows on show in their order. */
+    var rowMenu by remember { mutableStateOf<Triple<String, String, List<String>>?>(null) }
     // (Move picked from that menu: OK's already been let go there, so the next OK puts the tile down.)
     var okLetGoAfterMenu by remember { mutableStateOf(false) }
     var hiddenTiles by remember { mutableStateOf(HomeTiles.hidden(context)) }
@@ -315,6 +320,8 @@ internal fun LauncherHome() {
     val rowItems = remember { HashMap<String, List<String>>() }
     // Rows whose first title isn't their first card (a service's row starts with its tile): where "the front" is.
     val rowLead = remember { HashMap<String, Int>() }
+    /** The rows on show, in their order (for a row's menu: what Move up / Move down move past). */
+    var rowsShown: List<String> = remember { emptyList() }
     /** A service row's own card where the top row has no tile for that service. */
     val extraLeads = remember { HashMap<String, Tile>() }
     // Back: in the middle of a row, to its first card; on a row's first card, up to the top (the first tile); on the
@@ -420,9 +427,37 @@ internal fun LauncherHome() {
                         else hiddenTiles = HomeTiles.setHidden(context, t.icon, true)
                         scope.launch { awaitFrame(); awaitFrame(); runCatching { firstTile.requestFocus() } }
                     },
-                ),
+                ) + (if (hiddenRows.isEmpty()) emptyList() else listOf(
+                    // (Here too, in case every row has been hidden: there'd be no row left to ask from.)
+                    io.github.petebutty.viewarr.ui.common.PopupOption("Show hidden rows (${hiddenRows.size})") { hiddenRows = HomeTiles.setRowHidden(context, null, false) })),
                 onClose = { tileMenu = null },
             )
+        }
+        // A row's gear (Left from its first card): hide it, or bring the hidden ones back. (Moving it is the control
+        // one more Left along: Up / Down there.)
+        rowMenu?.let { (key, title, _) ->
+            io.github.petebutty.viewarr.ui.common.OptionsPopup(
+                title = title,
+                description = "This row on the home screen.",
+                options = listOfNotNull(
+                    io.github.petebutty.viewarr.ui.common.PopupOption("Hide this row") {
+                        hiddenRows = HomeTiles.setRowHidden(context, key, true)
+                        // (The row has gone from under the highlight: back to the first tile, as hiding a tile does.)
+                        scope.launch { awaitFrame(); awaitFrame(); runCatching { firstTile.requestFocus() } }
+                    },
+                    if (hiddenRows.isEmpty()) null else io.github.petebutty.viewarr.ui.common.PopupOption("Show hidden rows (${hiddenRows.size})") { hiddenRows = HomeTiles.setRowHidden(context, null, false) },
+                ),
+                onClose = { rowMenu = null },
+            )
+        }
+        /** A row moved up (-1) or down (+1) past the row next to it (its move control: Up / Down). */
+        fun moveRow(key: String, by: Int) {
+            val shown = rowsShown
+            val at = shown.indexOf(key); val to = at + by
+            if (at < 0 || to !in shown.indices) return
+            val order = shown.toMutableList().also { java.util.Collections.swap(it, at, to) }
+            // (The hidden rows keep their places after the ones on show.)
+            rowOrder = HomeTiles.setRowOrder(context, order + rowOrder.filter { it !in order })
         }
         // (As Viewarr's rows: the row you're on comes up to the top place; the highlight keeps its place in each row
         // and the cards slide under it, RowSlide.)
@@ -470,14 +505,22 @@ internal fun LauncherHome() {
             fun row(key: String, title: String, items: List<MediaItem>, lead: Tile? = null) {
                 if (items.isEmpty()) return
                 rowItems[key] = items.map { it.key }
-                // (rowLead stays 0: the row rests on its lead card now.)
+                // (The row rests on its first card, after its two controls.)
+                rowLead[key] = 2
                 item(key = key) {
                     Column {
                         Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary,
                             modifier = Modifier.padding(start = 48.dp))
                         // (A service's row starts on the service's own card, in view (2026-12-01): it started on the first title with the
                         // service's card out of sight to its left, which nobody found.)
-                        SlideRow(key, listOfNotNull<Any>(lead) + items, { if (it is Tile) "lead" else (it as MediaItem).key }) { _, entry, m ->
+                        // The row's own controls wait off its left edge, as on Android TV's home screen: Left from the first
+                        // card is the gear (hide the row…), Left again the move control (Up / Down move the row).
+                        SlideRow(key, listOf<Any>(RowControl.Move, RowControl.Gear) + listOfNotNull<Any>(lead) + items,
+                            { when (it) { is RowControl -> "ctl-" + it.name; is Tile -> "lead"; else -> (it as MediaItem).key } }, start = 2) { _, entry, m ->
+                            if (entry is RowControl) {
+                                RowControlCard(entry, m, onGear = { rowMenu = Triple(key, title, rowsShown) }, onMove = { by -> moveRow(key, by) })
+                                return@SlideRow
+                            }
                             if (entry is Tile) {
                                 val fk = focusKey(key, "lead")
                                 LeadCard(entry, movies, m.focusRequester(requesters.getOrPut(fk) { FocusRequester() })
@@ -499,9 +542,13 @@ internal fun LauncherHome() {
                     }
                 }
             }
-            row("next", "Play next", playNext)
-            row("recent", "Recently added", recent)
-            row("upcoming", "Upcoming episodes", upcoming)
+            // The rows as they come (Play next, Recently added, Upcoming episodes, then each service), put in your order and
+            // without the ones you've hidden: Left at the start of a row.
+            class RowSpec(val key: String, val title: String, val items: List<MediaItem>, val lead: Tile?)
+            val specs = ArrayList<RowSpec>()
+            specs += RowSpec("next", "Play next", playNext, null)
+            specs += RowSpec("recent", "Recently added", recent, null)
+            specs += RowSpec("upcoming", "Upcoming episodes", upcoming, null)
             // (Every service's row has its card: a service whose tile is hidden from the top row, or was never in it,
             // had none, and its row started on a title with nothing saying whose it was. 2026-12-01.)
             serviceRows.forEach { (name, items) ->
@@ -509,8 +556,13 @@ internal fun LauncherHome() {
                     Tile("svc:$name", name, "New, originals, popular and top rated on $name.") { openServiceHere(name, movies, shows) }
                         .also { t -> t.art = { items.firstNotNullOfOrNull { it.backdrop } } }
                 }
-                row("svc-$name", name, items, lead = lead)
+                specs += RowSpec("svc-$name", name, items, lead)
             }
+            val placed = rowOrder.withIndex().associate { it.value to it.index }
+            val shownRows = specs.filter { it.items.isNotEmpty() && it.key !in hiddenRows }
+                .withIndex().sortedWith(compareBy({ placed[it.value.key] ?: Int.MAX_VALUE }, { it.index })).map { it.value }
+            rowsShown = shownRows.map { it.key }
+            shownRows.forEach { row(it.key, it.title, it.items, it.lead) }
         }
         }
     }
@@ -530,7 +582,10 @@ private fun topRow(titleRoom: Float) = object : androidx.compose.foundation.gest
 /** A row that moves as Viewarr's poster rows do: the highlight stays at the start, the cards slide under it. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun <T> SlideRow(rowKey: String, items: List<T>, key: (T) -> Any, start: Int = 0, card: @Composable (Int, T, Modifier) -> Unit) {
+private fun <T> SlideRow(rowKey: String, items: List<T>, key: (T) -> Any, start: Int = 0,
+                         /** Left on the row's first card: the row's own menu (move it, hide it). */
+                         onLeftAtStart: (() -> Unit)? = null,
+                         card: @Composable (Int, T, Modifier) -> Unit) {
     // ([start]: the card it starts on.)
     val state = remember(rowKey) { Launcher.rowStates.getOrPut(rowKey) { androidx.compose.foundation.lazy.LazyListState(start) } }
     val slide = io.github.petebutty.viewarr.ui.media.rememberRowSlide(state) { items.size }
@@ -560,6 +615,12 @@ private fun <T> SlideRow(rowKey: String, items: List<T>, key: (T) -> Any, start:
             // slides it back to its start ([start]: a service's row starts on its first title, its tile just off the
             // left). (The tiles too, unless one is being moved.)
             modifier = Modifier
+                .onPreviewKeyEvent { e ->
+                    if (onLeftAtStart == null || e.key != Key.DirectionLeft || slide.focused > 0) return@onPreviewKeyEvent false
+                    // (A fresh press only: holding Left along the row stops at its first card.)
+                    if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) onLeftAtStart()
+                    true
+                }
                 .focusProperties { enter = { if (state.layoutInfo.visibleItemsInfo.any { it.index == start }) firstCard else androidx.compose.ui.focus.FocusRequester.Default } }
                 .onFocusChanged {
                     // (Only on leaving: the first call, as the row is laid out, isn't one. It slid the row back before
@@ -770,6 +831,29 @@ private fun LeadCard(t: Tile, vm: MediaViewModel, modifier: Modifier) {
  * A title: its wide picture with its name (and episode) across the foot on a soft shade, and for something
  * part-watched, how far through; the pages' wide card (2026-11-25: names under the cards took the height of a row).
  */
+/** A home row's own controls, off its left edge until Left brings them in. */
+private enum class RowControl { Move, Gear }
+
+/**
+ * One of a row's controls, a round button as tall as the row's cards are: the gear (OK: the row's options), or the
+ * move control (Up / Down move the row past the one above or below; nothing else to press).
+ */
+@Composable
+private fun RowControlCard(c: RowControl, modifier: Modifier, onGear: () -> Unit, onMove: (Int) -> Unit) {
+    val w = cardWidth()
+    Box(Modifier.width(72.dp).height(w * 9f / 16f), contentAlignment = Alignment.Center) {
+        if (c == RowControl.Gear) io.github.petebutty.viewarr.ui.common.RoundIconButton(AppIcons.Settings, "Options", onGear, modifier, width = 46.dp, columnWidth = 72.dp)
+        else io.github.petebutty.viewarr.ui.common.RoundIconButton(null, "▲ ▼ move", {}, modifier.onPreviewKeyEvent { e ->
+            if (e.key != Key.DirectionUp && e.key != Key.DirectionDown) return@onPreviewKeyEvent false
+            if (e.type == KeyEventType.KeyDown) onMove(if (e.key == Key.DirectionUp) -1 else 1)
+            true
+        }, width = 46.dp, columnWidth = 72.dp, face = { lit ->
+            androidx.tv.material3.Icon(AppIcons.Swap, contentDescription = null, tint = if (lit) AppColors.OnAccent else AppColors.TextPrimary,
+                modifier = Modifier.align(Alignment.Center).size(24.dp).graphicsLayer { rotationZ = 90f })
+        })
+    }
+}
+
 @Composable
 private fun TitleCard(item: MediaItem, vm: MediaViewModel, modifier: Modifier, onClick: () -> Unit) {
     // No picture of its own (a new-episode card): the show's from TMDB.

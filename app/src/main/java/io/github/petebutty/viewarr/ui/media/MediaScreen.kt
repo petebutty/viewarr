@@ -1680,8 +1680,8 @@ private fun DetailScreen(
         // Everything on the page shows at once, faded in together, when its details, your copies and (a show) the
         // season's episodes are in: piece by piece, the logo, buttons, pills and rows each jumped in at different
         // times (2026-11-25). At most 1.5 s: a slow server's parts still come in after.
-        // (Previewarr only: Viewarr shows the page straight away, piece by piece, as it always has.)
-        var settled by remember(item.key) { mutableStateOf(!io.github.petebutty.viewarr.ui.launcher.LauncherLook.on) }
+        // (Both TV apps since 2026-12-01: it was Previewarr's alone, Viewarr showing the page piece by piece.)
+        var settled by remember(item.key) { mutableStateOf(false) }
         // (A show with its episodes row switched off has no episodes to wait for.)
         val ready = !ui.loading && ui.copies != null && (!show || ui.seasons.isEmpty() || ui.episodes != null || !parts.shows(TitleParts.EPISODES))
         LaunchedEffect(item.key) { kotlinx.coroutines.delay(1_500); settled = true }

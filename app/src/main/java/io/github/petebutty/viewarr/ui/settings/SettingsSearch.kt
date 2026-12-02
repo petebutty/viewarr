@@ -91,7 +91,7 @@ private fun SettingsSearchResults(
                     .border(1.dp, AppColors.Accent.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
-                if (query.isEmpty()) Text("Type a setting, e.g. frame rate, wallpaper, subtitles…", fontSize = 15.sp, color = AppColors.TextSecondary)
+                if (query.isEmpty()) Text("Type a setting, e.g. frame rate, colours, subtitles…", fontSize = 15.sp, color = AppColors.TextSecondary)
                 androidx.compose.foundation.text.BasicTextField(
                     value = query,
                     onValueChange = { query = it },

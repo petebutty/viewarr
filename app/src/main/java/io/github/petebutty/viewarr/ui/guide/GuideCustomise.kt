@@ -72,7 +72,7 @@ object GuideCustomise {
             "Colours & text/Background colour", "Colours & text/Highlight colour", "Colours & text/Highlight dimming", "Transparency/Guide transparency",
             "Live TV/Programme colour", "Live TV/Channel column colour", "Live TV/Time line colour", "Live TV/Progress bar colour", "Live TV/Guide text colour"),
         "Layout" to listOf("Live TV/Channel rows", "Live TV/Hours shown", "Live TV/Channel numbers", "Live TV/Channel logos", "Live TV/Programme corners", "Live TV/Details box", "Live TV/Details box colour"),
-        "Programmes" to listOf("Live TV/Guide progress bars", "Live TV/Episode numbers", "Live TV/Programme pictures", "Live TV/Programme picture shows as",
+        "Programmes" to listOf("Live TV/Guide progress bars", "Live TV/Episode numbers", "Live TV/Programme pictures",
             "Live TV/Upcoming programmes", "Live TV/Film ratings", "Live TV/Catch-up icons", "Live TV/Shade time already passed", "Live TV/Badges at the top"),
         // The channel groups list (Left from the guide): on these rows the list is opened beside the guide, so the
         // change shows ([showGroups]). (Previewarr: in Viewarr the headings and marks are its side menu's, under Menu.)

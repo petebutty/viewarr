@@ -71,10 +71,8 @@ object SettingsMap {
             Section("Colours & TV guide", "The app's colours and how the TV guide looks, changed on the guide itself so you see each change as you make it.",
                 r(A, "Live TV", "Background colour", "Highlight colour", "Selection colour") +
                     r(A, "Colours & text", "Background colour", "Highlight colour", "Highlight dimming") +
-                    r(A, "Live TV", "Channel numbers", "Channel logos", "Channel rows", "Hours shown", "Guide progress bars", "Episode numbers", "Programme pictures", "Programme picture shows as",
+                    r(A, "Live TV", "Channel numbers", "Channel logos", "Channel rows", "Hours shown", "Guide progress bars", "Episode numbers", "Programme pictures",
                         "Upcoming programmes", "Film ratings", "Catch-up icons", "Programme corners", "Shade time already passed", "Badges at the top")),
-            Section("Wallpaper", "A picture behind the guide, menus and settings, darkened so text stays easy to read.",
-                all(A, "Wallpaper") + r(A, "Transparency", "Wallpaper dimming")),
             Section("Transparency", "The glass: how much shows through the menus, the guide, the info bar and pop-ups (Left / Right on the sliders), and its colour.",
                 r(A, "Transparency", "Menu and channel list transparency", "Guide transparency") + r(A, "Live TV", "Pop-up transparency", "Glass border") + all(A, "Transparency")),
             Section("Home screen", "Which tiles the home screen shows. (Hold OK on a tile there to move or hide it.)", all(L, "Home screen")),
@@ -101,7 +99,7 @@ object SettingsMap {
         )),
         Page(LIVE, "Live TV", listOf(
             Section("Watching", "Full-screen live TV: what Up / Down do, how quickly channels change, pausing and rewinding, and the best source.",
-                r(P, "Live TV", "Up / Down buttons", "Browse: change after", "Channel change delay", "Start with the best source", "Time shift", "Inactivity timeout", "Select the mini player")),
+                r(P, "Live TV", "Up / Down buttons", "Browse: change after", "Channel change delay", "Best stream first", "Time shift", "Inactivity timeout", "Select the mini player")),
             Section("TV guide", "The guide's times, what happens at the end of a list, where the guide comes from, and loading it again.",
                 r(P, "Live TV", "TV guide time offset") + r(A, "Live TV", "List wrap-around") + r(P, "Live TV", "TV guide sources") + all(L, "TV guide")),
             Section("Channel groups", "The channel groups: the \"All channels\" group, tidier names, and event channels.",

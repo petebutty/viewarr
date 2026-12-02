@@ -26,10 +26,6 @@ internal object LauncherLook {
         "Appearance/Colours & text/Background colour", "Appearance/Colours & text/Highlight colour",
         // It has no wallpaper: the highlighted title's artwork is its background.
         "Appearance/Transparency/Wallpaper dimming",
-        // "Background" needs a wallpaper and "Banner" repeats the picture at the top left (GuideScreen).
-        "Appearance/Live TV/Programme picture shows as",
-        // Its rows are always wide cards, as its home screen.
-        "Appearance/Posters/Row cards",
         // Listed as "Channel groups: colour tint / edge" under Channel list already.
         "Appearance/Main menu/Colour edge", "Appearance/Main menu/Colour tint",
         // Trailers here always play in the corner window (wide cards can't play them in the poster: PosterTrailer).
@@ -51,15 +47,22 @@ internal object LauncherLook {
     val liveUp: Boolean get() = on && tvPage && !Launcher.home
 
     /** The chosen look, with the launcher's in place of the theme and wallpaper parts (Viewarr: as chosen). */
-    fun fix(p: Palette, live: Boolean = false): Palette = if (!on) p else p.copy(
+    fun fix(p: Palette, live: Boolean = false): Palette = if (!on) p.copy(
+        // Viewarr: no wallpapers any more (2026-12-01: Previewarr never had them, and the colours and the Customise
+        // panels are choice enough). A wallpaper chosen before is simply not drawn; what went with it is as it starts.
+        wallpaper = 0,
+        opts = p.opts - UiOpts.TITLE_BG - UiOpts.WALL_SHADE - UiOpts.GUIDE_WALL - UiOpts.SNOW,
+    ) else p.copy(
         // (Its Background and Highlight colour everywhere, 2026-11-30: they were the guide's only, beside a second pair
         // for the rest. Left at the defaults: its dark blue-black and orange, as before.)
         main = io.github.petebutty.viewarr.ui.theme.LiveColours.backgrounds.getOrNull(p.opt(UiOpts.LIVE_BG))?.second ?: Background,
         highlight = io.github.petebutty.viewarr.ui.theme.LiveColours.accents.getOrNull(p.opt(UiOpts.LIVE_ACCENT))?.second ?: Highlight,
         selection = if (live) io.github.petebutty.viewarr.ui.theme.LiveColours.selections.getOrNull(p.opt(UiOpts.LIVE_SELECT))?.second else null,
         wallpaper = 0,
-        // (Its rows always wide, 16:9, as its home screen: no Posters / Wide choice.)
-        opts = p.opts - UiOpts.TITLE_BG - UiOpts.WALL_SHADE - UiOpts.GUIDE_WALL - UiOpts.SNOW + (UiOpts.ROW_CARDS to 1),
+        // (Its rows wide, 16:9, as its home screen, unless Posters is chosen: Customise Movies & shows → Row cards. The
+        // choice was Viewarr's alone until 2026-12-01; on trial here, to be taken out again if posters look untidy.)
+        opts = p.opts - UiOpts.TITLE_BG - UiOpts.WALL_SHADE - UiOpts.GUIDE_WALL - UiOpts.SNOW +
+            (UiOpts.ROW_CARDS to (p.opts[UiOpts.ROW_CARDS] ?: 1)),
     )
 }
 

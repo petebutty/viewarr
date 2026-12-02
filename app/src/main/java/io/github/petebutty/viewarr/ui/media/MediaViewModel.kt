@@ -225,6 +225,8 @@ class MediaViewModel @Inject constructor(
     private val _upNext = MutableStateFlow<UpNext?>(null)
     val upNext = _upNext.asStateFlow()
     private var endedNearEnd: WatchTarget? = null
+    /** The show whose page was brought back behind the film only to play its next episode ([playNextOf]). */
+    private var pageForNext: String? = null
 
     /**
      * Orders addon streams: within the quality limit before above it, cached (instant) before uncached,
@@ -765,7 +767,8 @@ class MediaViewModel @Inject constructor(
         // (From a title opened in a library: the library closes too, or the person's page was hidden behind it.)
         _browse.value = null
         open(MediaItem(key = "person:$id", type = MediaType.Movie, title = c.name, poster = c.photo, origin = "TMDB"))
-        titleBeforePerson = from.takeIf { io.github.petebutty.viewarr.ui.launcher.LauncherLook.on }
+        // (Back from the person returns to this title, in both TV apps since 2026-12-01: it was Previewarr's alone.)
+        titleBeforePerson = from
     }
 
     /** The title a person's page was opened from (the new look only): Back from the person opens it again. */
@@ -2161,6 +2164,8 @@ class MediaViewModel @Inject constructor(
         val ended = endedNearEnd
         endedNearEnd = null
         _playing.value = null
+        // (The page brought back only to play the next episode from: gone again with the film, if it's still that one.)
+        pageForNext?.let { key -> pageForNext = null; if (_detail.value?.detail?.item?.key == key && ended == null) close() }
         if (ended?.season != null && ended.episode != null) viewModelScope.launch { prepareUpNext(ended.season, ended.episode) }
     }
 
@@ -2217,7 +2222,12 @@ class MediaViewModel @Inject constructor(
         val was = _playing.value?.watch
         val sameShow = d != null && (was == null || (was.tmdbId != null && was.tmdbId == d.detail.item.tmdbId) ||
             (was.imdbId != null && was.imdbId == d.detail.item.imdbId) || (was.tmdbId == null && was.imdbId == null))
-        if (d == null || !sameShow) { stopPlaying(); return }
+        // No page up at all (the film went to the corner and the home screen closed its show's page, then came back to
+        // full screen: 2026-12-02, the next episode never played and it just closed): the show's page is brought back
+        // behind the film to play from, and closed again when playing stops. Another show's page up: left alone.
+        val showAgain = if (d == null) playingItem else null
+        if (showAgain != null) { showDetail(showAgain); pageForNext = showAgain.key }
+        else if (d == null || !sameShow) { stopPlaying(); return }
         _detail.update { it?.copy(episode = next) }
         // Every source in turn, in your Play order, as Play does (2026-12-01: it went to the first place that listed the
         // episode and stopped there if that didn't open: a Plex copy that failed left the next episode unplayed, with

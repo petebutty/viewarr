@@ -228,35 +228,16 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
                 optItem(opts, "Time format", "24-hour or 12-hour times: the guide, the clock, programme times and recordings.", UiOpts.TIME_FORMAT),
             ),
         ),
-        // Low-memory mode: no wallpaper at all (plain Viewarr colours): locked.
-        SettingCategory(
-            "Wallpaper", "A picture behind the guide, menus and settings, darkened so text stays easy to read.",
-            buildList {
-                add(SettingItem("Wallpaper", "None, a built-in design, or the artwork of the programme you've highlighted.", wallModes,
-                    wallModes.firstOrNull { it.value == palette.wallpaper } ?: wallModes[0]) { c -> vm.setWallpaper(((c as Choice).value as Int), palette.wallpaperStyle, palette.wallpaperDim) })
-                add(optItem(opts, "Movies and Shows background", "What's selected: the highlighted title's artwork. Your wallpaper: the wallpaper stays behind (the title's picture then shows in the top panel). None: no picture at all, just the background colour.", UiOpts.TITLE_BG))
-                add(optItem(opts, "Wallpaper in the TV guide", "Off: a plain background behind the guide, the wallpaper everywhere else.", UiOpts.GUIDE_WALL))
-                add(optItem(opts, "Wallpaper shade", "What darkens the wallpaper and the Movies / Shows artwork. Background colour: your theme's colour washed over the picture. Black: darker without tinting, so pictures keep their own colours.", UiOpts.WALL_SHADE))
-                if (palette.wallpaper == 1) add(SettingItem("Design", "Which built-in wallpaper.", wallStyles,
-                    wallStyles[palette.wallpaperStyle.coerceIn(0, wallStyles.lastIndex)]) { c -> vm.setWallpaper(1, (c as Choice).value as Int, palette.wallpaperDim) })
-                // The Christmas design: snow falling behind the pages (ChristmasSnow).
-                if (palette.wallpaper == 1 && io.github.petebutty.viewarr.ui.theme.WallpaperStyles.getOrNull(palette.wallpaperStyle)?.name == io.github.petebutty.viewarr.ui.theme.CHRISTMAS)
-                    add(optItem(opts, "Falling snow", "Gentle snow falling behind the pages with the Christmas wallpaper. It stops while a film plays full screen.", UiOpts.SNOW))
-            }.map { it.locked(lowLock) },
-        ),
+        // (No Wallpaper section any more, 2026-12-01: wallpapers are gone from both TV apps.)
         // Every transparency in one place, as sliders (Left / Right).
         SettingCategory(
-            "Transparency", "Left / Right on each: how much shows through, from 0% (solid) to 100% (clear). It shows most over live TV, a film or a wallpaper; over a plain background there's little behind to see.",
+            "Transparency", "Left / Right on each: how much shows through, from 0% (solid) to 100% (clear). It shows most over live TV or a film; over a plain background there's little behind to see.",
             buildList {
                 add(SettingItem("Menu and channel list transparency", "The menu and channel lists (the channel list over live TV, the channel groups beside the guide), on every page and over video.", transparencies,
                     transparencies.first { it.value == currentT }, slider = true) { c -> vm.setTransparency(((c as Choice).value as Int) / 100f) })
                 add(optItem(opts, "Glass colour", "A colour through the glass: the menu, the channel list, the info bar and every pop-up. Plain is the Viewarr look.", UiOpts.GLASS_TINT))
-                add(SettingItem("Guide transparency", "The guide's channel names and programmes (the one you're on stays solid). Shows more of the wallpaper behind.", transparencies,
+                add(SettingItem("Guide transparency", "The guide's channel names and programmes (the one you're on stays solid). Shows more of what's behind it.", transparencies,
                     transparencies.first { it.value == currentG }, slider = true) { c -> vm.setGuideTransparency(((c as Choice).value as Int) / 100f) })
-                if (palette.wallpaper != 0) add(SettingItem("Wallpaper dimming", "How dark the wallpaper is under the menus and text.", dims,
-                    dims.firstOrNull { it.value == (palette.wallpaperDim * 100).roundToInt() / 10 * 10 } ?: dims[3], slider = true) { c ->
-                    vm.setWallpaper(palette.wallpaper, palette.wallpaperStyle, ((c as Choice).value as Int) / 100f)
-                }.locked(lowLock))
             },
         ),
         SettingCategory(
@@ -284,7 +265,7 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
                 optItem(opts, "Shade time already passed", "On a programme that's on now: the part that's already gone is lightly shaded up to the time line.", UiOpts.GUIDE_SHADE),
                 // Low-memory mode: no programme pictures at all, so these are locked.
                 optItem(opts, "Programme pictures", "The highlighted programme's picture at the top of the guide. Off: no pictures are looked up (the channel's logo shows instead).", UiOpts.GUIDE_ART).locked(lowLock),
-                optItem(opts, "Programme picture shows as", "Background: it fills the screen behind the guide (with the \"What's selected\" wallpaper). Banner: a picture card at the right of the programme details, and the background stays as it is.", UiOpts.GUIDE_ART_PLACE).locked(lowLock),
+                // (No "Programme picture shows as" any more: the banner card looked untidy; the picture shows in the box at the top left. 2026-12-01.)
                 optItem(opts, "Channel rows", "How many channels the guide shows at once. More rows are thinner.", UiOpts.GUIDE_ROWS),
                 optItem(opts, "Upcoming programmes", "At the top of the guide, what's on the highlighted channel next and after that. Off: just the programme's details.", UiOpts.GUIDE_NEXT),
                 optItem(opts, "Film ratings", "A film's score from TMDB (out of 10) and its year, beside its times at the top of the guide. Only for programmes that look like films: no episode number, 70 minutes or more, and a film of that name on TMDB.", UiOpts.GUIDE_FILM_RATING),
@@ -356,7 +337,9 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
         SettingCategory(
             "Posters", "How big library posters are, and what's drawn on posters in Movies, Shows and search.",
             listOf(
-                optItem(opts, "Row cards", "The rows on Movies, Shows and the services' pages: posters, or wide pictures (16:9) with the name under them.", UiOpts.ROW_CARDS),
+                optItem(opts, "Row cards", "The rows on Movies, Shows and the services' pages: posters, or wide pictures (16:9) with the name under them.", UiOpts.ROW_CARDS)
+                    // (Previewarr starts on Wide: that's what Reset to defaults puts back there.)
+                    .also { if (io.github.petebutty.viewarr.ui.launcher.LauncherLook.on) { it.default = it.choices.getOrNull(1); it.changed = it.current != it.default } },
                 optItem(opts, "Library posters", "How big the posters are in a library's grid (Plex, Jellyfin, Emby, IPTV). Small is the same size as the posters in the rows; as many fit across as there's room for, with the mini player or menu beside it too.", UiOpts.LIBRARY_POSTERS),
                 optItem(opts, "Server label", "The label saying which of your servers has it (e.g. \"Plex · Living room\").", UiOpts.BADGE_SOURCE),
                 optItem(opts, "Progress on posters", "How far through you are, along the bottom of posters and episodes.", UiOpts.BADGE_PROGRESS),

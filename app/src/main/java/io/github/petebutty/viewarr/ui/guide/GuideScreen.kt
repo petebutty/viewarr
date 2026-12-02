@@ -399,7 +399,8 @@ private fun GuideTop(
     // Banner (Settings → Appearance → Programme picture shows as): a card in the info area, not the background.
     // (Previewarr: never the card, and no wallpaper to put it in either: the picture shows in the box at the top left
     // when nothing is playing, which is enough. The choice isn't listed there. 2026-11-30.)
-    val banner = !io.github.petebutty.viewarr.ui.launcher.LauncherLook.on && AppColors.palette.opt(UiOpts.GUIDE_ART_PLACE) == 1
+    // (The banner card is gone, 2026-12-01: untidy. The code that draws it is left unused until the merge clean-up.)
+    val banner = false
     LaunchedEffect(art, banner) { if (banner && AppColors.palette.guideArt) Wallpaper.selected = null else art?.let { Wallpaper.selected = it } }
     // (Programme pictures off: the top panel shows the channel logo as before; the picture only feeds the wallpaper.)
     val panelArt = art.takeIf { AppColors.palette.guideArt }

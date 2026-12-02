@@ -294,11 +294,17 @@ class PlaybackViewModel @Inject constructor(
      * from the small live status call, so nothing big is fetched on a channel change.
      */
     @Volatile private var accountsKept: Triple<String, Long, JsonArray>? = null
+    /** The channel this TV changed away from (its uuid) and when: not counted as holding a line just after. */
+    @Volatile private var justLeft: Pair<String, Long>? = null
     private val accountsLock = kotlinx.coroutines.sync.Mutex()
     private suspend fun accounts(s: Session): io.github.petebutty.viewarr.data.remote.services.JsonResponse {
         val list = accountsLock.withLock { accountList(s) } ?: return io.github.petebutty.viewarr.data.remote.services.JsonResponse(0, null)
         // In use now, per provider profile: one connection for each channel running on the server.
+        // (Not the channel this TV has just left, with nobody else on it: Dispatcharr still lists it for a moment, and its
+        // line then counted as taken on every channel change, so a provider with one or two lines always looked full.)
+        val left = justLeft?.takeIf { System.currentTimeMillis() - it.second < 20_000 }?.first
         val running = runCatching { http.get(api(s, "proxy/ts/status"), apiHeaders(s)).body.array("channels") }.getOrDefault(emptyList())
+            .filterNot { c -> left != null && (c.str("channel_id") == left || c.str("channel_uuid") == left) && (c.int("client_count") ?: 0) <= 1 }
         val inUse = running.mapNotNull { it.int("m3u_profile_id") }.groupingBy { it }.eachCount()
         val live = JsonArray(list.map { a ->
             buildJsonObject {
@@ -397,7 +403,7 @@ class PlaybackViewModel @Inject constructor(
                 pins(s)
                 val pin = pinnedFor(ch.id)
                 val marked = list.map { it.copy(pinned = it.streamId == pin) }
-                // Start with the best source on: the list in that order, the best marked. (One set by hand: Dispatcharr's
+                // Best stream first on: the list in that order, the best marked. (One set by hand: Dispatcharr's
                 // order, which has it first.)
                 _sources.value = if (!bestSourceOn || list.size < 2 || pin != null) marked
                     else sourceRank.order(sourceKey(s, ch), marked, ids).mapIndexed { i, src -> if (i > 0) src else src.copy(quality = listOfNotNull(src.quality, "★ best").joinToString("  ·  ")) }
@@ -690,7 +696,7 @@ class PlaybackViewModel @Inject constructor(
                     healthSync.changed(soon = true)
                 }
             }
-            // The next by rank (Start with the best source), else Dispatcharr's next.
+            // The next by rank (Best stream first), else Dispatcharr's next.
             val left = list.filter { it.hash != null && it.streamId != current && it.streamId !in failoverTried }
             val next = (if (bestSourceOn) sourceRank.order(key, left, list.map { it.streamId }) else left).firstOrNull()
             if (next == null) {
@@ -757,7 +763,7 @@ class PlaybackViewModel @Inject constructor(
         if (s.isDirect) return
         Log.i("Playback", "source $streamId reported dead: ${sourceRank.recordFail(sourceKey(s, ch), streamId)} fails in 7 days")
     }
-    /** Settings → Live TV → Start with the best source. */
+    /** Settings → Live TV → Best stream first. */
     private val bestSourceOn get() = AppColors.palette.bestSource
     /** A channel's sources as last fetched (server|channel → when, the list): a start within 30 minutes doesn't ask again. */
     private val sourcesCache = HashMap<String, Pair<Long, List<LiveSource>>>()
@@ -768,7 +774,7 @@ class PlaybackViewModel @Inject constructor(
     }
 
     /**
-     * A fresh channel start with Start with the best source on: the channel is shown loading while its sources are
+     * A fresh channel start with Best stream first on: the channel is shown loading while its sources are
      * looked up (kept 30 minutes, so zapping doesn't ask again; 3 s at most), the best is chosen (chooseBest), then
      * the stream is asked for as usual, with the start's own stall watch.
      */
@@ -1014,6 +1020,8 @@ class PlaybackViewModel @Inject constructor(
         val s = session ?: return
         val ch = _channel.value ?: return
         if (s.isDirect) return
+        // (Best stream first off: Dispatcharr watches its own streams; nothing asked of it and no note.)
+        if (!bestSourceOn) return
         healthJob = viewModelScope.launch {
             var lastIdx: Long? = null
             var bad = 0
@@ -1485,7 +1493,8 @@ class PlaybackViewModel @Inject constructor(
                 // Live TV the built-in player can't read or decode: mpv instead (it copes with more).
                 if (_catchup.value == null && _channel.value != null && (error.errorCode in UNREADABLE ||
                         generateSequence(error as Throwable) { it.cause }.any { it.message?.contains("stuck buffering", true) == true })) {
-                    if (session?.isDirect == false) autoFailover(error.errorCodeName)
+                    // (Best stream first off: the streams are Dispatcharr's to switch; the app's other player has a go.)
+                    if (session?.isDirect == false) { if (bestSourceOn) autoFailover(error.errorCodeName) else useMpv(error.errorCodeName + "; streams left to Dispatcharr") }
                     // A plain Xtream / M3U link that isn't really TS (an HLS playlist behind a .ts name, or no
                     // extension): asked again as HLS first, remembered for that server; then mpv.
                     else if (error.errorCode in CONTAINER_ERRORS && tryAsHls()) Unit
@@ -1543,7 +1552,7 @@ class PlaybackViewModel @Inject constructor(
             if (reconnects >= 4) {
                 val keepsStopping = { _state.value = PlaybackState.Error("The stream keeps stopping. Try another channel or source.") }
                 // Through Dispatcharr: the channel's next source instead (2026-11-19); the error only with none left.
-                if (dispatcharrLive) autoFailover("kept stopping", orElse = keepsStopping) else keepsStopping()
+                if (dispatcharrLive && bestSourceOn) autoFailover("kept stopping", orElse = keepsStopping) else keepsStopping()
                 return@launch
             }
             reconnects++
@@ -1577,6 +1586,7 @@ class PlaybackViewModel @Inject constructor(
         // A note about the last channel's sources ("Switched to …") doesn't belong to this one.
         if (_channel.value?.id != channel.id) { _sourceNote.value = null; _sources.value = null }
         val now = System.currentTimeMillis()
+        _channel.value?.takeIf { it.id != channel.id }?.let { justLeft = (startedUuid ?: it.uuid) to now }
         // Settings → Remote buttons → Live TV → Channel change delay (0: straight away, as before).
         val wait = AppColors.palette.zapDelayMs
         val zapping = wait > 0 && now - lastPlayAt < wait + 700 && _channel.value?.id != channel.id
@@ -1596,21 +1606,67 @@ class PlaybackViewModel @Inject constructor(
             return
         }
         val leaving = direct?.takeIf { it.first != channel.id }
-        // Start with the best source off: the channel itself, as Dispatcharr orders its streams (its first, its own
+        // Best stream first off: the channel itself, as Dispatcharr orders its streams (its first, its own
         // failover and stream switching), never a stream remembered from a pick or failover here. A tester's
         // channels with regional streams kept starting on one stream directly, which Dispatcharr then couldn't switch.
         // (A channel whose best stream was set by hand: as Dispatcharr orders it, which has that stream first.)
-        val bestHere = bestSourceOn && pinnedFor(channel.id) == null
+        // (One provider with one line, oneLine: kept simple. The old channel stopped, the new one asked for as Dispatcharr
+        // orders it; no best-source choosing, no counting of lines, no "all connections in use" note.)
+        val bestHere = bestSourceOn && pinnedFor(channel.id) == null && singleLine != true
         if (bestHere) useRememberedSource(channel, s)
         else if (fresh && direct?.first == channel.id) { direct = null; directProvider = null }
-        if (fresh && !s.isDirect && bestHere) startOnBest(channel, s, leaving) else startLive(channel, s)
+        val begin = { if (fresh && !s.isDirect && bestHere) startOnBest(channel, s, leaving) else startLive(channel, s) }
+        // One provider with one line (and only then: oneLine): the channel being left is let go in Dispatcharr first,
+        // when this TV was the only one on it, and the new one asked for straight after. Its line is free at once
+        // rather than held for Dispatcharr's grace period, when the new channel found it taken and waited, or went
+        // looking through other streams. Any other set-up: asked for at once, as before, Dispatcharr managing the lines.
+        // Never waited on for long: the new channel starts within a second whatever the server answers.
+        // (Known not to be a one-line set-up: nothing of this at all, the channel asked for exactly as before. Worked
+        // out once, off to the side, the first time.)
+        if (singleLine == null && !s.isDirect) viewModelScope.launch { runCatching { oneLine(s) } }
+        val leftUuid = startedUuid?.takeIf { it != channel.uuid && !s.isDirect && singleLine == true }
+        leaveJob?.cancel()
+        if (leftUuid == null) begin()
+        else {
+            startedUuid = null
+            showLoading(channel)
+            leaveJob = viewModelScope.launch {
+                withTimeoutOrNull(1_000) { runCatching { letGo(s, leftUuid) } }
+                if (isActive && _channel.value?.id == channel.id && _catchup.value == null) startLive(channel, s)
+            }
+        }
         viewModelScope.launch { runCatching { remoteStore.setLastChannel(channel.id) } }
         // Also per source, so switching back to a saved source carries on with its channel.
         runCatching { guide.rememberChannel(channel.id) }
-        if (!s.isDirect) checkConnections(channel, s)
+        // (Only with Best stream first on: off, Dispatcharr manages the lines and the app neither counts nor warns.)
+        if (!s.isDirect && bestSourceOn && singleLine != true) checkConnections(channel, s)
     }
     /** The zap wait over: the channel it settled on is still a fresh one. */
     private var zapFresh = false
+    /** The channel (its uuid) last started as a Dispatcharr channel, not one of its sources directly: let go on leaving. */
+    @Volatile private var startedUuid: String? = null
+    private var leaveJob: Job? = null
+    /**
+     * The whole set-up is one provider account allowing one stream at a time. From the list kept on the box (read from
+     * the server once or twice a day), so nothing is fetched for it on a channel change. Not an admin login: false.
+     */
+    private suspend fun oneLine(s: Session): Boolean {
+        val active = accountsLock.withLock { accountList(s) }.orEmpty().map { a ->
+            a.array("profiles").filter { (it.child("is_active") as? JsonPrimitive)?.content != "false" }
+        }.filter { it.isNotEmpty() }
+        val only = active.singleOrNull() ?: return false.also { singleLine = false }
+        // (A profile with no limit set, 0, is any number of streams: not one line.)
+        return (only.none { (it.int("max_streams") ?: 0) <= 0 } && only.sumOf { it.int("max_streams") ?: 0 } == 1).also { singleLine = it }
+    }
+    /** [oneLine]'s last answer (null: not worked out yet; the first channel change does). */
+    @Volatile private var singleLine: Boolean? = null
+    /** Stops [uuid] in Dispatcharr when nobody else is on it (another TV, a recording, the server's buffer: left running). */
+    private suspend fun letGo(s: Session, uuid: String) {
+        val r = runCatching { http.get(api(s, "proxy/ts/status/$uuid"), apiHeaders(s)) }.getOrNull() ?: return
+        // (Not an admin login, or not running: nothing to do.)
+        if (r.code !in 200..299) return
+        if ((r.body?.str("client_count")?.toIntOrNull() ?: 1) <= 1) stopInDispatcharr(s, uuid)
+    }
 
     /** The stream asked for, with the start's own watch (nothing at all in 10 s: the next source, or mpv). */
     private fun startLive(channel: ChannelListItem, s: Session) {
@@ -1629,7 +1685,8 @@ class PlaybackViewModel @Inject constructor(
                 val stuck = _channel.value?.id == channel.id && _catchup.value == null && _mpvLive.value == null && !switching &&
                     _state.value == PlaybackState.Buffering && (player?.bufferedPosition ?: 0L) <= 0L
                 if (!stuck) return@launch
-                if (!s.isDirect) { autoFailover("nothing in 10 s"); return@launch }
+                // (Best stream first off: asked for again, then the other player, as a plain link; never another stream.)
+                if (!s.isDirect && bestSourceOn) { autoFailover("nothing in 10 s"); return@launch }
                 if (attempt == 1) { useMpv("nothing in 10 s, then nothing in 12 s more"); return@launch }
                 Log.i("Playback", "channel ${channel.id} still loading after 10 s: asking again")
                 start(channel, null, s, liveUrl(s, channel))
@@ -1708,6 +1765,7 @@ class PlaybackViewModel @Inject constructor(
         if (_channel.value?.id != channel.id || _catchup.value != program) { retried = false; audioRetries = 0; reconnects = 0; playedAt = 0L; _streamSource.value = null; okJob?.cancel() }
         _channel.value = channel
         _catchup.value = program
+        startedUuid = if (program == null && !s.isDirect && direct?.first != channel.id) channel.uuid else null
         onBuffer = item != null // (the server's buffer: ServerTimeshift)
         if (program == null) catchupOffset = 0
         _position.value = (if (program != null) catchupOffset else 0L) to (program?.let { it.endTime - it.startTime } ?: 0L)

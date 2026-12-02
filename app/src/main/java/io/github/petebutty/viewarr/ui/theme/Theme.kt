@@ -114,8 +114,8 @@ data class Palette(val main: Color, val highlight: Color, val transparency: Floa
     val glassTint: Color? get() = GlassTints.getOrNull(opt(UiOpts.GLASS_TINT))?.second
     /** Hours of no button presses on Live TV before "Still watching?" (0 = never). */
     val stillWatchingHours get() = intArrayOf(0, 2, 3, 4, 6)[opt(UiOpts.STILL_WATCHING).coerceIn(0, 4)]
-    /** Settings → Live TV → Start with the best source (Dispatcharr channels start on their best-ranked stream). */
-    val bestSource get() = opt(UiOpts.BEST_SOURCE) == 0
+    /** Settings → Live TV → Best stream first (Dispatcharr channels start on their best-ranked stream). */
+    val bestSource get() = opt(UiOpts.BEST_SOURCE) == 0 // (0: On; Off unless chosen, UiOpts.defaults)
     /** Settings → Live TV → Live timeshift: the Viewarr plugin's timeshift (ServerTimeshift). */
     val serverTimeshift get() = opt(UiOpts.SERVER_TIMESHIFT) == 0
     /** Settings → Live TV → Event channels: only with a listing (the plugin's event channels wait for a programme). */
@@ -566,6 +566,9 @@ object UiOpts {
     /** Defaults other than the first choice (anyone who never chose). Stored choices are kept as they are. */
     val defaults = mapOf(
         EVENT_ONLY_LISTED to 1, // off until switched on (2026-11-19: app-side hiding is opt-in)
+        // Off until switched on (2026-12-02): Dispatcharr starts and switches a channel's streams itself unless you ask
+        // the app to choose. (On, a tester's channel changes waited while the app counted lines and chose around them.)
+        BEST_SOURCE to 1,
         POSTER_DIM to 2, // (20% faded to start: 2026-11-18)
         // (The Viewarr look: light glass, as "Info bar: glass" Light was.)
         POPUP_GLASS to 2,

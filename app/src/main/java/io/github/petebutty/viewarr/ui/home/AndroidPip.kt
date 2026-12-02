@@ -28,9 +28,10 @@ object AndroidPip {
     // (Not in the Viewarr launcher for now: Home stops what's playing there.)
     // Only when switched on (Settings → Playback → Keep playing after Home; off to start, 2026-11-26: the window
     // can't be reached with the remote on most boxes, so Home stops what's playing unless you ask for it).
-    private fun canPip(a: Activity) = !io.github.petebutty.viewarr.BuildConfig.LAUNCHER &&
-        io.github.petebutty.viewarr.ui.theme.AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.HOME_WINDOW) == 1 &&
-        a.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    // (Taken out, 2026-12-01: Android's window can't be reached or closed with a TV remote from the Android home screen
+    // on most boxes, and an app can't change that. Home stops what's playing, in both TV apps. The setting is gone;
+    // this stays false so the rest of the window's handling is never entered.)
+    @Suppress("UNUSED_PARAMETER") private fun canPip(a: Activity) = false
 
     /** When Viewarr last opened a screen of Android's itself (a permission, approving home-screen rows). Older Android
      *  calls that "leaving" too, and it mustn't shrink Viewarr into the window behind it. */

@@ -1,8 +1,8 @@
 # Shown once, the first time a new version opens (not on a fresh install). Lines starting with "- " are the points;
 # the first other line is the heading.
-# hand-written for 0.30.3
-Previewarr 0.30.3: more of the look changed on the screen itself, and more colours for the guide.
-- Appearance starts with Customise: the guide, info bar, channel list and Movies & shows, each changed on its own screen
-- Guide colours for programmes, the channel column, the time line and names
-- No black gap going from the TV guide to the home screen
-- A smaller info bar by default, and programme pictures in the rows under it
+# hand-written for 0.30.4
+Previewarr 0.30.4: home rows you can move and hide, and live TV streams left to Dispatcharr.
+- Move and hide home rows: Left on a row's first card for a gear, Left again to move it
+- Best stream first (Settings → Live TV → Watching) now starts off: Dispatcharr looks after a channel's streams unless you switch it on
+- The next episode plays after you've been Home and back
+- Row cards: Posters or Wide, in Customise → Movies & shows

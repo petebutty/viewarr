@@ -101,9 +101,9 @@ internal fun ChannelListOverlay(
     var focusedV by remember { mutableStateOf<Int?>(null) }
     var epgFor by remember { mutableStateOf<ChannelListItem?>(null) }
     val epgFocus = remember { FocusRequester() }
-    // Previewarr: with the programmes open the channel list slides away and they take its place, and the highlighted
-    // programme's details slide out beside them (2026-11-27). Viewarr keeps the two side by side.
-    val slide = io.github.petebutty.viewarr.ui.launcher.Launcher.enabled && !embedded
+    // With the programmes open the channel list slides away and they take its place, and the highlighted programme's
+    // details slide out beside them (2026-11-27 in Previewarr; both apps since 2026-12-02).
+    val slide = !embedded
     var highlighted by remember { mutableStateOf<GuideProgram?>(null) }
     LaunchedEffect(epgFor?.id) { highlighted = null }
     val listW by androidx.compose.animation.core.animateDpAsState(
