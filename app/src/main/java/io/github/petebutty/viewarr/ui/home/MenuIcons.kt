@@ -50,7 +50,7 @@ internal object MenuIcons {
         Section.Tv.name -> AppIcons.LiveTv; Section.Movies.name -> AppIcons.Movie; Section.Shows.name -> AppIcons.Tv
         Section.Library.name -> AppIcons.Library; Section.Music.name -> AppIcons.MusicNote; Section.Recordings.name -> AppIcons.Recordings
         Section.Search.name -> AppIcons.Search; Section.Settings.name -> AppIcons.Settings
-        "Sports" -> Sports; Discover.TRENDING_ENTRY -> Trending; Discover.NEW_ENTRY -> New
+        "Sports" -> Sports; "Home" -> AppIcons.Home; Discover.TRENDING_ENTRY -> Trending; Discover.NEW_ENTRY -> New
         else -> null
     }
 

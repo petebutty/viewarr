@@ -71,13 +71,13 @@ The microphone is only used while voice search is listening (after you press the
 
 ## Send a report
 
-**Settings → Troubleshooting → Send a report** is the one thing that sends anything to Viewarr's developer, and only when you press **Send**:
+**Settings → System → Send a report** is the one thing that sends anything to Viewarr's developer, and only when you press **Send**:
 
 - What's in it: Viewarr's version, the box's model, Android version, memory and screen, which *kinds* of sources you use (Dispatcharr, IPTV login, M3U playlist), every setting you've changed from its default (display and behaviour choices only), and the last part of Viewarr's own log. You see it before sending.
 - What's taken out first: passwords, API keys, tokens, server addresses (also server names inside error messages), IP addresses, email addresses, usernames, and the login that IPTV stream addresses carry. The log does include the names of films and episodes you've played recently.
-- It's locked on the box with the developer's public key, so only the developer can open it, then uploaded to a free file host ([litterbox.catbox.moe](https://litterbox.catbox.moe)) that deletes it after 72 hours. You get a short code (such as `VR-abc123`) to share. The developer also gets a notification ([ntfy.sh](https://ntfy.sh)) with just that code, the Viewarr version and the box's model, nothing else.
+- It's locked on the box with the developer's public key, so only the developer can open it, then uploaded to a free file host. The app tries [temp.sh](https://temp.sh) first (deletes it after 3 days), then [x0.at](https://x0.at) (deletes it after 3 to 100 days), then [catbox.moe](https://catbox.moe) (keeps it) and [litterbox.catbox.moe](https://litterbox.catbox.moe) (72 hours), and uses the first one that answers. You get a short code (such as `VT-aB12c`) to share; its second letter says which host took it. The developer also gets a notification ([ntfy.sh](https://ntfy.sh)) with just that code, the Viewarr version and the box's model, nothing else.
 - It also uploads a settings code (`VS-…`, see below) and adds it to the report, so the developer can try your settings.
 
 ## Settings codes
 
-**Share my settings** (and every report) uploads your look, playback and remote settings to the same file host, deleted after 72 hours. It isn't locked: it holds only settings, no sign-ins, sources, addresses, home rows, libraries, favourites or channel numbers, and anything that looks like an address or a key is left out. Anyone with the code could see those settings.
+**Share my settings** (and every report) uploads your look, playback and remote settings to the same file hosts, in the same order. It isn't locked: it holds only settings, no sign-ins, sources, addresses, home rows, libraries, favourites or channel numbers, and anything that looks like an address or a key is left out. Anyone with the code could see those settings.

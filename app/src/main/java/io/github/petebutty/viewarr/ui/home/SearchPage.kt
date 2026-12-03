@@ -454,7 +454,10 @@ internal fun SearchPage(
             }
         },
         // TV (and music) first: above the film and show rows, in the list so they scroll with it.
-        searchLead = if (!tvFirst) null else ({ Column(Modifier.padding(horizontal = 48.dp)) {
+        // (Home: things in the house that match, Home Assistant linked; first, above everything. HaSearch.)
+        searchLead = ({ Column(Modifier.padding(horizontal = 48.dp)) {
+            if (query.trim().length >= 2) io.github.petebutty.viewarr.ui.homeassistant.HaSearchResults(query, fieldFree && focusEnabled)
+            if (!tvFirst) return@Column
             if (musicFirst && showMusic && query.trim().length >= 2) io.github.petebutty.viewarr.ui.music.MusicSearchResults(query, fieldFree && focusEnabled, onMusic)
             tvSections()
             if (!musicFirst && showMusic && query.trim().length >= 2) io.github.petebutty.viewarr.ui.music.MusicSearchResults(query, fieldFree && focusEnabled, onMusic)

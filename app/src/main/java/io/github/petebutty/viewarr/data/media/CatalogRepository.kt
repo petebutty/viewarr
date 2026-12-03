@@ -848,6 +848,15 @@ class CatalogRepository @Inject constructor(
      * any app (Trakt keeps it about six months). Films with how far through; shows as their most recent paused
      * episode (one card per show, "S2 · E3"). Newest first.
      */
+    private fun pausedAt(e: JsonElement): Long? = e.str("paused_at")?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+
+    /** Trakt's paused points as cards (films with how far through; a show as its latest paused episode), with when. */
+    suspend fun traktPaused(type: MediaType): List<MediaItem> {
+        val a = store.current()
+        val t = a.trakt?.let { freshTrakt(it) } ?: return emptyList()
+        return runCatching { traktPlaybackRow(a, t, type)?.items }.getOrNull().orEmpty()
+    }
+
     private suspend fun traktPlaybackRow(a: Accounts, t: TraktAuth, type: MediaType): MediaRow? {
         val kind = if (type == MediaType.Movie) "movies" else "episodes"
         val r = http.get("https://api.trakt.tv/sync/playback/$kind?limit=60", trakt.headers(t.accessToken))
@@ -856,13 +865,14 @@ class CatalogRepository @Inject constructor(
         rememberTraktPlayback(type, entries)
         val items = if (type == MediaType.Movie) entries.mapNotNull { e ->
             val pct = e.str("progress")?.toFloatOrNull()?.div(100f)
-            traktItem(e.child("movie"), type, "Trakt")?.copy(progress = pct, subtitle = pct?.let { "${(it * 100).toInt()}% watched" })
+            traktItem(e.child("movie"), type, "Trakt")?.copy(progress = pct, subtitle = pct?.let { "${(it * 100).toInt()}% watched" }, lastWatchedAt = pausedAt(e))
         } else entries.distinctBy { it.child("show").child("ids").int("trakt") }.mapNotNull { e ->
             val ep = e.child("episode")
             val season = ep.int("season") ?: return@mapNotNull null
             val number = ep.int("number") ?: return@mapNotNull null
             traktItem(e.child("show"), type, "Trakt")?.copy(
                 progress = e.str("progress")?.toFloatOrNull()?.div(100f), subtitle = "S$season · E$number", nextSeason = season, nextEpisode = number,
+                lastWatchedAt = pausedAt(e),
             )
         }
         if (items.isEmpty()) return null
@@ -1412,9 +1422,17 @@ class CatalogRepository @Inject constructor(
             guids.firstOrNull { it.startsWith("imdb://") }?.removePrefix("imdb://")
     }
 
+    /**
+     * Where a library title lives on your own server (its key → the server and its id there), noted as library lists are
+     * read: its details can then be asked of that server straight away, one call on your own network, without first
+     * looking the title up on every server (ownDetail).
+     */
+    private val ownRefs = ConcurrentHashMap<String, Pair<String, String>>()
+
     private fun plexItem(p: PlexAuth, j: JsonElement?, type: MediaType): MediaItem? {
         val ratingKey = j.str("ratingKey") ?: return null
         val (tmdbId, imdbId) = guidIds(j)
+        ownRefs[tmdbId?.let { "tmdb:${type.name}:$it" } ?: "plex:${plexRef(p, ratingKey)}"] = "Plex" to plexRef(p, ratingKey)
         return MediaItem(
             key = tmdbId?.let { "tmdb:${type.name}:$it" } ?: "plex:${plexRef(p, ratingKey)}",
             type = type,
@@ -1783,6 +1801,8 @@ class CatalogRepository @Inject constructor(
     private fun serverItem(s: MediaServerAuth, j: JsonElement?, type: MediaType, origin: String, idField: String = "Id"): MediaItem? {
         val id = j.str(idField) ?: return null
         val tmdbId = j.child("ProviderIds").str("Tmdb")?.toIntOrNull()
+        // (Only when not already known on Plex: Plex comes first where a title is on both.)
+        if (origin == "Jellyfin" || origin == "Emby") ownRefs.putIfAbsent(tmdbId?.let { "tmdb:${type.name}:$it" } ?: "${origin.lowercase()}:$id", origin to id)
         return MediaItem(
             key = tmdbId?.let { "tmdb:${type.name}:$it" } ?: "${origin.lowercase()}:$id",
             type = type,
@@ -2305,7 +2325,8 @@ class CatalogRepository @Inject constructor(
             // Opened from the IPTV library: its id is in the key. Otherwise look the title up by name, then match TMDB.
             val direct = item.key.takeIf { it.startsWith("xc:") }?.substringAfterLast(':')?.toIntOrNull()
             // (The answer, found or not, remembered for a while: VodIdMemory.)
-            val memKey = VodIdMemory.key(item.type, item.title, item.year, item.tmdbId)
+            // (Per server: the ids are that server's own. Another saved source was asked for the first one's id.)
+            val memKey = (dispatcharrVod()?.serverUrl?.hashCode()?.toString() ?: "") + "@" + VodIdMemory.key(item.type, item.title, item.year, item.tmdbId)
             val id = direct ?: VodIdMemory.get(appContext, memKey)?.let { if (it < 0) return emptyList() else it } ?: run {
                 val found = dvodGet(dvodPath(item.type), mapOf("name" to item.title, "page_size" to "50"))?.array("results")
                 val hits = found.orEmpty()
@@ -2336,7 +2357,8 @@ class CatalogRepository @Inject constructor(
     /** Whether a server really sends the file at [url] (its first byte asked for; a few seconds at most). */
     private suspend fun fileAnswers(url: String): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
         runCatching {
-            val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            // (By the address that reaches the server from here, home or away, as everything else that asks it is.)
+            val c = java.net.URL(io.github.petebutty.viewarr.data.net.Reach.map(url)).openConnection() as java.net.HttpURLConnection
             try {
                 c.connectTimeout = 5_000; c.readTimeout = 6_000
                 c.setRequestProperty("Range", "bytes=0-0")
@@ -3119,8 +3141,11 @@ class CatalogRepository @Inject constructor(
         }
         suspend fun pages(path: String, each: (JsonElement) -> Unit): Boolean {
             for (page in 1..400) {
-                val r = runCatching { http.get("https://api.trakt.tv$path${if ('?' in path) '&' else '?'}page=$page&limit=250", h) }.getOrNull()
-                    ?.takeIf { it.ok } ?: return page > 1
+                // (A page that fails, asked once more; still failing, the whole read has failed and what was kept stays. It
+                // counted as done from the second page on: a history cut short was saved as all of it, and everything
+                // older lost its watched tick until the next full read, up to a week.)
+                suspend fun ask() = runCatching { http.get("https://api.trakt.tv$path${if ('?' in path) '&' else '?'}page=$page&limit=250", h) }.getOrNull()?.takeIf { it.ok }
+                val r = ask() ?: run { kotlinx.coroutines.delay(1_500); ask() } ?: return false
                 val items = r.body.asArray()
                 items.forEach(each)
                 if (items.size < 100) break
@@ -3299,32 +3324,152 @@ class CatalogRepository @Inject constructor(
     // ------------------------------------------------------------------ episodes
 
     private val plexEpisodeCache = ConcurrentHashMap<String, Map<Pair<Int, Int>, PlexEpisode>>()
+    private val plexEpisodeAt = ConcurrentHashMap<String, Long>()
 
-    /** Season → episodes from TMDB; falls back to the Plex copy's episodes when TMDB has nothing. */
+    /**
+     * A season's episodes. For a show in your library, your own server comes first (2026-12-03: "data should first come
+     * from the user's server, and fall back to TMDB for everything else"): each episode's name, synopsis, air date,
+     * runtime and picture are your Plex / Jellyfin / Emby server's, and TMDB fills in whatever the server leaves blank
+     * and lists the episodes you don't have yet. Not in your library: TMDB's.
+     */
     suspend fun seasonEpisodes(item: MediaItem, season: Int, plexShowKey: String?): List<EpisodeInfo> {
         if (isAddonOwnTitle(item)) addonMeta(item)?.let { m ->
             return m.videos.filter { it.season == season }.map { EpisodeInfo(season, it.episode, it.title, it.overview, it.thumb, it.released, null) }
         }
-        val key = store.current().tmdbKey
-        val tmdbId = item.tmdbId
-        if (key != null && tmdbId != null) {
-            val r = runCatching { http.get(tmdb.url("/tv/$tmdbId/season/$season", key, mapOf("language" to "en-GB")), tmdb.headers(key)) }.getOrNull()
-            val eps = r?.takeIf { it.ok }?.body.array("episodes").mapNotNull { e ->
-                val n = e.int("episode_number") ?: return@mapNotNull null
-                EpisodeInfo(season, n, e.str("name") ?: "Episode $n", e.str("overview")?.takeIf { it.isNotBlank() },
-                    e.str("still_path")?.let { TMDB_IMG + "w300" + it }, e.str("air_date"), e.int("runtime"))
+        return coroutineScope {
+            val ownA = async { runCatching { ownSeason(item, season, plexShowKey) }.getOrDefault(emptyList()) }
+            val tmdbA = async { runCatching { tmdbSeason(item, season) }.getOrDefault(emptyList()) }
+            val own = ownA.await(); val tm = tmdbA.await()
+            when {
+                own.isEmpty() -> tm
+                tm.isEmpty() -> own
+                else -> {
+                    val mine = own.associateBy { it.number }
+                    val listed = tm.map { t ->
+                        val o = mine[t.number] ?: return@map t
+                        // (A server that only knows "Episode 4" by number: TMDB's name.)
+                        EpisodeInfo(season, t.number, o.name.takeUnless { it.isBlank() || it.equals("Episode ${t.number}", true) } ?: t.name,
+                            o.overview ?: t.overview, o.still ?: t.still, o.airDate ?: t.airDate, o.runtimeMin ?: t.runtimeMin)
+                    }
+                    // (Episodes your server has that TMDB doesn't list: kept, in order.)
+                    val known = tm.map { it.number }.toSet()
+                    (listed + own.filter { it.number !in known }).sortedBy { it.number }
+                }
             }
+        }
+    }
+
+    /** A season's episodes as TMDB lists them (empty without a key or a TMDB id). */
+    private suspend fun tmdbSeason(item: MediaItem, season: Int): List<EpisodeInfo> {
+        val key = store.current().tmdbKey ?: return emptyList()
+        val tmdbId = item.tmdbId ?: return emptyList()
+        val r = runCatching { http.get(tmdb.url("/tv/$tmdbId/season/$season", key, mapOf("language" to "en-GB")), tmdb.headers(key)) }.getOrNull()
+        return r?.takeIf { it.ok }?.body.array("episodes").mapNotNull { e ->
+            val n = e.int("episode_number") ?: return@mapNotNull null
+            EpisodeInfo(season, n, e.str("name") ?: "Episode $n", e.str("overview")?.takeIf { it.isNotBlank() },
+                e.str("still_path")?.let { TMDB_IMG + "w300" + it }, e.str("air_date"), e.int("runtime"))
+        }
+    }
+
+    /** A season's episodes on your own server: the Plex copy ([plexShowKey]), else your Jellyfin / Emby one. */
+    private suspend fun ownSeason(item: MediaItem, season: Int, plexShowKey: String?): List<EpisodeInfo> {
+        val a = store.current()
+        val plex = plexShowKey?.let { plexResolve(a, it) }
+        if (plex != null) {
+            val (p, showKey) = plex
+            val eps = plexGet(a, p, "/library/metadata/$showKey/allLeaves")?.array("Metadata").orEmpty()
+                .filter { it.int("parentIndex") == season }
+                .mapNotNull { e ->
+                    val n = e.int("index") ?: return@mapNotNull null
+                    EpisodeInfo(season, n, e.str("title") ?: "Episode $n", e.str("summary")?.takeIf { it.isNotBlank() },
+                        plexImage(p, e.str("thumb"), 400, 225), e.str("originallyAvailableAt"), e.long("duration")?.let { (it / 60_000).toInt() })
+                }
             if (eps.isNotEmpty()) return eps
         }
+        return serverSeason(item, season)
+    }
+
+    /** [item]'s copy on your Jellyfin / Emby server (the first): the server, whether it's Emby, and its id there. */
+    private suspend fun serverCopy(item: MediaItem): Triple<MediaServerAuth, Boolean, String>? {
+        ownRefs[item.key]?.takeIf { it.first != "Plex" }?.let { (source, id) -> serverFor(source)?.let { (srv, emby) -> return Triple(srv, emby, id) } }
+        val c = runCatching { copiesOf(item) }.getOrDefault(emptyList()).firstOrNull { (it.source == "Jellyfin" || it.source == "Emby") && it.ref != null } ?: return null
+        val (srv, emby) = serverFor(c.source) ?: return null
+        return Triple(srv, emby, c.ref!!)
+    }
+
+    /** One season's episodes from your Jellyfin / Emby server: names, synopses, each episode's own picture. */
+    private suspend fun serverSeason(item: MediaItem, season: Int): List<EpisodeInfo> {
+        val (srv, emby, id) = serverCopy(item) ?: return emptyList()
         val a = store.current()
-        val (p, showKey) = plexShowKey?.let { plexResolve(a, it) } ?: return emptyList()
-        return plexGet(a, p, "/library/metadata/$showKey/allLeaves")?.array("Metadata").orEmpty()
-            .filter { it.int("parentIndex") == season }
-            .mapNotNull { e ->
-                val n = e.int("index") ?: return@mapNotNull null
-                EpisodeInfo(season, n, e.str("title") ?: "Episode $n", e.str("summary")?.takeIf { it.isNotBlank() },
-                    plexImage(p, e.str("thumb"), 400, 225), e.str("originallyAvailableAt"), e.long("duration")?.let { (it / 60_000).toInt() })
+        val r = runCatching {
+            http.get("${srv.serverUrl}/Shows/$id/Episodes?UserId=${srv.userId}&Fields=Overview", mediaServers.headers(emby, a.deviceId, srv.token))
+        }.getOrNull()?.takeIf { it.ok } ?: return emptyList()
+        return r.body.array("Items").filter { it.int("ParentIndexNumber") == season }.mapNotNull { e ->
+            val n = e.int("IndexNumber") ?: return@mapNotNull null
+            val eid = e.str("Id") ?: return@mapNotNull null
+            val still = if (e.child("ImageTags").str("Primary") != null) "${srv.serverUrl}/Items/$eid/Images/Primary?maxWidth=400&quality=85&api_key=${enc(srv.token)}" else null
+            EpisodeInfo(season, n, e.str("Name") ?: "Episode $n", e.str("Overview")?.takeIf { it.isNotBlank() }, still,
+                e.str("PremiereDate")?.take(10), e.long("RunTimeTicks")?.let { (it / 600_000_000L).toInt() }?.takeIf { it > 0 })
+        }.sortedBy { it.number }
+    }
+
+    /** A title's details from your own server: its Plex copy, else its Jellyfin / Emby one. Null when it isn't on one. */
+    private suspend fun ownDetail(item: MediaItem): MediaDetail? {
+        val a = store.current()
+        // (Known from a library list: asked of that server at once. Else found among your servers as usual.)
+        val known = ownRefs[item.key]
+        val plex = (if (known != null) known.second.takeIf { known.first == "Plex" }
+            else runCatching { copiesOf(item) }.getOrDefault(emptyList()).firstOrNull { it.source.startsWith("Plex") && it.ref != null }?.ref)?.let { plexResolve(a, it) }
+        if (plex != null) {
+            val (p, rk) = plex
+            val j = plexGet(a, p, "/library/metadata/$rk")?.array("Metadata")?.firstOrNull()
+            if (j != null) {
+                fun tags(k: String) = j.array(k).mapNotNull { it.str("tag") }.distinct()
+                return MediaDetail(
+                    item = item.copy(overview = j.str("summary")?.takeIf { it.isNotBlank() } ?: item.overview, year = item.year ?: j.int("year")),
+                    tagline = j.str("tagline")?.takeIf { it.isNotBlank() },
+                    genres = tags("Genre"),
+                    runtimeMin = j.long("duration")?.let { (it / 60_000).toInt() }?.takeIf { it > 0 },
+                    certification = j.str("contentRating")?.takeIf { it.isNotBlank() },
+                    cast = j.array("Role").take(20).mapNotNull { r ->
+                        val name = r.str("tag") ?: return@mapNotNull null
+                        val thumb = r.str("thumb")
+                        CastMember(name, r.str("role")?.takeIf { it.isNotBlank() }, if (thumb?.startsWith("http") == true) thumb else plexImage(p, thumb, 200, 300))
+                    }.distinctBy { it.name },
+                    directors = tags("Director").take(4), writers = tags("Writer").take(4),
+                    studio = j.str("studio")?.takeIf { it.isNotBlank() },
+                    released = j.str("originallyAvailableAt"),
+                )
             }
+        }
+        return serverDetail(item)
+    }
+
+    /** A title's details from your Jellyfin / Emby server: synopsis, genres, runtime, and the cast and crew with their
+     *  photos. Null when it isn't on one. */
+    private suspend fun serverDetail(item: MediaItem): MediaDetail? {
+        val (srv, emby, id) = serverCopy(item) ?: return null
+        val a = store.current()
+        val j = runCatching {
+            http.get("${srv.serverUrl}/Users/${srv.userId}/Items/$id?Fields=People,Genres,Overview,Studios,Taglines", mediaServers.headers(emby, a.deviceId, srv.token))
+        }.getOrNull()?.takeIf { it.ok }?.body ?: return null
+        val people = j.array("People")
+        fun names(type: String) = people.filter { it.str("Type") == type }.mapNotNull { it.str("Name") }.distinct().take(4)
+        return MediaDetail(
+            item = item.copy(overview = j.str("Overview")?.takeIf { it.isNotBlank() } ?: item.overview, year = item.year ?: j.int("ProductionYear")),
+            tagline = j.array("Taglines").firstOrNull()?.let { (it as? JsonPrimitive)?.content }?.takeIf { it.isNotBlank() },
+            genres = j.array("Genres").mapNotNull { (it as? JsonPrimitive)?.content },
+            runtimeMin = j.long("RunTimeTicks")?.let { (it / 600_000_000L).toInt() }?.takeIf { it > 0 },
+            certification = j.str("OfficialRating")?.takeIf { it.isNotBlank() },
+            cast = people.filter { it.str("Type") == "Actor" || it.str("Type") == "GuestStar" }.take(20).mapNotNull { p ->
+                val name = p.str("Name") ?: return@mapNotNull null
+                val photo = p.str("Id")?.takeIf { p.str("PrimaryImageTag") != null }?.let { pid -> "${srv.serverUrl}/Items/$pid/Images/Primary?maxHeight=300&quality=85&api_key=${enc(srv.token)}" }
+                CastMember(name, p.str("Role")?.takeIf { it.isNotBlank() }, photo)
+            }.distinctBy { it.name }, // (one card a person: the cast row keys its cards by name)
+            directors = names("Director"), writers = names("Writer"),
+            studio = j.array("Studios").firstOrNull()?.str("Name"),
+            released = j.str("PremiereDate")?.take(10),
+        )
     }
 
     /** A show's series on your own servers (Plex, Jellyfin, Emby): series number → episodes there. */
@@ -3363,9 +3508,12 @@ class CatalogRepository @Inject constructor(
         }.sortedBy { it.number }
     }
 
-    /** Every episode of a show in Plex, by (season, episode). Cached per show for this run. */
+    /**
+     * Every episode of a show in Plex, by (season, episode). Kept per show for ten minutes (it was for the whole run: a
+     * box left on never saw an episode added since, so no "New episode" card, and the page's ticks went stale).
+     */
     suspend fun plexEpisodes(showRef: String): Map<Pair<Int, Int>, PlexEpisode> {
-        plexEpisodeCache[showRef]?.let { return it }
+        plexEpisodeCache[showRef]?.takeIf { System.currentTimeMillis() - (plexEpisodeAt[showRef] ?: 0L) < 10 * 60_000L }?.let { return it }
         val a = store.current()
         val (p, showKey) = plexResolve(a, showRef) ?: return emptyMap()
         // Not cached when Plex couldn't be reached, so the next try asks again.
@@ -3376,7 +3524,7 @@ class CatalogRepository @Inject constructor(
             val rk = e.str("ratingKey") ?: return@mapNotNull null
             (s to n) to PlexEpisode(plexRef(p, rk), e.long("viewOffset") ?: 0, (e.int("viewCount") ?: 0) > 0, (e.long("lastViewedAt") ?: 0L) * 1000)
         }.toMap()
-        plexEpisodeCache[showRef] = map
+        plexEpisodeCache[showRef] = map; plexEpisodeAt[showRef] = System.currentTimeMillis()
         return map
     }
 
@@ -3465,16 +3613,59 @@ class CatalogRepository @Inject constructor(
     // ------------------------------------------------------------------ detail
 
     /** Full TMDB details for the detail page; falls back to what the row already had. */
+    /**
+     * A title's details. In your library: your own server's first (2026-12-03: "data should first come from the user's
+     * server, and fall back to TMDB for everything else, especially for library items"): the synopsis, tagline, genres,
+     * runtime, cast with photos, directors, writers, studio and release date are your Plex / Jellyfin / Emby server's;
+     * TMDB fills in what the server leaves blank and adds what a server doesn't have (reviews, More like this, the
+     * collection, seasons, people's own pages). Not in your library: TMDB's.
+     */
     suspend fun detail(item: MediaItem): MediaDetail {
         if (isAddonOwnTitle(item)) addonDetail(item)?.let { return it }
-        val key = store.current().tmdbKey ?: return MediaDetail(item)
+        return coroutineScope {
+            val ownA = async { runCatching { ownDetail(item) }.getOrNull() }
+            val tmdbA = async { runCatching { tmdbDetail(item) }.getOrNull() }
+            val own = ownA.await(); val tm = tmdbA.await()
+            when {
+                own == null -> tm ?: MediaDetail(item)
+                tm == null -> own
+                else -> tm.copy(
+                    item = tm.item.copy(overview = own.item.overview ?: tm.item.overview),
+                    tagline = own.tagline ?: tm.tagline,
+                    genres = own.genres.ifEmpty { tm.genres },
+                    runtimeMin = own.runtimeMin ?: tm.runtimeMin,
+                    // (Your server's cast, each with TMDB's id (their own page) and photo where the server has none.)
+                    cast = if (own.cast.isEmpty()) tm.cast else own.cast.map { c ->
+                        val t = tm.cast.firstOrNull { it.name.equals(c.name, ignoreCase = true) }
+                        c.copy(photo = c.photo ?: t?.photo, id = t?.id, character = c.character ?: t?.character)
+                    },
+                    directors = own.directors.ifEmpty { tm.directors },
+                    writers = own.writers.ifEmpty { tm.writers },
+                    studio = own.studio ?: tm.studio,
+                    released = own.released ?: tm.released,
+                    certification = tm.certification ?: own.certification,
+                )
+            }
+        }
+    }
+
+    /**
+     * A title's details for a card that follows the highlight (a library's info card): your own server's alone when the
+     * title is in your library, one quick call on your own network with no wait for TMDB; else the full [detail].
+     */
+    suspend fun quickDetail(item: MediaItem): MediaDetail =
+        (if (ownRefs.containsKey(item.key)) runCatching { ownDetail(item) }.getOrNull() else null) ?: detail(item)
+
+    /** A title's details from TMDB; null without a key, when TMDB doesn't know it, or it didn't answer. */
+    private suspend fun tmdbDetail(item: MediaItem): MediaDetail? {
+        val key = store.current().tmdbKey ?: return null
         // No id (many IPTV providers send none): found on TMDB by its name and year, so the page isn't bare.
-        val tmdbId = item.tmdbId ?: item.imdbId?.let { findByImdb(key, it, item.type) } ?: titleMatch(key, item) ?: return MediaDetail(item)
+        val tmdbId = item.tmdbId ?: item.imdbId?.let { findByImdb(key, it, item.type) } ?: titleMatch(key, item) ?: return null
         val movie = item.type == MediaType.Movie
         val path = if (movie) "/movie/$tmdbId" else "/tv/$tmdbId"
         val append = if (movie) "credits,release_dates,external_ids,reviews,recommendations" else "credits,content_ratings,external_ids,reviews,recommendations"
         val r = runCatching { http.get(tmdb.url(path, key, mapOf("language" to "en-GB", "append_to_response" to append)), tmdb.headers(key)) }
-            .getOrNull()?.takeIf { it.ok } ?: return MediaDetail(item)
+            .getOrNull()?.takeIf { it.ok } ?: return null
         val j = r.body
         val full = tmdbItem(j, item.type)
         val collection = if (movie) runCatching { tmdbCollection(key, j) }.getOrNull() else null

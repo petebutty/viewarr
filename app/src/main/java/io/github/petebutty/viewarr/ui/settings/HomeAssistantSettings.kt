@@ -83,6 +83,7 @@ fun HomeAssistantPopupHost() {
 @Composable
 private fun HomeAssistantPopup(cfg: HaConfig, onClose: () -> Unit) {
     var page by remember { mutableStateOf("main") }
+    var picked by remember { mutableStateOf<HaClient.Thing?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -108,6 +109,22 @@ private fun HomeAssistantPopup(cfg: HaConfig, onClose: () -> Unit) {
             onClose = { page = "main" },
         )
         "help" -> HelpPage(onBack = { page = "main" })
+        "buttons" -> ButtonsPage(cfg, onPick = { page = "pick$it" }, onBack = { page = "main" })
+        "pick1", "pick2", "pick3", "pick4" -> {
+            val n = page.last().digitToInt()
+            ThingPickPage(cfg, n, onPicked = { t -> picked = t; page = "name$n" }, onRemove = { HaStore.setButton(n, "", ""); page = "buttons" }, onBack = { page = "buttons" })
+        }
+        "name1", "name2", "name3", "name4" -> {
+            val n = page.last().digitToInt()
+            val t = picked
+            if (t == null) page = "buttons"
+            else TextEntryDialog(
+                "Button name", "What the button says on the info bar.", t.name, cfg.buttons.getOrNull(n - 1)?.takeIf { it.id == t.id }?.name ?: t.name,
+                optional = false,
+                onDone = { name -> HaStore.setButton(n, t.id, name.trim().ifBlank { t.name }); page = "buttons" },
+                onClose = { page = "buttons" },
+            )
+        }
         else -> MainPage(cfg, status, testing, onPage = { page = it }, onTest = { test(cfg) }, onClose = onClose,
             onForget = { HaStore.clear(); status = "Home Assistant forgotten on this TV." })
     }
@@ -129,6 +146,12 @@ private fun MainPage(cfg: HaConfig, status: String?, testing: Boolean, onPage: (
                 onClick = { HaStore.setSendPlaying(!cfg.sendPlaying) })
             MenuItem(text = "Pop-ups from Home Assistant", trailing = if (cfg.popups) "On" else "Off", selected = false, dim = !cfg.ready,
                 onClick = { HaStore.setPopups(!cfg.popups) })
+            // (The info bar's Home Assistant buttons: what each does and its name. HaQuickSwitch.)
+            MenuItem(text = "Info bar buttons", trailing = cfg.buttons.count { it.set }.let { if (it == 0) "None" else "$it set up" }, selected = false, dim = !cfg.ready,
+                onClick = { if (cfg.ready) onPage("buttons") })
+            // (The Home page: a tile on Previewarr's home screen with your rooms, lights, scenes and vacuum. Off to start with.)
+            MenuItem(text = "Home page", trailing = if (cfg.homePage) "On" else "Off", selected = false, dim = !cfg.ready,
+                onClick = { if (cfg.ready) HaStore.setHomePage(!cfg.homePage) })
             MenuItem(text = "How to use it", selected = false, onClick = { onPage("help") })
             Text("Events name this TV \"${HaStore.tvName(context)}\" (its name in Android TV's settings).", fontSize = 12.sp, color = AppColors.TextSecondary,
                 modifier = Modifier.padding(start = 12.dp, top = 6.dp))
@@ -222,3 +245,52 @@ private val DOORBELL_EXAMPLE = """
           duration: 30
           position: top_right
 """.trimIndent()
+
+/**
+ * Settings → Home Assistant → Info bar buttons: up to four buttons for the info bar over live TV and films, each doing
+ * one thing in Home Assistant (HaQuickSwitch). Then each is added to the bar in Appearance → Info bar buttons.
+ */
+@Composable
+private fun ButtonsPage(cfg: HaConfig, onPick: (Int) -> Unit, onBack: () -> Unit) {
+    PopupPanel(onClose = onBack, width = Tokens.PopupWide) {
+        val first = remember { FocusRequester() }
+        LaunchedEffect(Unit) { awaitFrame(); runCatching { first.requestFocus() } }
+        PopupTitle("Info bar buttons", "Buttons for the info bar over live TV and films, each doing one thing in Home Assistant: a light, switch or helper (like Movie lighting) goes on and off; a scene or script runs, so a script can do anything you like. Then add them in Appearance → Info bar buttons.")
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (n in 1..io.github.petebutty.viewarr.data.homeassistant.HaQuickSwitch.SLOTS) {
+                val b = cfg.buttons.getOrNull(n - 1)
+                MenuItem(text = if (b?.set == true) b.name else "Button $n", trailing = if (b?.set == true) b.id else "Not set up", selected = false,
+                    onClick = { onPick(n) }, modifier = if (n == 1) Modifier.focusRequester(first) else Modifier)
+            }
+            MenuItem(text = "Back", selected = false, onClick = onBack)
+        }
+    }
+}
+
+/** Picking what button [n] does: anything Home Assistant has of these kinds, helpers first; or removing it. */
+@Composable
+private fun ThingPickPage(cfg: HaConfig, n: Int, onPicked: (HaClient.Thing) -> Unit, onRemove: () -> Unit, onBack: () -> Unit) {
+    var things by remember { mutableStateOf<List<HaClient.Thing>?>(null) }
+    LaunchedEffect(cfg.address) {
+        things = HaClient.things(cfg, setOf("input_boolean", "script", "scene", "light", "switch", "fan", "cover", "automation"))
+            ?.sortedWith(compareBy({ listOf("input_boolean", "script", "scene").indexOf(it.domain).let { d -> if (d < 0) 9 else d } }, { it.name.lowercase() })) ?: emptyList()
+    }
+    val current = cfg.buttons.getOrNull(n - 1)
+    PopupPanel(onClose = onBack, width = Tokens.PopupWide) {
+        val first = remember { FocusRequester() }
+        LaunchedEffect(things != null) { awaitFrame(); runCatching { first.requestFocus() } }
+        PopupTitle("Button $n: what it does", "Pick it, then give the button a name. Helpers, scripts and scenes first.")
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)) {
+            if (current?.set == true) item(key = "remove") { MenuItem(text = "Remove this button", selected = false, onClick = onRemove, modifier = Modifier.focusRequester(first)) }
+            val list = things
+            if (list == null) item(key = "loading") { Text("Loading from Home Assistant…", fontSize = 13.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(12.dp)) }
+            else if (list.isEmpty()) item(key = "empty") { Text("Couldn't get the list from Home Assistant. Check the connection.", fontSize = 13.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(12.dp)) }
+            else items(list.size, key = { list[it].id }) { i ->
+                val t = list[i]
+                MenuItem(text = t.name, trailing = if (t.id == current?.id) "✓" else t.domain.replace('_', ' '), selected = false,
+                    onClick = { onPicked(t) }, modifier = if (i == 0 && current?.set != true) Modifier.focusRequester(first) else Modifier)
+            }
+        }
+        MenuItem(text = "Back", selected = false, onClick = onBack)
+    }
+}

@@ -17,7 +17,7 @@ fun UpdatesSettingsScreen(onBack: () -> Unit, vm: UpdateViewModel = hiltViewMode
         UpdateState.Idle -> "OK: check"
         UpdateState.Checking -> "Checking…"
         UpdateState.UpToDate -> "You're up to date"
-        is UpdateState.Available -> "Viewarr ${s.release.version} is available"
+        is UpdateState.Available -> "${io.github.petebutty.viewarr.data.update.APP_NAME} ${s.release.version} is available"
         is UpdateState.Downloading -> "Downloading ${s.release.version}… ${(s.progress * 100).toInt()}%"
         is UpdateState.NeedsPermission -> "${s.release.version} is ready to install"
         is UpdateState.Installing -> "Installing ${s.release.version}…"
@@ -26,7 +26,7 @@ fun UpdatesSettingsScreen(onBack: () -> Unit, vm: UpdateViewModel = hiltViewMode
     val items = listOf(
         SettingItem(
             title = "Check for updates",
-            description = "Looks for a newer Viewarr on GitHub. If there is one, you can install it straight away. To be told by itself when one is out: Notifications → Update available.",
+            description = "Looks for a newer ${io.github.petebutty.viewarr.data.update.APP_NAME} on GitHub. If there is one, you can install it straight away. To be told by itself when one is out: Notifications → Update available.",
             choices = emptyList(),
             current = PlainChoice(status),
             onSelect = {},
@@ -36,13 +36,13 @@ fun UpdatesSettingsScreen(onBack: () -> Unit, vm: UpdateViewModel = hiltViewMode
         // that runs by itself. Both had to be on for it to do anything. 2026-11-30.)
         onOffItem(
             "Include test versions",
-            "Test versions (pre-releases) get new features first. Viewarr's releases are all test versions for now, so turning this off means no updates yet.",
+            "Test versions (pre-releases) get new features first. ${io.github.petebutty.viewarr.data.update.APP_NAME}'s releases are all test versions for now, so turning this off means no updates yet.",
             prefs.beta,
         ) { vm.setBeta(it) },
     )
     SettingsPage(
         title = "Updates",
-        allCategories = listOf(SettingCategory("Updates", "You have Viewarr ${vm.currentVersion}.", items)),
+        allCategories = listOf(SettingCategory("Updates", "You have ${io.github.petebutty.viewarr.data.update.APP_NAME} ${vm.currentVersion}.", items)),
         onBack = onBack,
     )
 }

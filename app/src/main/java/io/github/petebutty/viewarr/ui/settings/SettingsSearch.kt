@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.settings
 
+import androidx.compose.foundation.layout.offset
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -120,13 +121,13 @@ private fun SettingsSearchResults(
                 },
                 fontSize = 13.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(top = 10.dp, bottom = 8.dp),
             )
-            LazyColumn(Modifier.fillMaxWidth(0.8f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp).fillMaxWidth(0.8f), verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)) { // (glow room)
                 // The place in the list is part of the key: two settings in one section can share a name.
                 itemsIndexed(hits, key = { i, it -> "${it.page}/${it.section}/${it.title}#$i" }) { i, h ->
                     Column {
                         MenuItem(
                             text = h.title, trailing = "${h.pageTitle} → ${h.section}", selected = false,
-                            onClick = { onOpen(h.page, h.section, h.title) },
+                            onClick = { onOpen(h.page, h.section, h.open ?: h.title) },
                             // (Left: back out, as the Settings lists' left-hand entries; it did nothing here.)
                             modifier = (if (i == 0) Modifier.focusRequester(firstResult) else Modifier).leftGoesBack(onBack),
                         )

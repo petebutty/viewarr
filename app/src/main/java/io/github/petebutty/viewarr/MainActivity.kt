@@ -92,7 +92,10 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             kotlinx.coroutines.flow.combine(themeStore.palette, androidx.compose.runtime.snapshotFlow { io.github.petebutty.viewarr.ui.launcher.LauncherLook.liveUp }) { p, live ->
                 io.github.petebutty.viewarr.ui.launcher.LauncherLook.fix(p, live)
-            }.collect { AppColors.palette = it }
+            }.collect {
+                AppColors.palette = it
+                io.github.petebutty.viewarr.data.repository.GuideOrder.byName.value = it.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.GUIDE_ORDER) == 1
+            }
         }
         hideSystemBars()
         setContent {
@@ -104,8 +107,8 @@ class MainActivity : ComponentActivity() {
     }
 
     // On screen or not: Previewarr Mobile's repeating jobs wait while it isn't (AppVisible).
-    override fun onStart() { super.onStart(); AppVisible.visible.value = true }
-    override fun onStop() { AppVisible.visible.value = false; super.onStop() }
+    override fun onStart() { super.onStart(); AppVisible.visible.value = true; AppVisible.onScreen = true }
+    override fun onStop() { AppVisible.visible.value = false; AppVisible.onScreen = false; super.onStop() }
 
     // Compose refreshes its accessibility state when its view attaches and the window gains focus: apply again after.
     override fun onWindowFocusChanged(hasFocus: Boolean) {

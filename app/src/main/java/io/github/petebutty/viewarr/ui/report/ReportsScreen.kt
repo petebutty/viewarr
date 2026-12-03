@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.report
 
+import androidx.compose.foundation.layout.offset
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -71,7 +72,7 @@ fun ReportsScreen(vm: ReportsViewModel, onClose: () -> Unit) {
                 )
                 val picks = house?.needsPick.orEmpty()
                 val changes = house?.changes.orEmpty()
-                LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(bottom = 8.dp)) {
+                LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp).weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 8.dp)) { // (glow room)
                     if (picks.isNotEmpty()) {
                         item(key = "h-pick") { Heading("Needs your pick", "Someone reported a wrong guide and the plugin couldn't find a match. OK: choose the right guide.") }
                         picks.forEachIndexed { i, p ->

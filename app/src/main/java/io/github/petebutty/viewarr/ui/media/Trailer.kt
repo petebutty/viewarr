@@ -2,6 +2,7 @@ package io.github.petebutty.viewarr.ui.media
 
 import io.github.petebutty.viewarr.ui.common.touchFocusable
 import io.github.petebutty.viewarr.ui.common.videoBleed
+import io.github.petebutty.viewarr.ui.common.glowHighlight
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -260,9 +261,69 @@ fun TrailerPlayer(item: MediaItem, trailers: TrailerRepository, onClose: () -> U
     }
 }
 
-/** The hero's corner-window trailer (Viewarr style): whether one is showing, for the "full screen" key and hint. */
+/**
+ * The window trailer (the page's top, Previewarr's home): whether one is showing, and its two buttons, **Watch** (the
+ * film, or the show's next episode) and **Full screen** (the trailer, with sound). When a preview starts the highlight
+ * goes onto Play movie / Play show: Left / Right move between the two, OK does it; Up / Down put the highlight back on the posters and
+ * move on as usual; Back puts it back on the poster and stays (then OK opens the title page as always). Play / Pause
+ * opens the trailer full screen. (2026-12-02: it replaced the poster that grew into a big panel, "gimmicky and overly
+ * complicated", and works on remotes without Play / Pause.)
+ */
 object HeroTrailer {
     var showing by mutableStateOf(false)
+        private set
+    /** Which button has the highlight: [WATCH], [FULL], or none (0). */
+    var picked by mutableStateOf(0)
+        private set
+    const val WATCH = 1
+    const val FULL = 2
+
+    /** The preview started or stopped (TrailerPreview's onShowing). */
+    fun shown(on: Boolean) { showing = on; picked = if (on) WATCH else 0 }
+
+    /** A key while a preview plays: [full] shows the trailer full screen, [watch] plays the title. True: used here. */
+    fun key(e: androidx.compose.ui.input.key.KeyEvent, full: () -> Unit, watch: () -> Unit): Boolean {
+        if (!showing) return false
+        val down = e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown
+        val up = e.type == androidx.compose.ui.input.key.KeyEventType.KeyUp
+        val K = androidx.compose.ui.input.key.Key
+        val k = e.key
+        if (k == K.MediaPlayPause || k == K.MediaPlay) { if (down) { picked = 0; full() }; return true }
+        if (picked == 0) return false
+        return when (k) {
+            // (On the release: the press that started it can't open the title page too, nor a hold its menu.)
+            K.DirectionCenter, K.Enter, K.NumPadEnter -> { if (up) { val p = picked; picked = 0; if (p == WATCH) watch() else full() }; true }
+            K.DirectionLeft -> { if (down) picked = WATCH; true }
+            K.DirectionRight -> { if (down) picked = FULL; true }
+            K.Back -> { if (up) picked = 0; true }
+            K.DirectionUp, K.DirectionDown -> { picked = 0; false }
+            else -> false
+        }
+    }
+}
+
+/** The window trailer's buttons, Watch and Full screen: the one with the highlight has the fill and the glow. */
+@Composable
+fun TrailerButtons(item: MediaItem?, modifier: Modifier = Modifier) {
+    if (!HeroTrailer.showing || item == null) return
+    // (Named for what they do, 2026-12-02: "Watch" and "Full screen" both read as the trailer.)
+    androidx.compose.foundation.layout.Row(modifier, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+        TrailerButton(if (item.type == io.github.petebutty.viewarr.data.media.MediaType.Show) "Play show" else "Play movie",
+            io.github.petebutty.viewarr.ui.common.AppIcons.Play, HeroTrailer.picked == HeroTrailer.WATCH)
+        TrailerButton("Trailer fullscreen", null, HeroTrailer.picked == HeroTrailer.FULL)
+    }
+}
+
+@Composable
+private fun TrailerButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, on: Boolean) {
+    val fg = if (on) io.github.petebutty.viewarr.ui.theme.AppColors.OnAccent else Color.White
+    androidx.compose.foundation.layout.Row(Modifier
+        .glowHighlight(on, io.github.petebutty.viewarr.ui.theme.Tokens.PillShape)
+        .background(if (on) io.github.petebutty.viewarr.ui.theme.AppColors.Accent else Color.Black.copy(alpha = 0.55f), io.github.petebutty.viewarr.ui.theme.Tokens.PillShape)
+        .padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) androidx.compose.material3.Icon(icon, null, modifier = Modifier.padding(end = 6.dp).size(14.dp), tint = fg)
+        androidx.tv.material3.Text(label, fontSize = 13.sp, maxLines = 1, color = fg)
+    }
 }
 
 /**
@@ -289,10 +350,11 @@ object PosterTrailer {
     var dismissed: String? = null
     /** Bumped when the panel closes, so the poster takes the highlight back. */
     var closedAt by mutableStateOf(0L)
-    // (Previewarr: never. Its rows are wide cards, which don't play trailers in the poster, so the Cinema browsing style
-    // left it with no trailers at all; its trailers play in the corner instead. 2026-11-30.)
-    val on get() = AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.TRAILER_STYLE) == 1 && AppColors.palette.heavyExtras &&
-        !io.github.petebutty.viewarr.ui.launcher.LauncherLook.on
+    // (Not with wide cards, in either app: they don't play trailers in the card, which left no trailers at all; they play
+    // in the corner instead. Previewarr's were never here until both apps could pick poster cards. 2026-12-02.)
+    // (Off in both apps, 2026-12-02: previews play only in the window, with its Play / Trailer fullscreen buttons. The
+    // poster code (the 16:9 trailer in the poster) is KEPT on purpose: it may be used again. Not for the clean-up.)
+    val on get() = false
 
     fun start(i: MediaItem, open: () -> Unit) {
         if (item?.key == i.key) return

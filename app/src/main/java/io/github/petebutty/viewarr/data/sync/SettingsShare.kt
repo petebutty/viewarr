@@ -24,8 +24,8 @@ import java.net.URL
 
 /**
  * Settings codes (Settings → Troubleshooting → Share my settings / Use someone's settings): this TV's look, playback
- * and remote settings as a small JSON file on the same free host reports use (litterbox, 72 hours; catbox if that's
- * down), and a short code ("VS-ab12cd") to load them on another TV. Nothing secret is in it, so it isn't locked.
+ * and remote settings as a small JSON file on the same free hosts reports use (ReportSender.HOSTS), and a short code
+ * to load them on another TV: "VST-aB12c" with the host's letter, or the older "VS-ab12cd" for the first two hosts. Nothing secret is in it, so it isn't locked.
  *
  * Shared: the "appearance", "playback" and "remote" stores, in the shape SettingsSync's copies use
  * ({"key": {"t": type, "v": value}}). Never shared, and never overwritten when a code is used:
@@ -42,8 +42,6 @@ import java.net.URL
  *   names (Netflix…), not addon ids, so they're kept.
  */
 object SettingsShare {
-    private const val LITTER = "https://litterbox.catbox.moe/resources/internals/api.php"
-    private const val CATBOX = "https://catbox.moe/user/api.php"
     private const val UNDO_FILE = "settings_code_undo.json"
 
     private val SHARED = listOf("appearance", "playback", "remote")
@@ -76,10 +74,18 @@ object SettingsShare {
     /** Safe to hand on: no address, and nothing the report cleaner would take out. */
     private fun safe(s: String) = !looksLikeServer(s) && ReportSender.clean(s) == s
 
-    /** [v] as it may be shared (a set with the unsafe entries out), or null when it stays on this TV. */
+    /**
+     * Entries of the appearance parts that are this person's own, not a look: the shows they follow, the home screen's
+     * rows, the Live now groups. Never in a code (a code also goes up with a report: 2026-12-02, they were in it, in
+     * plain text, though the Share row said they weren't), and never replaced by someone else's.
+     */
+    private val PERSONAL = listOf("follow:", "unfollow:", "homerow:", "homerowm:", "lngrp:")
+    private fun own(s: String) = PERSONAL.any { s.startsWith(it) }
+
+    /** [v] as it may be shared (a set with the unsafe and personal entries out), or null when it stays on this TV. */
     private fun shareable(v: Any): Any? = when (v) {
         is String -> v.takeIf(::safe)
-        is Set<*> -> v.filterIsInstance<String>().filter(::safe).toSet()
+        is Set<*> -> v.filterIsInstance<String>().filter { safe(it) && !own(it) }.toSet()
         else -> v
     }
 
@@ -104,22 +110,36 @@ object SettingsShare {
                 put("prefs", prefs(context))
             }
             val bytes = body.toString().toByteArray()
-            val url = ReportSender.upload(LITTER, mapOf("reqtype" to "fileupload", "time" to "72h"), bytes, "settings.txt")
-                ?: ReportSender.upload(CATBOX, mapOf("reqtype" to "fileupload"), bytes, "settings.txt")
-                ?: error("Couldn't upload your settings (no internet, or the file host is down).")
-            "VS-" + url.substringAfterLast('/').substringBefore('.')
+            val (host, id) = ReportSender.uploadAny(bytes, FILE) ?: error("Couldn't upload your settings (no internet, or the file hosts are down).")
+            // (The first two hosts keep the short form older versions understand; their ids are lower case.)
+            if (host.mark in OLD_HOSTS) "VS-$id" else "VS${host.mark}-$id"
         }
     }
+
+    private const val FILE = "settings.txt"
+    private const val OLD_HOSTS = "CR"
+    /** "VST-aB12c": a host's letter, then its id there (capitals matter in it). */
+    private val HOSTED = Regex("(?i)^vs([a-z])-([A-Za-z0-9]{3,16})$")
 
     /** "VS-ab12cd", "vs ab12cd" or "ab12cd" → "ab12cd" (null if there's nothing usable). */
     fun idOf(code: String): String? =
         code.trim().replace(Regex("(?i)^vs[\\s-]*"), "").filter { it.isLetterOrDigit() }.lowercase().takeIf { it.length in 4..16 }
 
+    /** Where [code]'s file could be: (address, read with a POST). */
+    private fun placesOf(code: String): List<Pair<String, Boolean>>? {
+        HOSTED.find(code.filterNot { it.isWhitespace() })?.let { m ->
+            val host = ReportSender.HOSTS.firstOrNull { it.mark.equals(m.groupValues[1][0], ignoreCase = true) && it.mark !in OLD_HOSTS }
+            if (host != null) return listOf(host.file(m.groupValues[2], FILE) to host.post)
+        }
+        val id = idOf(code) ?: return null
+        return ReportSender.HOSTS.filter { it.mark in OLD_HOSTS }.sortedBy { OLD_HOSTS.indexOf(it.mark) }.reversed().map { it.file(id, FILE) to it.post }
+    }
+
     /** The settings behind [code]: checked (v 1, with prefs), not applied yet. */
     suspend fun fetch(code: String): Result<JsonObject> = withContext(Dispatchers.IO) {
         runCatching {
-            val id = idOf(code) ?: error("That doesn't look like a settings code.")
-            val text = listOf("https://litter.catbox.moe/$id.txt", "https://files.catbox.moe/$id.txt").firstNotNullOfOrNull { get(it) }
+            val places = placesOf(code) ?: error("That doesn't look like a settings code.")
+            val text = places.firstNotNullOfOrNull { (url, post) -> get(url, post) }
                 ?: error("No settings found for that code. Codes last 3 days.")
             val body = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
                 ?: error("That code isn't a Viewarr settings code.")
@@ -156,8 +176,17 @@ object SettingsShare {
             val values = all[name] as? JsonObject ?: return@forEach
             val skip = skipped(name)
             storeOf(context, name).edit { p ->
+                // (A set's entries that aren't shared, this TV's followed shows and the like, stay: the set was replaced
+                // whole, and they went with it. A code made before 2026-12-02 can carry someone else's: left out.)
+                val mine = p.asMap().filter { (k, v) -> k.name !in skip && v is Set<*> }
+                    .mapValues { (_, v) -> (v as Set<*>).filterIsInstance<String>().filter { !safe(it) || own(it) }.toSet() }
                 p.asMap().filter { (k, v) -> k.name !in skip && shareable(v) != null }.keys.forEach { p.remove(it) }
                 values.forEach { (key, v) -> if (key !in skip && !looksLikeServer(v.toString())) SettingsSync.setValue(p, key, v) }
+                mine.forEach { (k, kept) ->
+                    val key = androidx.datastore.preferences.core.stringSetPreferencesKey(k.name)
+                    val now = p[key].orEmpty().filterNot(::own).toSet() + kept
+                    if (now.isEmpty()) p.remove(key) else p[key] = now
+                }
             }
         }
     }
@@ -165,11 +194,13 @@ object SettingsShare {
     private fun undoFile(context: Context) = File(context.filesDir, UNDO_FILE)
 
     /** A small text file's contents, or null (not there, or too big to be settings). */
-    private fun get(url: String): String? = runCatching {
+    private fun get(url: String, post: Boolean = false): String? = runCatching {
         val c = (URL(url).openConnection() as HttpURLConnection).apply {
+            if (post) { requestMethod = "POST"; setFixedLengthStreamingMode(0); doOutput = true }
             connectTimeout = 15_000; readTimeout = 20_000
             setRequestProperty("User-Agent", "Viewarr-report/1")
         }
+        if (post) c.outputStream.close()
         if (c.responseCode !in 200..299) return@runCatching null
         c.inputStream.use { s ->
             val bytes = s.readNBytesCompat(512 * 1024 + 1)

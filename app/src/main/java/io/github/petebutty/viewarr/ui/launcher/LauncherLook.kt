@@ -22,14 +22,10 @@ internal object LauncherLook {
      * setting Viewarr has is listed here too (they had been hidden to keep pages short; most of them work the same).
      */
     private val hidden = setOf(
-        // Its own Background / Highlight / Selection colour (Live TV's) are used everywhere instead.
-        "Appearance/Colours & text/Background colour", "Appearance/Colours & text/Highlight colour",
         // It has no wallpaper: the highlighted title's artwork is its background.
         "Appearance/Transparency/Wallpaper dimming",
         // Listed as "Channel groups: colour tint / edge" under Channel list already.
         "Appearance/Main menu/Colour edge", "Appearance/Main menu/Colour tint",
-        // Trailers here always play in the corner window (wide cards can't play them in the poster: PosterTrailer).
-        "Playback/Trailers/Where trailers play", "Playback/Trailers/Expand trailer after",
     )
 
     /** Whole sections it leaves out: the wallpaper (see above), and the page the app opens on (its own: System → Start). */
@@ -44,20 +40,31 @@ internal object LauncherLook {
     /** The TV guide is up (Live TV, not full screen): HomeScreen says so. */
     var tvPage by androidx.compose.runtime.mutableStateOf(false)
     /** The guide is what's on screen: its Selection colour then (Settings → Appearance → Colours). */
-    val liveUp: Boolean get() = on && tvPage && !Launcher.home
+    // (Both apps since 2026-12-02: one colour set, Selection colour included.)
+    val liveUp: Boolean get() = tvPage && !Launcher.home
 
     /** The chosen look, with the launcher's in place of the theme and wallpaper parts (Viewarr: as chosen). */
-    fun fix(p: Palette, live: Boolean = false): Palette = if (!on) p.copy(
+    fun fix(p: Palette, live: Boolean = false): Palette {
+        // One colour set in both apps (2026-12-02): Background, Highlight and Selection colour from the same lists
+        // (LiveColours, which has every Viewarr colour too). Viewarr's colours chosen before (saved as the theme's two
+        // colours) are carried over as the same shade in the list until one is picked here.
+        val lc = io.github.petebutty.viewarr.ui.theme.LiveColours
+        val bg = p.opts[UiOpts.LIVE_BG] ?: if (on) 0 else lc.nearest(lc.backgrounds, p.main)
+        val acc = p.opts[UiOpts.LIVE_ACCENT] ?: if (on) 0 else lc.nearest(lc.accents, p.highlight)
+        return fixed(p.copy(
+            main = lc.backgrounds.getOrNull(bg)?.second ?: Background,
+            highlight = lc.accents.getOrNull(acc)?.second ?: Highlight,
+            selection = if (live) lc.selections.getOrNull(p.opt(UiOpts.LIVE_SELECT))?.second else null,
+            opts = p.opts + (UiOpts.LIVE_BG to bg) + (UiOpts.LIVE_ACCENT to acc),
+        ))
+    }
+
+    private fun fixed(p: Palette): Palette = if (!on) p.copy(
         // Viewarr: no wallpapers any more (2026-12-01: Previewarr never had them, and the colours and the Customise
         // panels are choice enough). A wallpaper chosen before is simply not drawn; what went with it is as it starts.
         wallpaper = 0,
         opts = p.opts - UiOpts.TITLE_BG - UiOpts.WALL_SHADE - UiOpts.GUIDE_WALL - UiOpts.SNOW,
     ) else p.copy(
-        // (Its Background and Highlight colour everywhere, 2026-11-30: they were the guide's only, beside a second pair
-        // for the rest. Left at the defaults: its dark blue-black and orange, as before.)
-        main = io.github.petebutty.viewarr.ui.theme.LiveColours.backgrounds.getOrNull(p.opt(UiOpts.LIVE_BG))?.second ?: Background,
-        highlight = io.github.petebutty.viewarr.ui.theme.LiveColours.accents.getOrNull(p.opt(UiOpts.LIVE_ACCENT))?.second ?: Highlight,
-        selection = if (live) io.github.petebutty.viewarr.ui.theme.LiveColours.selections.getOrNull(p.opt(UiOpts.LIVE_SELECT))?.second else null,
         wallpaper = 0,
         // (Its rows wide, 16:9, as its home screen, unless Posters is chosen: Customise Movies & shows → Row cards. The
         // choice was Viewarr's alone until 2026-12-01; on trial here, to be taken out again if posters look untidy.)

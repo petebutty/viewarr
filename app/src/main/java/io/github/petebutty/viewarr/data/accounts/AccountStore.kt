@@ -12,6 +12,7 @@ import io.github.petebutty.viewarr.data.session.KeystoreCipher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.UUID
@@ -101,8 +102,19 @@ class AccountStore @Inject constructor(
     @ApplicationContext private val context: Context,
     private val json: Json,
 ) {
-    private fun decode(blob: String?): Accounts? =
-        blob?.let(KeystoreCipher::decrypt)?.let { runCatching { json.decodeFromString<Accounts>(it) }.getOrNull() }
+    /** The last saved copy read, and what it said: the same copy is never unlocked twice. */
+    @Volatile private var lastRead: Pair<String, Accounts>? = null
+
+    // (Each read unlocked the saved copy with the box's key store and decoded it afresh: ~80 places read the sign-ins,
+    // many at start, some on the main thread, and it was a tenth of the main thread's time under the splash, which
+    // stuttered. Now once per saved copy. 2026-12-03.)
+    private fun decode(blob: String?): Accounts? {
+        blob ?: return null
+        lastRead?.let { (b, a) -> if (b == blob) return a }
+        val a = KeystoreCipher.decrypt(blob)?.let { runCatching { json.decodeFromString<Accounts>(it) }.getOrNull() } ?: return null
+        lastRead = blob to a
+        return a
+    }
 
     // Nothing saved yet: one device id for this run (a new one on every read signed Plex / Jellyfin in under an id
     // that was never used again).
@@ -113,7 +125,7 @@ class AccountStore @Inject constructor(
         val a = decode(blob)
         if (a != null || blob == null) io.github.petebutty.viewarr.data.sync.WatchSource.note(a ?: Accounts())
         a ?: Accounts(deviceId = firstRunDeviceId)
-    }
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default) // (Never unlocked on the main thread.)
 
     /**
      * The sign-ins, or null while they're saved but can't be read (the box's key store failing for a moment). [accounts]

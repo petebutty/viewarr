@@ -175,6 +175,9 @@ object HomeRowArt {
         val cut = System.currentTimeMillis() - 2 * 86_400_000L
         dir(context).listFiles()?.filter { it.name.startsWith("p_") && it.lastModified() < cut }?.forEach { it.delete() }
         dir(context).listFiles()?.filter { it.name.startsWith("t_") && it.lastModified() < System.currentTimeMillis() - 14 * 86_400_000L }?.forEach { it.delete() }
+        // And no more than the box can spare (StorageBudget: 10-60 MB; ~2,300 pictures and 114 MB had piled up on the
+        // AM9, 2026-12-03), oldest first. Channel logos (ch_) are kept: few, and drawn on every card.
+        io.github.petebutty.viewarr.data.StorageBudget.trimOldest(dir(context), io.github.petebutty.viewarr.data.StorageBudget.rowPicturesMax(context)) { !it.name.startsWith("ch_") }
     }
 
     /** A channel's card: its logo whole on a dark 16:9 card (the name instead when the logo didn't load). Saved; null on failure. */

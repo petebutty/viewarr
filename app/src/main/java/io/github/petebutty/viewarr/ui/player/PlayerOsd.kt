@@ -382,6 +382,9 @@ fun PlayerOsd(
                 })
                 add(LiveBtn("tvsettings", AppIcons.Tune, "TV settings") { tvOpen = true })
                 add(LiveBtn("sleep", AppIcons.Bedtime, SleepTimer.label(now)) { SleepTimer.cycle(current?.endTime) })
+                // (Settings → Home Assistant → Info bar buttons: e.g. movie lighting on and off.)
+                for (n in 1..io.github.petebutty.viewarr.data.homeassistant.HaQuickSwitch.SLOTS) if (io.github.petebutty.viewarr.data.homeassistant.HaQuickSwitch.ready(n))
+                    add(LiveBtn(io.github.petebutty.viewarr.data.homeassistant.HaQuickSwitch.barId(n), AppIcons.Lightbulb, io.github.petebutty.viewarr.data.homeassistant.HaQuickSwitch.label(n)) { io.github.petebutty.viewarr.data.homeassistant.HaQuickSwitch.press(n) })
                 onSearch?.let { add(LiveBtn("search", AppIcons.Search, "Search", it)) }
                 onTransparency?.let { add(LiveBtn("transparency", AppIcons.Opacity, "Transparency", it)) }
                 onSettings?.let { add(LiveBtn("settings", AppIcons.Settings, "Settings", it)) }
@@ -511,16 +514,18 @@ private fun PosterRows(rows: List<OsdRow>, current: Int, onRow: (Int) -> Unit) {
                 LazyRow(
                     // (Clipped at its sides: as the cards slid, the one coming in or going out was drawn past the info
                     // bar's edge for a moment. Not top and bottom, where the highlight's glow spills out.)
-                    Modifier.padding(top = 2.dp).offset(x = (-12).dp).onFocusChanged { if (!it.hasFocus) slide.focused = -1 }
+                    // (24 dp of room each side for the highlighted card's glow, which the row's edge cut off at 12; the
+                    // card before it, in that room, is hidden whole: slide.item. 2026-12-02.)
+                    Modifier.padding(top = 2.dp).offset(x = (-24).dp).onFocusChanged { if (!it.hasFocus) slide.focused = -1 }
                         .drawWithContent { clipRect(left = 0f, top = -size.height, right = size.width, bottom = size.height * 2) { this@drawWithContent.drawContent() } }
                         .then(slide.modifier),
                     state = rowState,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(row.items.size, key = { row.items[it].key }) { i ->
                         PosterCard(row.items[i], enabled = inside,
-                            modifier = (if (i == 0) Modifier.focusRequester(firstCard) else Modifier).onFocusChanged { if (it.hasFocus) { slide.focused = i; onCard = i; row.items[i].onFocus?.invoke() } })
+                            modifier = slide.item(i).then(if (i == 0) Modifier.focusRequester(firstCard) else Modifier).onFocusChanged { if (it.hasFocus) { slide.focused = i; onCard = i; row.items[i].onFocus?.invoke() } })
                     }
                 }
             }

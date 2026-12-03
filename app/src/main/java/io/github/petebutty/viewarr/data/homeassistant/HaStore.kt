@@ -21,11 +21,22 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Settings → This TV → Home Assistant: where it is and the long-lived access token. [ready] once both are set; nothing
  * Home Assistant does runs before that. [sendPlaying] and [popups] start On, so it works as soon as it's connected.
  */
+/** One info bar button: the Home Assistant thing ([id], e.g. input_boolean.movie_lighting) and its name on the bar. */
+data class HaButton(val id: String = "", val name: String = "") { val set: Boolean get() = id.isNotBlank() }
+
 data class HaConfig(
     val address: String = "",
     val token: String = "",
     val sendPlaying: Boolean = true,
     val popups: Boolean = true,
+    /** The info bar's Home Assistant buttons (HaQuickSwitch), up to [HaQuickSwitch.SLOTS]: what each switches or
+     *  runs, and its name; a blank id: that one isn't set up. */
+    val buttons: List<HaButton> = List(4) { HaButton() },
+    /** The Home page (HaHomePage): off to start with, a tile on Previewarr's home screen when on. */
+    val homePage: Boolean = false,
+    /** On the Home page: things hidden (hold OK → Hide), and pinned to its top row. */
+    val homeHidden: Set<String> = emptySet(),
+    val homePinned: Set<String> = emptySet(),
 ) {
     val ready: Boolean get() = address.isNotBlank() && token.isNotBlank()
 }
@@ -42,6 +53,11 @@ object HaStore {
     private val TOKEN = stringPreferencesKey("token_enc")
     private val SEND = booleanPreferencesKey("send_playing")
     private val POPUPS = booleanPreferencesKey("popups")
+    private val HOME_PAGE = booleanPreferencesKey("home_page")
+    private val HOME_HIDDEN = androidx.datastore.preferences.core.stringSetPreferencesKey("home_hidden")
+    private val HOME_PINNED = androidx.datastore.preferences.core.stringSetPreferencesKey("home_pinned")
+    private fun btnId(n: Int) = stringPreferencesKey("btn${n}_id")
+    private fun btnName(n: Int) = stringPreferencesKey("btn${n}_name")
 
     /** Background work for Home Assistant (sending events, reading the store): never on the main thread. */
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -52,6 +68,8 @@ object HaStore {
 
     private val started = AtomicBoolean(false)
     private var app: Context? = null
+    /** The app, once [start] has run (for a note on screen from code without a screen of its own). */
+    internal val appContext: Context? get() = app
 
     /** Reads the store and follows it (once; later calls do nothing). */
     fun start(context: Context) {
@@ -65,6 +83,10 @@ object HaStore {
                     token = p[TOKEN]?.let(KeystoreCipher::decrypt).orEmpty(),
                     sendPlaying = p[SEND] ?: true,
                     popups = p[POPUPS] ?: true,
+                    buttons = List(4) { i -> HaButton(p[btnId(i + 1)].orEmpty(), p[btnName(i + 1)].orEmpty()) },
+                    homePage = p[HOME_PAGE] ?: false,
+                    homeHidden = p[HOME_HIDDEN].orEmpty(),
+                    homePinned = p[HOME_PINNED].orEmpty(),
                 )
             }
         }
@@ -74,6 +96,14 @@ object HaStore {
     fun setToken(raw: String) = edit { p -> raw.trim().let { if (it.isEmpty()) p.remove(TOKEN) else p[TOKEN] = KeystoreCipher.encrypt(it) } }
     fun setSendPlaying(on: Boolean) = edit { it[SEND] = on }
     fun setPopups(on: Boolean) = edit { it[POPUPS] = on }
+    fun setHomePage(on: Boolean) = edit { it[HOME_PAGE] = on }
+    /** Home page: [id] hidden or not. */
+    fun setHomeHidden(id: String, hide: Boolean) = edit { p -> p[HOME_HIDDEN] = p[HOME_HIDDEN].orEmpty().let { if (hide) it + id else it - id } }
+    /** Home page: [id] pinned to the top or not. */
+    fun setHomePinned(id: String, pin: Boolean) = edit { p -> p[HOME_PINNED] = p[HOME_PINNED].orEmpty().let { if (pin) it + id else it - id } }
+    fun clearHomeHidden() = edit { it.remove(HOME_HIDDEN) }
+    /** Info bar button [n] (1-4): what it does and its name ([id] blank: removes it). */
+    fun setButton(n: Int, id: String, name: String) = edit { p -> if (id.isBlank()) { p.remove(btnId(n)); p.remove(btnName(n)) } else { p[btnId(n)] = id; p[btnName(n)] = name.ifBlank { id } } }
     /** Forget Home Assistant on this TV: address, token and both switches. */
     fun clear() = edit { it.clear() }
 

@@ -71,6 +71,8 @@ fun RoundIconButton(
             enabled = enabled,
             modifier = modifier.size(width, height)
                 .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
+                // (The highlight: the rotating glow ring, as every highlighted thing has. 2026-12-02.)
+                .glowHighlight(focused && enabled, shape, focusedScale)
                 .then(if (focusedScale != 1f) Modifier.instantFocusScale(focusedScale) else Modifier),
             scale = focusScale(focusedScale),
             shape = ClickableSurfaceDefaults.shape(shape),

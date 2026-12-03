@@ -113,7 +113,7 @@ class Scrubber {
 }
 
 /** The buttons under the seek bar. [Guide]: the film goes to the corner, the TV guide opens. */
-enum class PlayerButton { Guide, PlayPause, Stop, Details, Audio, Subtitles, Info, SwitchPlayer, PrevEpisode, NextEpisode, Episodes, Sync, Sleep, Movies, Shows, Recordings, Search, Transparency, BarStyle, TvSettings, Settings }
+enum class PlayerButton { Guide, PlayPause, Stop, Details, Audio, Subtitles, Info, SwitchPlayer, PrevEpisode, NextEpisode, Episodes, Sync, Sleep, Ha1, Ha2, Ha3, Ha4, Movies, Shows, Recordings, Search, Transparency, BarStyle, TvSettings, Settings }
 
 /** A control under the seek bar: an icon, with its name shown under it when focused; [groupEnd]: the divider after it. */
 class OsdButton(val icon: ImageVector, val label: String, val groupEnd: Boolean = false)
@@ -134,6 +134,7 @@ fun PlayerButton.osd(paused: Boolean, infoOn: Boolean, otherPlayer: String) = Os
         PlayerButton.NextEpisode -> AppIcons.SkipNext
         PlayerButton.Sync -> AppIcons.Equalizer
         PlayerButton.Sleep -> AppIcons.Bedtime
+        PlayerButton.Ha1, PlayerButton.Ha2, PlayerButton.Ha3, PlayerButton.Ha4 -> AppIcons.Lightbulb
         PlayerButton.Movies -> AppIcons.Movie
         PlayerButton.Shows -> AppIcons.Tv
         PlayerButton.Recordings -> AppIcons.Recordings
@@ -279,6 +280,7 @@ fun PlayerButton.label(paused: Boolean, infoOn: Boolean, otherPlayer: String) = 
     PlayerButton.NextEpisode -> NextUp.episode?.let { "Next: S${it.season} · E${it.number}" } ?: "Next episode"
     PlayerButton.Sync -> "Audio sync: " + AvSync.label()
     PlayerButton.Sleep -> SleepTimer.label()
+    PlayerButton.Ha1, PlayerButton.Ha2, PlayerButton.Ha3, PlayerButton.Ha4 -> io.github.petebutty.viewarr.data.homeassistant.HaQuickSwitch.label(name.last().digitToInt())
     PlayerButton.Movies -> "Movies"
     PlayerButton.Shows -> "Shows"
     PlayerButton.Recordings -> "Recordings"

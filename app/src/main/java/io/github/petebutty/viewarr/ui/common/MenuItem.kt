@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -19,7 +22,10 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Text
 import io.github.petebutty.viewarr.ui.theme.AppColors
 
-/** Flat classic-style menu row: no focus scale/glow animation, which feels sluggish on weak TV boxes. */
+/**
+ * Flat menu row (the side menu, settings lists, pop-up menus): no growing when highlighted. Highlighted: the accent
+ * fill and the rotating glow ring every highlighted thing outside the TV guide has (2026-12-02: one highlight, not two).
+ */
 @Composable
 fun MenuItem(
     text: String,
@@ -33,10 +39,12 @@ fun MenuItem(
     /** Shorter rows, smaller text (pop-up menus such as the guide's record menu). */
     compact: Boolean = false,
 ) {
+    var focused by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier.fillMaxWidth().height(if (compact) 28.dp else 34.dp),
+        modifier = modifier.fillMaxWidth().height(if (compact) 28.dp else 34.dp)
+            .onFocusChanged { focused = it.isFocused }.glowHighlight(focused, RoundedCornerShape(6.dp)),
         scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(6.dp)),
         colors = ClickableSurfaceDefaults.colors(

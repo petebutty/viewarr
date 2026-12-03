@@ -1,5 +1,10 @@
 package io.github.petebutty.viewarr.ui.common
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -40,14 +45,12 @@ fun AppPill(
     outlined: Boolean = false,
     height: Dp = 34.dp,
 ) {
-    // A selected pill (the tab that's showing, a filter that's on) keeps the plain colour and gets a thin white edge.
-    // The shared tint, a muted highlight colour, read as the highlight itself (2026-11-26: "always looks highlighted
-    // but it's not"). The highlight colour then means only where the remote is. (Both TV apps since 2026-12-01: it was
-    // Previewarr's alone.)
-    val edged = selected
+    // The highlight (where the remote is): the accent fill and the rotating glow ring every card has (GlowHighlight).
+    // The selected one (the tab that's showing, a filter that's on) has no edge: its white ring read as the highlight
+    // whether the remote was there or not (2026-12-02). It has bolder text and a short line under it instead.
+    var focused by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val ring = when {
         carried -> Border(BorderStroke(3.dp, Color.White), shape = Tokens.PillShape)
-        edged -> Border(BorderStroke(1.5.dp, Color.White.copy(alpha = 0.9f)), shape = Tokens.PillShape)
         outlined -> Border(BorderStroke(1.dp, AppColors.Accent.copy(alpha = 0.6f)), shape = Tokens.PillShape)
         else -> Border.None
     }
@@ -55,12 +58,12 @@ fun AppPill(
         onClick = onClick,
         onLongClick = onLongClick,
         enabled = enabled,
-        modifier = modifier.height(height),
+        modifier = modifier.height(height).onFocusChanged { focused = it.isFocused }.glowHighlight(focused && enabled && !carried, Tokens.PillShape),
         scale = NoScale,
         shape = ClickableSurfaceDefaults.shape(Tokens.PillShape),
         border = ClickableSurfaceDefaults.border(border = ring, focusedBorder = ring, pressedBorder = ring),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected && !edged) Tokens.SelectedTint else Tokens.PillIdle,
+            containerColor = Tokens.PillIdle,
             contentColor = AppColors.TextPrimary,
             focusedContainerColor = AppColors.Accent,
             focusedContentColor = AppColors.OnAccent,
@@ -73,6 +76,9 @@ fun AppPill(
                 text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             )
+            // (The selected one's mark: a short line under the words, not shown while highlighted, where the fill says it.)
+            if (selected && !focused) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).width(18.dp).height(2.dp)
+                .background(Color.White.copy(alpha = 0.9f), Tokens.PillShape))
         }
     }
 }

@@ -450,7 +450,7 @@ private fun LibraryTile(e: Shelf, movies: MediaViewModel, shows: MediaViewModel,
     val count = if (facts.all { it != null }) facts.sumOf { it?.second?.coerceAtLeast(0) ?: 0 } else null
     FocusCard(
         onClick = onClick, onLongClick = onLong, modifier = Modifier.fillMaxWidth().then(modifier),
-        shape = RoundedCornerShape(12.dp), aspect = 16f / 9f, containerColor = AppColors.Panel, focusedScale = 1.04f,
+        shape = RoundedCornerShape(12.dp), aspect = 16f / 9f, containerColor = AppColors.Panel, focusedScale = AppColors.palette.posterZoom,
     ) { LibraryTiles.Face(e.name, e.sources, e.type, art, count) }
 }
 
@@ -715,7 +715,7 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(cols),
                         state = gridState,
-                        modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds().graphicsLayer { translationY = glide.floatValue }
+                        modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds().graphicsLayer { translationY = glide.floatValue } // (top = 20 dp below: room for a grown poster, MediaScreen's grid)
                             // Into the wall (Down from the buttons, Left from the strip): a poster that's drawn.
                             .focusProperties {
                                 enter = {
@@ -725,7 +725,7 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
                                 }
                             }
                             .focusGroup(),
-                        contentPadding = PaddingValues(start = 48.dp, end = if (b.canLetters) 12.dp else 48.dp, top = 4.dp, bottom = 60.dp),
+                        contentPadding = PaddingValues(start = 48.dp, end = if (b.canLetters) 12.dp else 48.dp, top = 20.dp, bottom = 60.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -754,7 +754,7 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
                                         else -> false
                                     }
                                 }
-                            if (item != null) Box { PosterCard(item = item, modifier = m, fill = true, onLongClick = { if (!isFolder(item)) menuFor = item }, onClick = {
+                            if (item != null) Box { PosterCard(item = item, modifier = m.then(io.github.petebutty.viewarr.ui.common.hiddenAboveTop(gridState, i) { glide.floatValue }), fill = true, onLongClick = { if (!isFolder(item)) menuFor = item }, onClick = {
                                 // A folder: gone into, here on the wall.
                                 if (isFolder(item)) vm.folderFor(item)?.let { g ->
                                     LauncherLibrary.index = 0

@@ -70,7 +70,7 @@ object SettingsMap {
             // left out (onGuide), so nothing is in two places. (A phone has no panel: there they're listed as usual.)
             Section("Colours & TV guide", "The app's colours and how the TV guide looks, changed on the guide itself so you see each change as you make it.",
                 r(A, "Live TV", "Background colour", "Highlight colour", "Selection colour") +
-                    r(A, "Colours & text", "Background colour", "Highlight colour", "Highlight dimming") +
+                    r(A, "Colours & text", "Highlight dimming") +
                     r(A, "Live TV", "Channel numbers", "Channel logos", "Channel rows", "Hours shown", "Guide progress bars", "Episode numbers", "Programme pictures",
                         "Upcoming programmes", "Film ratings", "Catch-up icons", "Programme corners", "Shade time already passed", "Badges at the top")),
             Section("Transparency", "The glass: how much shows through the menus, the guide, the info bar and pop-ups (Left / Right on the sliders), and its colour.",
@@ -136,16 +136,17 @@ object SettingsMap {
                 r(P, "Player", "Player", "Video output", "Video decoding (mpv)", "Tunnelled playback") + r(P, "Video", "Deinterlacing", "Sound after a frame-rate switch") + r(P, "Audio", "Audio sync") +
                     r(P, "Streams", "Plex conversion quality", "Buffer size", "Remote playback signal")),
         )),
-        Page(NAVIGATION, if (modern) "Navigation & notifications" else "Menu & navigation", listOf(
-            Section("Start", "What you see when the app opens.", all(N, "Start")),
+        // (One name for each page in both apps, 2026-12-02: Viewarr's were "Menu & navigation" and "Troubleshooting".)
+        Page(NAVIGATION, "Navigation & notifications", listOf(
             Section("Menu", "Hints: what the buttons do on each screen.", r(N, "Menu", "Button hints")),
             Section("What the menu lists", "What's listed in the menu on the left. Live TV and Settings are always there; streaming services appear once your addons' rows have loaded.",
                 all(A, "Main menu")),
             Section("Poster rows", "Moving around the rows of posters on Movies, Shows and title pages.", all(N, "Poster rows")),
             Section("Notifications", "Everything that pops up by itself: switch it all off, or choose each kind.", all(P, "Notifications")),
         )),
-        Page(SYSTEM, if (modern) "System" else "Troubleshooting", listOf(
-            Section("Start", "What shows when the app opens.", r(P, "Live TV", "App opens on")),
+        Page(SYSTEM, "System", listOf(
+            // App opens on, in both apps here (Viewarr's was under Navigation → Start): each app's own choices.
+            Section("Start", "What shows when the app opens.", r(P, "Live TV", "App opens on") + all(N, "Start")),
             Section("Updates", "New versions: checking for one, and installing it.", all(L, "Updates")),
             Section("Home Assistant", "Optional: tell Home Assistant what's playing (for lights and scenes), and show its pop-ups, like a doorbell camera.", all(L, "Home Assistant")),
             Section("Troubleshooting", "Tools for when something doesn't play right, or the box struggles.",
@@ -236,9 +237,18 @@ object SettingsMap {
         categories(p.id, pool).flatMap { c -> c.items.map { Hit(p.id, p.title, c.name, it.title, it.description) } }
     } +
         // (Found by name all the same: each opens Appearance on the row that opens the guide's panel.)
-        pool.mapNotNull { e -> panelOf(e)?.let { Hit(APPEARANCE, page(APPEARANCE).title, it, e.item.title, e.item.description) } }
+        pool.mapNotNull { e -> panelOf(e)?.let { Hit(APPEARANCE, page(APPEARANCE).title, it, e.item.title, e.item.description, open = panelRow(e)) } }
 
-    class Hit(val page: String, val pageTitle: String, val section: String, val title: String, val description: String) {
+    /** The Customise row that opens the panel [e] is changed in. */
+    private fun panelRow(e: Entry): String = when {
+        e.key in io.github.petebutty.viewarr.ui.guide.GuideCustomise.keys -> "TV guide & colours"
+        e.key in io.github.petebutty.viewarr.ui.guide.ChannelListCustomise.keys -> "Channel list"
+        io.github.petebutty.viewarr.ui.guide.MediaCustomise.owns(e.key) -> "Movies & shows"
+        else -> "Info bar & player controls"
+    }
+
+    /** [open]: the row to land on when it isn't the setting itself (one changed in a Customise panel: the panel's row). */
+    class Hit(val page: String, val pageTitle: String, val section: String, val title: String, val description: String, val open: String? = null) {
         /** What Search settings matches names against: the name, its section, and what it used to be called. */
         val words get() = title + " " + section + " " + oldNames[title].orEmpty()
     }

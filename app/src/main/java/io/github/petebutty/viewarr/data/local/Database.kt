@@ -155,10 +155,10 @@ interface GuideDao {
         SELECT c.id, c.uuid, c.name, c.number, c.logoId, c.logoUrl, g.name AS groupName, c.guideKey, c.catchupDays
         FROM channels c LEFT JOIN channel_groups g ON g.id = c.groupId
         WHERE (:groupId IS NULL OR c.groupId = :groupId) AND c.id NOT IN (SELECT id FROM hidden_channels)
-        ORDER BY c.number IS NULL, c.number, c.name, c.id
+        ORDER BY (CASE WHEN :byName THEN c.name END) COLLATE NOCASE, c.number IS NULL, c.number, c.name, c.id
         """
     )
-    fun observeChannels(groupId: Int?): Flow<List<ChannelListItem>>
+    fun observeChannels(groupId: Int?, byName: Boolean = false): Flow<List<ChannelListItem>>
 
     /** Every channel, hidden event channels too: for finding one by id (links, reminders, recordings, Sports). */
     @Query(
@@ -179,10 +179,10 @@ interface GuideDao {
         SELECT c.id, c.uuid, c.name, c.number, c.logoId, c.logoUrl, g.name AS groupName, c.guideKey, c.catchupDays
         FROM channels c LEFT JOIN channel_groups g ON g.id = c.groupId
         WHERE c.uuid IN (:uuids) AND (:everyChannel OR c.id NOT IN (SELECT id FROM hidden_channels))
-        ORDER BY instr(:order, '|' || c.uuid || '|') = 0, instr(:order, '|' || c.uuid || '|'), c.number IS NULL, c.number, c.name, c.id
+        ORDER BY instr(:order, '|' || c.uuid || '|') = 0, instr(:order, '|' || c.uuid || '|'), (CASE WHEN :byName THEN c.name END) COLLATE NOCASE, c.number IS NULL, c.number, c.name, c.id
         """
     )
-    fun observeChannelsIn(uuids: List<String>, order: String, everyChannel: Boolean): Flow<List<ChannelListItem>>
+    fun observeChannelsIn(uuids: List<String>, order: String, everyChannel: Boolean, byName: Boolean = false): Flow<List<ChannelListItem>>
 
     @Query(
         """
@@ -202,7 +202,7 @@ interface GuideDao {
         FROM (
             SELECT id, guideKey FROM channels
             WHERE (:groupId IS NULL OR groupId = :groupId) AND id NOT IN (SELECT id FROM hidden_channels)
-            ORDER BY number IS NULL, number, name, id
+            ORDER BY (CASE WHEN :byName THEN name END) COLLATE NOCASE, number IS NULL, number, name, id
             LIMIT :count OFFSET :offset
         ) c
         JOIN programs p ON p.tvgId = c.guideKey
@@ -210,7 +210,7 @@ interface GuideDao {
         ORDER BY c.id, p.startTime
         """
     )
-    fun observeProgramBlock(groupId: Int?, offset: Int, count: Int, start: Long, end: Long): Flow<List<GuideProgram>>
+    fun observeProgramBlock(groupId: Int?, offset: Int, count: Int, start: Long, end: Long, byName: Boolean = false): Flow<List<GuideProgram>>
 
     @Query(
         """
@@ -219,7 +219,7 @@ interface GuideDao {
         FROM (
             SELECT id, guideKey FROM channels
             WHERE uuid IN (:uuids) AND (:everyChannel OR id NOT IN (SELECT id FROM hidden_channels))
-            ORDER BY instr(:order, '|' || uuid || '|') = 0, instr(:order, '|' || uuid || '|'), number IS NULL, number, name, id
+            ORDER BY instr(:order, '|' || uuid || '|') = 0, instr(:order, '|' || uuid || '|'), (CASE WHEN :byName THEN name END) COLLATE NOCASE, number IS NULL, number, name, id
             LIMIT :count OFFSET :offset
         ) c
         JOIN programs p ON p.tvgId = c.guideKey
@@ -227,10 +227,14 @@ interface GuideDao {
         ORDER BY c.id, p.startTime
         """
     )
-    fun observeProgramBlockIn(uuids: List<String>, order: String, everyChannel: Boolean, offset: Int, count: Int, start: Long, end: Long): Flow<List<GuideProgram>>
+    fun observeProgramBlockIn(uuids: List<String>, order: String, everyChannel: Boolean, offset: Int, count: Int, start: Long, end: Long, byName: Boolean = false): Flow<List<GuideProgram>>
 
     @Query("SELECT COUNT(*) FROM programs")
     suspend fun programCount(): Int
+
+    /** Programmes still to come (or on now) from [from]. */
+    @Query("SELECT COUNT(*) FROM programs WHERE endTime > :from")
+    suspend fun programCountFrom(from: Long): Int
 
     /** A channel given another guide (a wrong-guide report applied): see GuideRepository.useGuide. */
     @Query("UPDATE channels SET guideKey = :guideKey WHERE id = :channelId")

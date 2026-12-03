@@ -135,3 +135,12 @@ script:
 
 **Voice:** expose those scripts to Alexa or Google in Home Assistant (Settings → Voice assistants → Expose), then
 "Alexa, turn on BBC One" or "Alexa, turn on TV pause". An Alexa routine can give them any phrase you like.
+
+## 4. Your home from the remote
+
+With Home Assistant set up on the box, three more things work:
+
+- **Speak a command.** Press the remote's mic and say something like "Christmas lights on" or "turn off the kitchen lights". Anything that sounds like an instruction for the house (ending in "on" or "off", or starting "turn", "switch", "dim", "set", "open", "close", "lock" or "unlock") goes to Home Assistant's own voice assistant (Assist), and its reply shows on screen. If Assist doesn't understand it, it's an ordinary search. Assist only controls what's set to be used with it (Home Assistant: **Settings → Voice assistants → Expose**).
+- **Buttons on the info bar.** In **Settings → Home Assistant → Info bar buttons**, set up to four buttons. For each, pick what it does (a light, switch or helper such as Movie lighting goes on and off; a scene or script runs, so a script can do anything you like) and give it a name. Then add the ones you want in **Appearance → Info bar buttons**, where they're listed by name. Press one over live TV or a film and it happens.
+- **Search your home.** Search for a light, switch, scene or script by name ("christmas", "kitchen") and a **Home** row shows the ones that match, with what each is doing. Press OK to switch one on or off, or to run a scene or script.
+

@@ -2,6 +2,9 @@ package io.github.petebutty.viewarr.ui.common
 
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ButtonDefaults
@@ -20,10 +23,13 @@ fun Button(
     /** A little smaller (the title page's Play / Resume, beside its round buttons: 2026-11-18). */
     compact: Boolean = false,
     content: @Composable RowScope.() -> Unit,
-) = androidx.tv.material3.Button(
+) {
+    // (The highlight: the fill and the rotating glow ring every highlighted thing has. 2026-12-02.)
+    var focused by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.tv.material3.Button(
     onClick = if (onLongClick != null) HeldOk.guard(onClick) else onClick,
     onLongClick = onLongClick,
-    modifier = modifier.tap(enabled, onLongClick, onClick),
+    modifier = modifier.onFocusChanged { focused = it.isFocused }.glowHighlight(focused && enabled, io.github.petebutty.viewarr.ui.theme.Tokens.PillShape).tap(enabled, onLongClick, onClick),
     enabled = enabled,
     contentPadding = if (compact) androidx.compose.foundation.layout.PaddingValues(start = 14.dp, end = 18.dp, top = 5.dp, bottom = 5.dp) else ButtonDefaults.ContentPadding,
     colors = ButtonDefaults.colors(
@@ -33,4 +39,5 @@ fun Button(
         pressedContentColor = AppColors.OnAccent,
     ),
     content = content,
-)
+    )
+}

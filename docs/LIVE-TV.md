@@ -45,6 +45,7 @@ What the guide shows:
 - **Channel numbers**, **Channel logos** and **Episode numbers** ("S15E4") can each be turned on or off.
 - **Catch-up icons**: the replay icon on programmes and channel names, channel names only, beside the highlighted channel only, or off. Catch-up still works with it off.
 - **Channel rows**: how many channels fit on screen (10, 12, 9 or 8). This one is in **Settings → Advanced → Screen & sizes**.
+- **Channel order**: by channel number, or by name from A to Z. The channel list and Up / Down follow it; Live now keeps its own order (what's on first). It's in the guide's **Customise** pop-up, under **Layout**.
 - **End of a list**: past the last channel, jump to the other end or stop. This one is in **Settings → Live TV → Customise**.
 
 The rest are in **Settings → Appearance → TV guide**.
@@ -55,7 +56,7 @@ The rest are in **Settings → Appearance → TV guide**.
 
 Press **Left** on what's on now to see your channel groups. Moving through them changes the guide behind as you go. **OK** picks one and takes you back into the guide. **Left** again brings the main menu.
 
-**Hold OK** on a group for **↕ Move** (then Up / Down, and OK or Back to put it down) or **✕ Hide from this list**; ★ Favourites and All channels can be hidden the same way. Hidden groups gather at the end under **Hidden groups**; OK on one shows it again. Don't want that row? Turn off **Settings → Menu & navigation → Hidden groups row**, and hold OK on any group → **Show hidden groups** instead. Hiding only takes it out of the list: its channels stay in All channels, by number and in links. Your order and hidden groups are kept for each Live TV source. *(0.28.1 and later.)*
+**Hold OK** on a group for **↕ Move** (then Up / Down, and OK or Back to put it down) or **✕ Hide from this list**; ★ Favourites and All channels can be hidden the same way. Hidden groups gather at the end under **Hidden groups**; OK on one shows it again. Don't want that row? Turn off **Settings → Navigation & notifications → Hidden groups row**, and hold OK on any group → **Show hidden groups** instead. Hiding only takes it out of the list: its channels stay in All channels, by number and in links. Your order and hidden groups are kept for each Live TV source. *(0.28.1 and later.)*
 
 Don't need **All channels**? Hide it in **Settings → Live TV → "All channels" group**. The groups then start with your own, and the guide opens on the first of them.
 
@@ -101,6 +102,8 @@ Without the plugin, reports stay on the TV (the last 50, for two weeks) and the 
 ### Guide refresh
 
 The guide is fetched again from your server while Viewarr is open, and when it starts. Choose how often in **Settings → Advanced → TV guide data → TV guide refresh**: every 2, 4, 8 or 12 hours, once a day, or **Only when I ask**.
+
+While the app is closed, the guide is also kept up to date in the background, so it's there straight away when you open it: early in the morning (between 3 and 6 am) if it's more than 6 hours old, or at any time if it's more than a day old. Not on a phone or tablet, and not with **Only when I ask**.
 
 To refresh now, use **Settings → Refresh channels & guide**.
 
@@ -242,7 +245,7 @@ To record, your Dispatcharr user needs **DVR access: Manage** (Dispatcharr → U
 
 Set a reminder from the hold-OK menu in the guide, from search, or with **Remind me** on a game. Games with a reminder set show 🔔.
 
-Reminder pop-ups are **off** until you turn them on, in **Settings → Menu & navigation → Notifications**: switch on **Notifications**, then **Reminders**. **Remind me** there sets how early it comes up: when it starts, or 2, 5, 10 or 15 minutes before. *(0.29.0 and later.)*
+Reminder pop-ups are **off** until you turn them on, in **Settings → Navigation & notifications → Notifications**: switch on **Notifications**, then **Reminders**. **Remind me** there sets how early it comes up: when it starts, or 2, 5, 10 or 15 minutes before. *(0.29.0 and later.)*
 
 ## Multi-view
 
@@ -318,7 +321,7 @@ Viewarr finds where each game is on by itself: first your own TV guide (a progra
 
 With the **Viewarr plugin** installed on Dispatcharr (optional), games also show their UK channel weeks ahead, including Amazon Prime and club TV, and the whole house shares one set of listings.
 
-**Score alerts** *(0.29.0 and later)*: goals, kick-offs, half-time and results as a banner, in the news ticker, or both. No team has alerts to start with: choose them in **Settings → Sports → Score alerts** (followed or not), and switch on **Notifications** in Settings → Menu & navigation. See [Settings](SETTINGS.md#sports). With the Viewarr plugin the server checks the scores for the whole house; without it, each TV checks ESPN while your games are on and Viewarr is running. The built-in **Live scores** feed in the news ticker works the same way.
+**Score alerts** *(0.29.0 and later)*: goals, kick-offs, half-time and results as a banner, in the news ticker, or both. No team has alerts to start with: choose them in **Settings → Sports → Score alerts** (followed or not), and switch on **Notifications** in Settings → Navigation & notifications. See [Settings](SETTINGS.md#sports). With the Viewarr plugin the server checks the scores for the whole house; without it, each TV checks ESPN while your games are on and Viewarr is running. The built-in **Live scores** feed in the news ticker works the same way.
 
 If your provider has channels for the clubs themselves (for example "BOLTON WANDERERS" or "SPFL - HIBS FC", in a football group), an English, Scottish or Welsh league or cup game that's on none of your other channels points at the home club's channel, or the away club's, marked "(club stream)". That's how the Saturday 3pm games are shown abroad. Televised games come first in each row; games not on UK TV follow them.
 

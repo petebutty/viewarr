@@ -84,9 +84,10 @@ fun ReportScreen(onClose: () -> Unit) {
             Text(if (noteMode) "Send a note" else "Send a report", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val c = code
             if (c != null) {
-                // (VR- codes are on the 3-day host; VC- is the backup host, which keeps files: still locked, only the developer can open it.)
-                Text(if (c.startsWith("VC-")) "Sent (to the backup host, which keeps it; it's locked so only the developer can read it). Share this code in Discord:"
-                    else "Sent. Share this code in Discord so the developer can read it (it's deleted after 3 days):", fontSize = 15.sp, color = AppColors.TextSecondary)
+                // (The code's letter is its host. One keeps files for good; the rest delete them themselves. Locked either way.)
+                val kept = io.github.petebutty.viewarr.data.report.ReportSender.HOSTS.firstOrNull { c.startsWith("V${it.mark}-") }?.keeps == true
+                Text(if (kept) "Sent (to a backup host, which keeps it; it's locked so only the developer can read it). Share this code in Discord, capitals as shown:"
+                    else "Sent. Share this code in Discord so the developer can read it, capitals as shown (the host deletes it by itself):", fontSize = 15.sp, color = AppColors.TextSecondary)
                 Text(c, fontSize = 44.sp, fontWeight = FontWeight.Bold, color = AppColors.Accent, modifier = Modifier.padding(vertical = 8.dp), maxLines = 1, softWrap = false)
                 MenuItem(text = "Done", selected = false, onClick = onClose, modifier = Modifier.focusRequester(first))
                 return@Column
@@ -142,7 +143,7 @@ fun ReportScreen(onClose: () -> Unit) {
                         scope.launch {
                             // Built again now with the note in it (a note: no log at all).
                             val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ReportSender.build(context, kinds, note.ifBlank { null }, names, withLog = !noteMode) }
-                            ReportSender.send(r, context).onSuccess { code = it }.onFailure { error = it.message ?: "Couldn't send it" }
+                            ReportSender.send(r, context, withSettings = !noteMode).onSuccess { code = it }.onFailure { error = it.message ?: "Couldn't send it" }
                             sending = false
                         }
                     })

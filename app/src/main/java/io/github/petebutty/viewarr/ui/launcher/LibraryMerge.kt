@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -546,7 +547,7 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(cols),
                         state = gridState,
-                        modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds().graphicsLayer { translationY = glide.floatValue }
+                        modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds().graphicsLayer { translationY = glide.floatValue } // (top = 20 dp below: room for a grown poster, MediaScreen's grid)
                             .focusProperties {
                                 enter = {
                                     val on = gridState.layoutInfo.visibleItemsInfo.map { it.index }.filter { it < count }
@@ -555,7 +556,7 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
                                 }
                             }
                             .focusGroup(),
-                        contentPadding = PaddingValues(start = 48.dp, end = if (letters) 12.dp else 48.dp, top = 4.dp, bottom = 60.dp),
+                        contentPadding = PaddingValues(start = 48.dp, end = if (letters) 12.dp else 48.dp, top = 20.dp, bottom = 60.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -577,7 +578,7 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
                                         else -> false
                                     }
                                 }
-                            if (item != null) Box { PosterCard(item = item, modifier = mod, fill = true, onLongClick = { menuFor = item }, onClick = {
+                            if (item != null) Box { PosterCard(item = item, modifier = mod.then(io.github.petebutty.viewarr.ui.common.hiddenAboveTop(gridState, i) { glide.floatValue }), fill = true, onLongClick = { menuFor = item }, onClick = {
                                 val show = item.type == MediaType.Show
                                 movies.closeTitlePages(); shows.closeTitlePages()
                                 (if (show) shows else movies).open(item)

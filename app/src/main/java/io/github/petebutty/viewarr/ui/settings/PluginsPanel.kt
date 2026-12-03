@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.settings
 
+import androidx.compose.foundation.layout.offset
 import io.github.petebutty.viewarr.ui.common.touchFocusable
 import io.github.petebutty.viewarr.ui.theme.appBackground
 
@@ -154,7 +155,7 @@ fun PluginsSettingsScreen(onBack: () -> Unit, vm: PluginsViewModel = hiltViewMod
                 ui.problem?.let { Text(it, fontSize = 14.sp, color = AppColors.TextSecondary, modifier = Modifier.focusRequester(firstFocus).touchFocusable()) }
                 if (!ui.loading && ui.problem == null) {
                     Text("Installed", fontSize = 13.sp, color = AppColors.Accent, modifier = Modifier.padding(start = 12.dp, bottom = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp).weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)) { // (glow room)
                         items(ui.installed, key = { it.key }) { p ->
                             MenuItem(
                                 text = p.name,
@@ -213,7 +214,7 @@ private val LocalFocusMemory = androidx.compose.runtime.staticCompositionLocalOf
 
 @Composable
 private fun PluginDetail(p: InstalledPlugin, storeEntry: StorePlugin?, vm: PluginsViewModel, activity: List<io.github.petebutty.viewarr.data.sync.ActivityItem> = emptyList()) {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
+    LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp), verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 40.dp)) { // (glow room)
         item(key = "head") {
             Column(Modifier.padding(start = 4.dp, bottom = 8.dp)) {
                 Text(p.name, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -333,7 +334,7 @@ internal fun textProblem(f: PluginField, typed: String): String? = when {
 @Composable
 private fun StoreList(store: List<StorePlugin>, vm: PluginsViewModel) {
     val sorted = store.sortedWith(compareBy({ it.status == "installed" }, { -(it.downloads ?: 0) }))
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
+    LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp), verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 40.dp)) { // (glow room)
         item(key = "note") {
             Text("Plugins run code on your Dispatcharr server: install ones you trust. ✓ marks a signed, official repository.",
                 fontSize = 13.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))

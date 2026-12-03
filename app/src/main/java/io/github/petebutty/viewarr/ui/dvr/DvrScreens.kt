@@ -1,6 +1,7 @@
 package io.github.petebutty.viewarr.ui.dvr
 
 
+import androidx.compose.foundation.layout.offset
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
@@ -591,7 +592,7 @@ fun RecordingsScreen(
                     fontSize = 15.sp, color = AppColors.TextPrimary,
                 )
                 allowed == null && recordings.isEmpty() -> Text("Loading…", color = AppColors.TextSecondary)
-                else -> LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 110.dp)) {
+                else -> LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp), state = listState, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 110.dp)) { // (glow room)
                     // (Bottom 110 as Music and Movies: the music mini player covers the bottom of the screen.)
                     items(rows.size, key = { i -> rowKey(rows[i]) ?: when (val r = rows[i]) {
                         is DvrRow.Header -> "h-${r.text}"

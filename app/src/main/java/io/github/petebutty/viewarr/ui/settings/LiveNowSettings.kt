@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.settings
 
+import androidx.compose.foundation.layout.offset
 import io.github.petebutty.viewarr.ui.common.typeOnTap
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -221,7 +222,7 @@ private fun LiveNowAddScreen(live: LiveNowViewModel, onAdd: (LiveNowPick) -> Uni
                     }
                 }
                 if (searching) Text("Searching…", fontSize = 13.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(top = 6.dp))
-                LazyColumn(Modifier.padding(top = 6.dp), state = listState, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
+                LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp).padding(top = 6.dp), state = listState, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 40.dp)) { // (glow room)
                     items(sportRows, key = { "s-$it" }) { name ->
                         val id = "s-$name"
                         val added = LiveNowPicks.sport(name).key in inList

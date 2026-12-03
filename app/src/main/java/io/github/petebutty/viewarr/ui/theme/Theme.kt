@@ -66,8 +66,9 @@ data class Palette(val main: Color, val highlight: Color, val transparency: Floa
     /** Settings → Appearance → Info bar size / Preview cards. */
     // (On a touch screen both are drawn bigger, finger-sized: TouchScreen.controls. A TV: unchanged.)
     // (2026-12-01: every size a step down. Small (0.72) was still big, so Normal sits below it; Large and Extra large
-    // are near what Small and Compact were.)
-    val infoBarScale get() = floatArrayOf(0.62f, 0.55f, 0.48f, 0.75f, 0.9f)[opt(UiOpts.INFOBAR_SIZE).coerceIn(0, 4)] * io.github.petebutty.viewarr.ui.common.TouchScreen.controls
+    // are near what Small and Compact were. 2026-12-02: Large and Extra large up a step each: with the fade style the
+    // bar read as very small on anything below Extra large.)
+    val infoBarScale get() = floatArrayOf(0.62f, 0.55f, 0.48f, 0.85f, 1f)[opt(UiOpts.INFOBAR_SIZE).coerceIn(0, 4)] * io.github.petebutty.viewarr.ui.common.TouchScreen.controls
     /** A library poster's width (dp): Small matches the rows' posters. */
     /** Settings → Appearance → Posters → Row cards: wide pictures in the rows instead of posters. */
     val wideRows get() = opt(UiOpts.ROW_CARDS) == 1
@@ -82,7 +83,12 @@ data class Palette(val main: Color, val highlight: Color, val transparency: Floa
     /** Rows: the opacity of posters that aren't highlighted (Settings → Appearance → Posters → Other posters faded). */
     val posterDimAlpha get() = 1f - 0.1f * opt(UiOpts.POSTER_DIM).coerceIn(0, 10)
     /** Rows: how much the highlighted poster grows (1 = not at all). */
-    val posterZoom get() = floatArrayOf(1.06f, 1f, 1.12f)[opt(UiOpts.POSTER_ZOOM).coerceIn(0, 2)]
+    /** Settings → Appearance → Posters → Highlight zoom, a slider: Off (0) to 30% (6) in 5% steps. Until it's moved, the
+     *  old three-way choice carries over (Slight → 5%, Off → off, More → 10%). */
+    val highlightZoomStep get() = opts[UiOpts.HIGHLIGHT_ZOOM]?.coerceIn(0, 6)
+        ?: opts[UiOpts.POSTER_ZOOM]?.let { intArrayOf(1, 0, 2)[it.coerceIn(0, 2)] } ?: UiOpts.defaults[UiOpts.HIGHLIGHT_ZOOM] ?: 1
+    /** How much the highlighted poster or tile grows (1 = not at all). */
+    val posterZoom get() = 1f + 0.05f * highlightZoomStep
     val cardScale get() = floatArrayOf(1f, 0.8f, 0.65f, 1.15f)[opt(UiOpts.CARD_SIZE).coerceIn(0, 3)]
     /** Player controls (seek bar area and buttons) scale: Medium, Small, Large (the original size). */
     // (One size now: the bar's buttons and seek bar at what was "Medium"; the whole bar is sized by Info bar size, which
@@ -159,6 +165,11 @@ object LiveColours {
         "Deep forest" to Color(0xFF10301F), "Grey slate" to Color(0xFF2E2E36), "Aubergine" to Color(0xFF3A1D33),
         "OLED black" to Color(0xFF000000), "Ocean blue" to Color(0xFF173F80), "Sky blue" to Color(0xFF2357B0),
     )
+    /** The place in [list] of the shade nearest [c] (a Viewarr colour chosen before these lists: the same shade). */
+    fun nearest(list: List<Pair<String, Color>>, c: Color): Int = list.indices.minByOrNull { i ->
+        val o = list[i].second
+        (o.red - c.red) * (o.red - c.red) + (o.green - c.green) * (o.green - c.green) + (o.blue - c.blue) * (o.blue - c.blue)
+    } ?: 0
     /** How a background colour looks in the guide (its programmes are drawn a little lighter than it): its dot. */
     fun backgroundDot(c: Color): Color = androidx.compose.ui.graphics.lerp(c, Color.White, 0.12f)
     val accents: List<Pair<String, Color>> = listOf(
@@ -518,6 +529,8 @@ object UiOpts {
     const val POSTER_DIM = "poster_dim"
     /** Rows: the highlighted poster grows a little. */
     const val POSTER_ZOOM = "poster_zoom"
+    /** Highlight zoom as a slider (replaces [POSTER_ZOOM], 2026-12-03): Palette.highlightZoomStep. */
+    const val HIGHLIGHT_ZOOM = "highlight_zoom"
     /** Live TV's info bar (the banner over the picture): channel number, S·E, quality badges. */
     const val BANNER_NUMBER = "banner_number"
     const val BANNER_EPISODE = "banner_episode"
@@ -560,6 +573,10 @@ object UiOpts {
     const val STILL_WATCHING = "still_watching"
     /** Settings → Playback → Watch progress → Send plays to Trakt: On (0, the default) or Off (data/sync/WatchSource). */
     const val SEND_TO_TRAKT = "send_to_trakt"
+    /** Continue watching: films too (On, 1) or TV shows only (Off, 0, to start with). ui/media/ContinueList. */
+    const val CONTINUE_FILMS = "continue_films"
+    /** Settings → Live TV → TV guide → Channel order: By number (0) or By name, A to Z (1). GuideOrder. */
+    const val GUIDE_ORDER = "guide_order"
     /** Settings → Remote buttons → Other buttons → Ignore doubled presses: Off (0, to start with) or On (1). KeyBounce. */
     const val KEY_BOUNCE = "key_bounce"
     const val LOW_MEMORY = "low_memory"
@@ -572,6 +589,7 @@ object UiOpts {
         // the app to choose. (On, a tester's channel changes waited while the app counted lines and chose around them.)
         BEST_SOURCE to 1,
         POSTER_DIM to 2, // (20% faded to start: 2026-11-18)
+        HIGHLIGHT_ZOOM to 2, // (10% to start: 2026-12-03, it was about 5%)
         // (The Viewarr look: light glass, as "Info bar: glass" Light was.)
         POPUP_GLASS to 2,
         PANEL_SEE to 2, // (20% see-through)
@@ -613,6 +631,8 @@ object UiOpts {
         MENU_HINTS to listOf("On", "Off"),
         MUSIC_LRCLIB to listOf("Off", "On"),
         SEND_TO_TRAKT to listOf("On", "Off"),
+        CONTINUE_FILMS to listOf("Off", "On"),
+        GUIDE_ORDER to listOf("By number", "By name (A to Z)"),
         KEY_BOUNCE to listOf("Off", "On"),
         MUSIC_VIS to listOf("Bars", "Mirrored bars", "Wave", "Dots", "Off"),
         MUSIC_SAVER to listOf("After 2 minutes", "After 5 minutes", "After 10 minutes", "Off"),
@@ -669,6 +689,7 @@ object UiOpts {
         GUIDE_SHADE to listOf("On", "Off"),
         POSTER_DIM to listOf("Off", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"),
         POSTER_ZOOM to listOf("Slight", "Off", "More"),
+        HIGHLIGHT_ZOOM to listOf("Off", "5%", "10%", "15%", "20%", "25%", "30%"),
         BANNER_NUMBER to listOf("On", "Off"),
         BANNER_EPISODE to listOf("On", "Off"),
         BANNER_BADGES to listOf("HD · FHD · 4K", "720p · 1080p · 2160p", "Off"),

@@ -272,25 +272,21 @@ fun GuideScreen(
 
         if (channels.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    when (val s = sync) {
-                        is SyncState.Running -> s.message
-                        is SyncState.Failed -> s.message
-                        // (Where to fix it, not just that it's empty. UI review, Tier 2.)
-                        SyncState.Idle -> "No channels yet. Add a live TV source in Settings → Accounts & sources."
-                    },
-                    color = AppColors.TextSecondary,
-                    fontSize = 14.sp,
-                )
+                // (Where to fix it, not just that it's empty. UI review, Tier 2. Loading: says so, with a moving bar.)
+                val none = noChannelsText(sync)
+                if (none != null) Text(none, color = AppColors.TextSecondary, fontSize = 14.sp)
+                else GuideLoadingNote((sync as? SyncState.Running)?.message ?: "Loading channels…")
             }
             return@Column
         }
 
+        // (Channels in, programmes not yet: a note over the empty grid saying so, with the count as they come.)
+        Box(Modifier.fillMaxWidth().weight(1f)) {
         GuideGrid(
             listState = listState, cursorState = cursorState, channels = channels, programs = programs,
             recordedByChannel = recordedByChannel, playingChannelId = playingChannelId, playingCatchupRowId = playingCatchupRowId,
             now = now, sync = sync, serverUrl = serverUrl, textMeasurer = textMeasurer,
-            modifier = Modifier.fillMaxWidth().weight(1f),
+            modifier = Modifier.fillMaxSize(),
             // By finger (tablets, phones). A tap puts the highlight on that channel and programme; a tap on the one
             // already highlighted is OK (play it, or its options), as a second press would be. A long press is hold
             // OK on it. Dragging moves the guide itself: the channels up and down, the timeline left and right, half
@@ -309,6 +305,10 @@ fun GuideScreen(
             onDragRows = { vm.moveVertical(it) },
             onDragTime = { vm.touchShift(it) },
         )
+        // (Only while loading: an update running, or the first moments. Channels with no listings at all don't keep it up.)
+        val starting = stillStarting()
+        if (programs.isEmpty() && (sync is SyncState.Running || starting)) GuideLoadingNote((sync as? SyncState.Running)?.message ?: "Loading TV guide…", Modifier.align(Alignment.Center))
+        }
         // Settings → Appearance → News ticker → In the TV guide.
         if (Ticker.inGuide) NewsTicker(Modifier.fillMaxWidth().padding(top = 6.dp))
     }

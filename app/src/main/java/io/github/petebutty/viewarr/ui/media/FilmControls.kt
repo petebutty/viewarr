@@ -59,7 +59,8 @@ private fun filmAll(canSwitch: Boolean): List<PlayerButton> =
         // (Previous / Next episode: extras for shows, each only when there is one. Episodes: only with more to come.)
         if (NextUp.previous != null) PlayerButton.PrevEpisode else null, if (NextUp.episode != null) PlayerButton.NextEpisode else null,
         if (NextUp.upcoming.isNotEmpty()) PlayerButton.Episodes else null,
-        PlayerButton.Sync, PlayerButton.Sleep, PlayerButton.Movies, PlayerButton.Shows, PlayerButton.Recordings,
+        PlayerButton.Sync, PlayerButton.Sleep, if (io.github.petebutty.viewarr.data.homeassistant.HaQuickSwitch.ready(1)) PlayerButton.Ha1 else null, if (io.github.petebutty.viewarr.data.homeassistant.HaQuickSwitch.ready(2)) PlayerButton.Ha2 else null,
+        if (io.github.petebutty.viewarr.data.homeassistant.HaQuickSwitch.ready(3)) PlayerButton.Ha3 else null, if (io.github.petebutty.viewarr.data.homeassistant.HaQuickSwitch.ready(4)) PlayerButton.Ha4 else null, PlayerButton.Movies, PlayerButton.Shows, PlayerButton.Recordings,
         PlayerButton.Search, PlayerButton.Transparency, PlayerButton.BarStyle, PlayerButton.TvSettings, PlayerButton.Settings,
     )
 
@@ -103,6 +104,7 @@ fun pressFilmButton(
         PlayerButton.PrevEpisode -> { menu.open = false; NextUp.playPrevious() }
         PlayerButton.NextEpisode -> { menu.open = false; NextUp.play() }
         PlayerButton.Sync -> { menu.open = false; panels.syncOpen = true; return false }
+        PlayerButton.Ha1, PlayerButton.Ha2, PlayerButton.Ha3, PlayerButton.Ha4 -> io.github.petebutty.viewarr.data.homeassistant.HaQuickSwitch.press(b.name.last().digitToInt())
         PlayerButton.Sleep -> SleepTimer.cycle(
             (p.durationMs - p.positionMs).takeIf { it > 0 }?.let { System.currentTimeMillis() + it },
         )

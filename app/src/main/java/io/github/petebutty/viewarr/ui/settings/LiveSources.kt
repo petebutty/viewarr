@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.settings
 
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -164,7 +165,7 @@ private fun GroupsDialog(vm: LiveSourcesViewModel, onClose: () -> Unit) {
                 MenuItem(text = "Hide all", selected = false, onClick = { hidden = all.map { it.first }.toSet() }, modifier = Modifier.weight(1f))
             }
             if (all.isEmpty()) Text("No groups yet: they're listed once the source has loaded.", fontSize = 13.sp, color = AppColors.TextSecondary)
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp).heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(1.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)) { // (glow room)
                 items(all.size) { i ->
                     val (name, count) = all[i]
                     val on = name !in hidden

@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.settings
 
+import androidx.compose.foundation.layout.offset
 import io.github.petebutty.viewarr.ui.common.typeOnTap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -254,7 +255,7 @@ fun SportsSettingsScreen(onBack: () -> Unit, vm: SportsViewModel = hiltViewModel
         Row(Modifier.fillMaxSize().padding(horizontal = Tokens.Gutter, vertical = 40.dp)) {
             // (Below the live TV window when one is up, as SettingsPage.)
             Column(Modifier.width(300.dp).fillMaxHeight().padding(top = if (SettingsLayout.belowPreview) 170.dp else 0.dp)
-                .verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                .offset(x = (-10).dp, y = (-10).dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 10.dp, end = 10.dp, top = 10.dp)) {
                 Text("Settings", fontSize = 14.sp, color = AppColors.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("Sports", fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, modifier = Modifier.padding(bottom = 16.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
@@ -308,7 +309,7 @@ fun SportsSettingsScreen(onBack: () -> Unit, vm: SportsViewModel = hiltViewModel
                     }
                 }
                 if (searching) Text("Searching…", fontSize = 13.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(top = 6.dp))
-                LazyColumn(Modifier.padding(top = 6.dp), state = listState, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
+                LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp).padding(top = 6.dp), state = listState, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 40.dp)) { // (glow room)
                     if (results.isNotEmpty()) item(key = "h-res") { Header(heading) }
                     // A league with no teams found (or ESPN not answering): said, not an empty space.
                     if (results.isEmpty() && !searching && heading.endsWith(": teams")) item(key = "none") {

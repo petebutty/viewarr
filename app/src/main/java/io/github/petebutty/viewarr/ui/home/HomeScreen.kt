@@ -1731,6 +1731,8 @@ private fun rememberInfoBarRows(hs: HomeState): List<OsdRow> {
     // ---- The rows under the info bars (Settings → Appearance → Info bar & controls → Rows under the info bar): built
     // here for live TV, and for the film players (shared through PlayerBridge.filmRows). Down from the buttons.
     val localWatchEntries by moviesVm.localWatch.rowEntries.collectAsStateWithLifecycle()
+    val continueShowList by showsVm.continueList.collectAsStateWithLifecycle()
+    val continueFilmList by moviesVm.continueList.collectAsStateWithLifecycle()
     val traktMovies by moviesVm.traktContinue.collectAsStateWithLifecycle()
     val traktShows by showsVm.traktContinue.collectAsStateWithLifecycle()
     val groupChannels by vm.channels.collectAsStateWithLifecycle()
@@ -1744,8 +1746,7 @@ private fun rememberInfoBarRows(hs: HomeState): List<OsdRow> {
     // What the chosen rows need, fetched once the controls are up (or a film is playing).
     LaunchedEffect(hs.osdVisible, VodHost.active, wantedKinds) {
         if (!hs.osdVisible && !VodHost.active) return@LaunchedEffect
-        if (wantedKinds.any { it == RowKind.CONTINUE || it == RowKind.CONTINUE_SERVERS }) { moviesVm.loadContinue(MediaType.Movie); showsVm.loadContinue(MediaType.Show) }
-        if (wantedKinds.any { it == RowKind.CONTINUE || it == RowKind.CONTINUE_TRAKT }) showsVm.loadTraktContinue(MediaType.Show) // (shows only: see traktContinue)
+        if (RowKind.CONTINUE in wantedKinds) { showsVm.loadContinueList(MediaType.Show); if (io.github.petebutty.viewarr.ui.media.ContinueList.filmsOn) moviesVm.loadContinueList(MediaType.Movie) }
         if (RowKind.RECENTLY_ADDED in wantedKinds) { moviesVm.loadRecent(MediaType.Movie); showsVm.loadRecent(MediaType.Show) }
         if (RowKind.WATCHLIST in wantedKinds) { moviesVm.load(MediaType.Movie); showsVm.load(MediaType.Show) }
     }
@@ -1779,19 +1780,12 @@ private fun rememberInfoBarRows(hs: HomeState): List<OsdRow> {
         fun notPlaying(l: List<MediaItem>) = playingWatch?.let { w ->
             l.filterNot { it.type == w.type && ((w.tmdbId != null && it.tmdbId == w.tmdbId) || (w.imdbId != null && it.imdbId == w.imdbId)) }
         } ?: l
-        // (Settings → Home page & menu → Continue watching from: each server, IPTV and Trakt on or off.)
-        val cf = io.github.petebutty.viewarr.ui.media.ContinueFrom
-        val iptv = if (!cf.on(cf.IPTV)) emptyList() else notPlaying(mixTitles(moviesVm.localWatch.continueItems(MediaType.Movie, localWatchEntries), moviesVm.localWatch.continueItems(MediaType.Show, localWatchEntries)))
-        val servers = notPlaying(mixTitles(continueMovies.orEmpty(), continueShows.orEmpty())).filter { cf.on(cf.ofItem(it)) }
-        val traktAll = if (!cf.on(cf.TRAKT)) emptyList() else notPlaying(mixTitles(traktMovies.orEmpty(), traktShows.orEmpty()))
         val row = when (kind) {
             RowKind.NEXT -> return null
             // The film / show playing's page: its recommendations.
             RowKind.SIMILAR -> OsdRow("More like this", (if (showsVm.playing.value != null) showsVm else moviesVm).similarToPlaying().take(20).map { titleCard(it) })
-            RowKind.CONTINUE -> OsdRow("Continue watching", io.github.petebutty.viewarr.ui.media.continueInOrder(servers, iptv, traktAll) { moviesVm.finishedFilm(it) }.distinctBy { it.tmdbId?.let { id -> "${it.type}:$id" } ?: it.key }.take(25).map { titleCard(it, resume = true) })
-            RowKind.CONTINUE_IPTV -> OsdRow("Continue watching on IPTV", iptv.map { titleCard(it, resume = true) })
-            RowKind.CONTINUE_TRAKT -> OsdRow("Continue watching on Trakt", traktAll.map { titleCard(it, resume = true) })
-            RowKind.CONTINUE_SERVERS -> OsdRow("Continue watching on your servers", servers.map { titleCard(it, resume = true) })
+            // (One list, the same everywhere: ContinueList.)
+            RowKind.CONTINUE -> OsdRow("Continue watching", notPlaying(io.github.petebutty.viewarr.ui.media.ContinueList.together(continueShowList, continueFilmList)).take(25).map { titleCard(it, resume = true) })
             RowKind.RECENT_CHANNELS -> OsdRow("Recent channels", remote.recentChannels.filter { film || it != playing?.id }.mapNotNull { allChannels[it] }.take(15).map { channelCard(it, "rc", chNow, film) })
             RowKind.FAVOURITES -> OsdRow("Favourite channels", allChannels.values.filter { it.uuid in favsNow }.sortedBy { it.number ?: Double.MAX_VALUE }.take(40).map { channelCard(it, "fav", chNow, film) })
             RowKind.ON_NOW -> OsdRow("On now" + (playing?.groupName?.let { " in $it" } ?: ""), groupChannels.filter { it.id != playing?.id }.take(40).map { channelCard(it, "on", chNow) })
@@ -1839,7 +1833,7 @@ private fun rememberInfoBarRows(hs: HomeState): List<OsdRow> {
         return row.takeIf { it.items.isNotEmpty() }
     }
     val infoRowsStamp = listOf(liveKinds, filmKinds, remote.recentChannels, playing?.id, allChannels, programs, ownStamp, favsNow, groupChannels,
-        continueMovies, continueShows, recentMovies, recentShows, traktMovies, traktShows, localWatchEntries, dvrRecordings, movieMenuRows, showMenuRows, now, session?.serverUrl, VodHost.active, playingWatch,
+        continueMovies, continueShows, recentMovies, recentShows, traktMovies, traktShows, continueShowList, continueFilmList, localWatchEntries, dvrRecordings, movieMenuRows, showMenuRows, now, session?.serverUrl, VodHost.active, playingWatch,
         upPictures, liveCast, castPick, castFilms, titleCasts)
     // (Looked up one at a time, as the info bar opens on a channel; each programme once: the guide remembers the answer.)
     LaunchedEffect(hs.osdVisible, playing?.id, programs, ownStamp) {
@@ -1848,7 +1842,8 @@ private fun rememberInfoBarRows(hs: HomeState): List<OsdRow> {
         val t = System.currentTimeMillis()
         // (The guide's own picture for that showing first; none: one looked up by the programme's name, as the guide's
         // top panel does. A row of the channel's logo six times over said nothing. 2026-12-01.)
-        suspend fun look(p: GuideProgram) = runCatching { vm.pictureFor(p) ?: vm.artFor(p.title) }.getOrNull().orEmpty()
+        // (Stopped part-way, the bar closing or the channel changing, isn't "no picture": that was kept for the whole run.)
+        suspend fun look(p: GuideProgram) = runCatching { vm.pictureFor(p) ?: vm.artFor(p.title) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull().orEmpty()
         if (liveKinds.contains(RowKind.COMING_UP)) {
             val found = HashMap<Long, String>()
             for (p in hs.programsOf(c).filter { it.startTime > t && it.image == null }.sortedBy { it.startTime }.take(12)) {
@@ -1890,14 +1885,14 @@ private fun rememberInfoBarRows(hs: HomeState): List<OsdRow> {
     }
     LaunchedEffect(hs.osdVisible, VodHost.active) { if (!hs.osdVisible && !VodHost.active) castPick = null }
     // The film or show playing: its cast, once per title (only with the Cast row switched on for films & shows).
-    LaunchedEffect(VodHost.active, playingWatch?.tmdbId, playingWatch?.type) {
+    LaunchedEffect(VodHost.active, playingWatch?.tmdbId, playingWatch?.type, filmKinds.contains(RowKind.CAST)) {
         val w = playingWatch ?: return@LaunchedEffect
         val id = w.tmdbId ?: return@LaunchedEffect
         if (!filmKinds.contains(RowKind.CAST)) return@LaunchedEffect
         val show = w.type == MediaType.Show
         val k = (if (show) "tv:" else "movie:") + id
         if (k in titleCasts) return@LaunchedEffect
-        titleCasts = titleCasts + (k to runCatching { vm.titleCastFor(show, id) }.getOrDefault(emptyList()))
+        titleCasts = titleCasts + (k to runCatching { vm.titleCastFor(show, id) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList()))
     }
     // Built only while they can be seen (the live controls up, or a film playing): every channel card looks up what's on,
     // which was being done every 30 s for rows nobody could see.

@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.settings
 
+import androidx.compose.foundation.layout.offset
 import io.github.petebutty.viewarr.ui.theme.appBackground
 
 import androidx.activity.compose.BackHandler
@@ -84,7 +85,7 @@ fun HomeRowsSettingsScreen(onBack: () -> Unit, startMine: Boolean = false) {
             // (Below the live TV window when one is up, as SettingsPage.)
             // (Scrolls: the Continue watching from list can be long with several servers.)
             Column(Modifier.width(300.dp).fillMaxHeight().padding(top = if (SettingsLayout.belowPreview) 170.dp else 0.dp)
-                .verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                .offset(x = (-10).dp, y = (-10).dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 10.dp, end = 10.dp, top = 10.dp)) {
                 Text("Settings", fontSize = 14.sp, color = AppColors.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("Home page & menu", fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, modifier = Modifier.padding(bottom = 20.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 listOf(MediaType.Movie to "Movies", MediaType.Show to "Shows").forEachIndexed { i, (t, label) ->
@@ -141,23 +142,7 @@ fun HomeRowsSettingsScreen(onBack: () -> Unit, startMine: Boolean = false) {
                     "Netflix, Prime Video and the other networks' rows from your addons, on the Movies and Shows pages too. Off: only on each network's own page in the menu.",
                     fontSize = 12.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(horizontal = 12.dp),
                 )
-                // Continue watching, server by server (Movies, Shows, My Library and the info bar's row).
-                val showsVm: MediaViewModel = hiltViewModel(key = "media-${MediaType.Show.name}")
-                val appearance: AppearanceViewModel = hiltViewModel()
-                val cf = io.github.petebutty.viewarr.ui.media.ContinueFrom
-                val fromServers by mediaVm.continueSources.collectAsStateWithLifecycle()
-                val fromShows by showsVm.continueSources.collectAsStateWithLifecycle()
-                val sources = (fromServers + fromShows + cf.IPTV + cf.TRAKT).distinct()
-                Spacer(Modifier.height(18.dp))
-                Text("Continue watching from", fontSize = 14.sp, color = AppColors.Accent, modifier = Modifier.padding(start = 12.dp, bottom = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                sources.forEach { src ->
-                    val on = cf.on(src)
-                    OnOffRow(src, on, carry, onBack, compact = true) { appearance.setTitlePart(cf.key(src), !on) }
-                }
-                Text(
-                    "Off: that server's (or IPTV's, or Trakt's) films and episodes you're part way through leave Continue watching everywhere.",
-                    fontSize = 12.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(horizontal = 12.dp),
-                )
+                // (Continue watching's one setting, Include films, is under Playback → Watch history in both apps.)
             }
             Spacer(Modifier.width(40.dp))
             // Same view model as the Films / Shows page, so the rows are shared and changes show there at once.
@@ -252,7 +237,7 @@ private fun RowsEditor(type: MediaType, carry: Carry) {
             fontSize = 14.sp, color = if (moving != null) AppColors.Accent else AppColors.TextSecondary,
             modifier = Modifier.padding(top = 26.dp, bottom = 14.dp, start = 4.dp),
         )
-        LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
+        LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 40.dp)) { // (glow room)
             // The menu's library list (Movies / Shows → Right): on / off, order and names.
             if (libs.isNotEmpty()) item(key = "libs-head") { SectionHead("Libraries", first = true) }
             itemsIndexed(libs, key = { _, it -> "lib:" + it.first.key }) { i, (lib, hidden) ->
@@ -358,7 +343,7 @@ private fun MyLibraryEditor(carry: Carry) {
             fontSize = 14.sp, color = if (moving != null) AppColors.Accent else AppColors.TextSecondary,
             modifier = Modifier.padding(top = 26.dp, bottom = 14.dp, start = 4.dp),
         )
-        LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
+        LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 40.dp)) { // (glow room)
             itemsIndexed(rows, key = { _, it -> it.key }) { i, e ->
                 val fr = focus.getOrPut(e.key) { FocusRequester() }
                 val carried = e.key == moving

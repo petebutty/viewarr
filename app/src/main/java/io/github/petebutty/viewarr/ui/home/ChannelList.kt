@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package io.github.petebutty.viewarr.ui.home
 
+import androidx.compose.foundation.layout.offset
 import io.github.petebutty.viewarr.ui.common.touchFocusable
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import io.github.petebutty.viewarr.ui.common.followingSetting
@@ -120,9 +121,12 @@ internal fun ChannelListOverlay(
         awaitFrame()
         runCatching { returnFocus.requestFocus() }
     }
-    val programs by vm.programs.collectAsStateWithLifecycle()
+    // (The list's own programmes, for the rows round its highlight: GuideViewModel.listPrograms.)
+    val programs by vm.listPrograms.collectAsStateWithLifecycle()
     val groupId by vm.groupId.collectAsStateWithLifecycle()
     val start = channels.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
+    LaunchedEffect(start, channels.size) { if (channels.isNotEmpty()) vm.listAt(focusedV ?: start) }
+    LaunchedEffect(focusedV) { focusedV?.let { vm.listAt(it) } }
     // Settings → Live TV → TV guide → End of a list: 1 jumps to the other end on a fresh press, 2 stops.
     val ends = if (AppColors.palette.opt(UiOpts.LIST_ENDS) == 0) 1 else 2
     // (Opening: the highlighted channel at the top of the list.)
@@ -187,7 +191,7 @@ internal fun ChannelListOverlay(
             }
         }
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides remember(gentle) { gentle.followingSetting() }) {
-        LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp), state = listState, verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)) { // (glow room)
             // (One copy of the channels for the count, the keys and the rows: see GuideScreen.)
             val list = channels
             val count = list.size
@@ -341,7 +345,7 @@ internal fun ChannelPrograms(
             when {
                 list == null -> Text("Loading…", fontSize = 13.sp, color = AppColors.TextSecondary, modifier = placeholder)
                 list.isEmpty() -> Text("No programme information for this channel.", fontSize = 13.sp, color = AppColors.TextSecondary, modifier = placeholder)
-                else -> LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                else -> LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp), state = state, verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)) { // (glow room)
                     items(list.size, key = { list[it].rowId }) { i ->
                         val p = list[i]
                         val live = p.startTime <= now && p.endTime > now

@@ -33,6 +33,9 @@ internal class RowSlide(private val state: LazyListState, private val scope: Cor
     private val glide = mutableFloatStateOf(0f)
     private var job: Job? = null
 
+    /** For each card: not drawn while it's left of the row's start (the one before the highlighted one). */
+    fun item(index: Int): Modifier = io.github.petebutty.viewarr.ui.common.hiddenLeftOfStart(state, index) { glide.floatValue }
+
     /** The highlighted card's index (-1: the row doesn't have the highlight). */
     var focused = -1
 

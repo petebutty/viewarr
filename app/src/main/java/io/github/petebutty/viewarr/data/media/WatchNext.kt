@@ -8,6 +8,7 @@ import androidx.tvprovider.media.tv.WatchNextProgram
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -15,7 +16,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The TV home screen's "Watch Next" row: Viewarr's Continue watching (Plex On Deck, Jellyfin / Emby resume) as cards
+ * The TV home screen's "Watch Next" row: Continue watching, the same list as in the app (ContinueList), as cards
  * with progress. Picking a card opens that title in Viewarr ([DeepLink]). Refreshed when the app starts and after
  * something is watched; cards for things no longer in progress are removed.
  */
@@ -24,6 +25,8 @@ class WatchNext @Inject constructor(
     @ApplicationContext private val context: Context,
     private val catalog: CatalogRepository,
     private val followed: FollowedShows,
+    private val local: io.github.petebutty.viewarr.data.local.LocalWatchStore,
+    private val rowLayouts: io.github.petebutty.viewarr.data.settings.RowLayoutStore,
 ) {
     private val lock = Mutex()
 
@@ -32,11 +35,20 @@ class WatchNext @Inject constructor(
         // the log with "Failed to find provider info for android.media.tv": 2026-11-27.)
         if (io.github.petebutty.viewarr.BuildConfig.MOBILE) return@withLock
         runCatching {
-            val items = MediaType.entries.flatMap { t -> runCatching { catalog.continueWatching(t) }.getOrDefault(emptyList()) }
-            // New episodes of shows you follow (FollowedShows), after what you're part way through; not a show that's
-            // already there.
-            val fresh = followed.playNextCards().filter { n -> items.none { it.key == n.key } }
-            publish(items + fresh)
+            // Continue watching, the same list as in the app (ContinueList, 2026-12-02): Trakt when connected, else
+            // your servers; TV shows, films too with Settings' switch on; dropped shows left out.
+            val dropped = runCatching { rowLayouts.droppedShows.first() }.getOrDefault(emptyList())
+            fun gone(i: MediaItem) = i.type == MediaType.Show && dropped.any { (k, title) ->
+                k == (i.tmdbId?.let { "tmdb:$it" } ?: i.imdbId?.let { "imdb:$it" } ?: "title:" + i.title.lowercase()) || title.equals(i.title, ignoreCase = true) }
+            fun finished(i: MediaItem) = (i.progress ?: 0f) >= io.github.petebutty.viewarr.data.sync.WatchSource.WATCHED_AT ||
+                (i.type == MediaType.Movie && catalog.traktWatchedMovie(i)) ||
+                (i.type == MediaType.Show && i.nextSeason != null && i.nextEpisode != null && (i.nextSeason to i.nextEpisode) in catalog.traktEpisodesOf(i))
+            suspend fun one(t: MediaType) = io.github.petebutty.viewarr.ui.media.ContinueList.build(t,
+                runCatching { catalog.traktContinue(t) }.getOrDefault(emptyList()), runCatching { catalog.traktPaused(t) }.getOrDefault(emptyList()),
+                runCatching { catalog.continueWatching(t) }.getOrDefault(emptyList()), local.continueItems(t),
+                if (t == MediaType.Show) followed.playNextCards(always = true) else emptyList(), ::finished).filterNot(::gone)
+            val films = if (io.github.petebutty.viewarr.ui.media.ContinueList.filmsOn) one(MediaType.Movie) else emptyList()
+            publish(io.github.petebutty.viewarr.ui.media.ContinueList.together(one(MediaType.Show), films))
         }.onFailure { Log.w(TAG, "watch next refresh failed: $it") }
     }
 

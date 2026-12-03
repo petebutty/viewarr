@@ -23,8 +23,8 @@ import javax.crypto.spec.SecretKeySpec
 /**
  * Settings → Troubleshooting → Send a report: what this box and Viewarr were doing (device details and the last part
  * of Viewarr's own log), with passwords, keys, tokens, addresses and names taken out, locked with the developer's
- * public key (only the matching private key, kept off this app, can open it), uploaded to a free file host that deletes
- * it after 72 hours, and a short code returned for the tester to share (e.g. "VR-mhdij5").
+ * public key (only the matching private key, kept off this app, can open it), uploaded to a free file host (HOSTS: the
+ * first that takes it), and a short code returned for the tester to share (e.g. "VT-mhdij"; its letter is the host).
  */
 object ReportSender {
     // Where the developer is told a report was sent (a push notification; only the code, version and box model go
@@ -85,16 +85,14 @@ object ReportSender {
      * TV's settings goes up first and its line is added under the settings heading, so the developer can load the
      * tester's exact settings (SettingsShare). Left out if that upload fails. ([build] stays as it was: no uploads.)
      */
-    suspend fun send(report: String, context: Context? = null): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun send(report: String, context: Context? = null, withSettings: Boolean = true): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val withCode = context?.let { io.github.petebutty.viewarr.data.sync.SettingsShare.share(it).getOrNull() }
+            // (A note goes with nothing else, as its screen says: no settings code.)
+            val withCode = context?.takeIf { withSettings }?.let { io.github.petebutty.viewarr.data.sync.SettingsShare.share(it).getOrNull() }
                 ?.let { code -> withSettingsCode(report, code) } ?: report
             val blob = lock(withCode).toByteArray()
-            upload("https://litterbox.catbox.moe/resources/internals/api.php", mapOf("reqtype" to "fileupload", "time" to "72h"), blob)
-                ?.let { "VR-" + it.substringAfterLast('/').substringBefore('.') }
-                ?: upload("https://catbox.moe/user/api.php", mapOf("reqtype" to "fileupload"), blob)
-                    ?.let { "VC-" + it.substringAfterLast('/').substringBefore('.') }
-                ?: error("Couldn't upload the report (no internet, or the file host is down)")
+            val (host, id) = uploadAny(blob, "report.txt") ?: error("Couldn't upload the report (no internet, or the file hosts are down)")
+            "V${host.mark}-$id"
         }.onSuccess { code -> notify(code) }
     }
 
@@ -220,18 +218,44 @@ object ReportSender {
         return b64(json.toByteArray())
     }
 
-    /** A multipart form upload; the file's address, or null. (Settings codes upload their copy through this too.) */
-    internal fun upload(url: String, fields: Map<String, String>, file: ByteArray, name: String = "report.txt"): String? = runCatching {
+    /**
+     * A free file host a report or settings code can go to: its letter in the code ("VT-…"), where to upload, the
+     * form's extra fields and file field, whether it keeps files for good, and where a file is read back from.
+     */
+    internal class FileHost(
+        val mark: Char, val url: String, val fields: Map<String, String> = emptyMap(), val field: String = "file",
+        val keeps: Boolean = false, val post: Boolean = false, val file: (id: String, name: String) -> String,
+    )
+
+    // Tried in this order. One host being down, or blocked on someone's connection, must not stop a report
+    // (2026-12-02: the 72-hour host refused every upload and a tester's connection blocked the backup). The ones that
+    // delete files themselves go first; the 72-hour host is last until it takes uploads again.
+    internal val HOSTS = listOf(
+        FileHost('T', "https://temp.sh/upload", post = true) { id, name -> "https://temp.sh/$id/$name" },
+        FileHost('X', "https://x0.at") { id, _ -> "https://x0.at/$id.txt" },
+        FileHost('C', "https://catbox.moe/user/api.php", mapOf("reqtype" to "fileupload"), "fileToUpload", keeps = true) { id, _ -> "https://files.catbox.moe/$id.txt" },
+        FileHost('R', "https://litterbox.catbox.moe/resources/internals/api.php", mapOf("reqtype" to "fileupload", "time" to "72h"), "fileToUpload") { id, _ -> "https://litter.catbox.moe/$id.txt" },
+    )
+
+    /** [file] on the first host that takes it, and its id there; null if none did. */
+    internal fun uploadAny(file: ByteArray, name: String): Pair<FileHost, String>? = HOSTS.firstNotNullOfOrNull { h ->
+        val id = upload(h.url, h.fields, file, name, h.field)?.let { runCatching { URL(it).path }.getOrNull() }
+            ?.trim('/')?.substringBefore('/')?.substringBefore('.')
+        id?.takeIf { it.length in 3..16 && it.all(Char::isLetterOrDigit) }?.let { h to it }
+    }
+
+    /** A multipart form upload; the file's address, or null. */
+    private fun upload(url: String, fields: Map<String, String>, file: ByteArray, name: String, field: String): String? = runCatching {
         val boundary = "viewarr" + System.nanoTime()
         val c = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"; doOutput = true; connectTimeout = 15_000; readTimeout = 30_000
+            requestMethod = "POST"; doOutput = true; connectTimeout = 10_000; readTimeout = 30_000
             setRequestProperty("User-Agent", "Viewarr-report/1")
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
         }
         c.outputStream.use { o ->
             fun w(s: String) = o.write(s.toByteArray())
             fields.forEach { (k, v) -> w("--$boundary\r\nContent-Disposition: form-data; name=\"$k\"\r\n\r\n$v\r\n") }
-            w("--$boundary\r\nContent-Disposition: form-data; name=\"fileToUpload\"; filename=\"$name\"\r\nContent-Type: text/plain\r\n\r\n")
+            w("--$boundary\r\nContent-Disposition: form-data; name=\"$field\"; filename=\"$name\"\r\nContent-Type: text/plain\r\n\r\n")
             o.write(file)
             w("\r\n--$boundary--\r\n")
         }

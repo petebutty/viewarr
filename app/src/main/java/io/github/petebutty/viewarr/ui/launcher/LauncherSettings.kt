@@ -218,7 +218,7 @@ private fun LauncherSettingsBody(session: Session?, onSignOut: () -> Unit, miniU
                 Text(it, fontSize = 13.sp, color = AppColors.Accent, modifier = Modifier.padding(top = 2.dp))
             }
             Spacer(Modifier.height(14.dp))
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.offset(x = (-10).dp, y = (-10).dp).verticalScroll(rememberScrollState()).padding(start = 10.dp, end = 10.dp, top = 10.dp).padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 entries.forEach { e ->
                     MenuItem(text = e.title, selected = false, onClick = { returnTo = e.key; open = e.key },
                         modifier = Modifier.focusRequester(req(e.key)).onFocusChanged { if (it.isFocused) about = e.about })

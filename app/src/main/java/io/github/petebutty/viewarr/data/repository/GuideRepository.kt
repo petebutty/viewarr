@@ -296,16 +296,19 @@ class GuideRepository @Inject constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeGroups() = _db.flatMapLatest { it.guideDao().observeGroups() }
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun observeChannels(groupId: Int?) = _db.flatMapLatest { it.guideDao().observeChannels(groupId) }
+    // (Settings → Live TV → TV guide → Channel order: by number, or by name A to Z (2026-12-02). The list and the
+    // guide's rows use the same order, so a row's programmes stay with its channel.)
+    private val dbAndOrder = kotlinx.coroutines.flow.combine(_db, GuideOrder.byName, ::Pair)
+    fun observeChannels(groupId: Int?) = dbAndOrder.flatMapLatest { (db, n) -> db.guideDao().observeChannels(groupId, n) }
     /** [everyChannel]: hidden event channels too (Live now: the plugin or the guide says something's on them). */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeChannelsIn(uuids: List<String>, ordered: Boolean = false, everyChannel: Boolean = false) =
-        _db.flatMapLatest { it.guideDao().observeChannelsIn(uuids, orderOf(uuids, ordered), everyChannel) }
+        dbAndOrder.flatMapLatest { (db, n) -> db.guideDao().observeChannelsIn(uuids, orderOf(uuids, ordered), everyChannel, n) }
     /** [uuids] as an order for the list queries ("|a|b|…|"); empty: channel order. */
     private fun orderOf(uuids: List<String>, ordered: Boolean) = if (ordered) uuids.joinToString("|", "|", "|") else ""
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeProgramBlockIn(uuids: List<String>, offset: Int, count: Int, start: Long, end: Long, ordered: Boolean = false, everyChannel: Boolean = false) =
-        _db.flatMapLatest { it.guideDao().observeProgramBlockIn(uuids, orderOf(uuids, ordered), everyChannel, offset, count, start, end) }
+        dbAndOrder.flatMapLatest { (db, n) -> db.guideDao().observeProgramBlockIn(uuids, orderOf(uuids, ordered), everyChannel, offset, count, start, end, n) }
     /** Every channel, hidden event channels too (see [hiddenEventIds]): for finding one by id, never for a list. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeAllChannels() = _db.flatMapLatest { it.guideDao().observeAllChannels() }
@@ -412,7 +415,7 @@ class GuideRepository @Inject constructor(
     }
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeProgramBlock(groupId: Int?, offset: Int, count: Int, start: Long, end: Long) =
-        _db.flatMapLatest { it.guideDao().observeProgramBlock(groupId, offset, count, start, end) }
+        dbAndOrder.flatMapLatest { (db, n) -> db.guideDao().observeProgramBlock(groupId, offset, count, start, end, n) }
 
     // ---- Groups you've hidden (per source): their channels and guide aren't stored at all.
 
@@ -454,6 +457,8 @@ class GuideRepository @Inject constructor(
         Log.i("Guide", "switching to source ${id.hashCode()}")
         prefs.edit().putString(KEY_SOURCE, id).apply()
         _db.value = dbs.get(id)
+        // (Kept by programme row, and each source has its own rows: another source showed the last one's pictures and guides.)
+        noImage.clear(); foundImages.clear(); guideRows = null
         _favourites.value = loadFavourites()
         _groupOrder.value = loadGroupOrder()
         _menuHiddenGroups.value = loadMenuHidden()
@@ -763,6 +768,7 @@ class GuideRepository @Inject constructor(
             // All in one go: the old guide stays on screen until the new one is complete (it was cleared first and
             // filled bit by bit, empty meanwhile, and left empty if the download failed), and the guide screens are
             // told once, not after every batch. Providers without a guide still work: channels just show their names.
+            val hadGuide = dao.programCountFrom(now) > 0
             db.withTransaction {
                 dao.clearPrograms()
                 dao.clearChannels()
@@ -776,7 +782,7 @@ class GuideRepository @Inject constructor(
                         total += batch.size
                         _sync.value = SyncState.Running("Loading TV guide… %,d programmes".format(total))
                     }
-                }.onFailure { if (it is CancellationException) throw it }
+                }.onFailure { if (it is CancellationException) throw it; if (hadGuide) throw GuideKept(it) }
                 dao.useUuidWhereGuideMissing()
             }
             prefs.edit().putLong(k(KEY_LAST_SYNC), now).putLong(k(KEY_SYNCED_FROM), now - back).apply()
@@ -785,6 +791,8 @@ class GuideRepository @Inject constructor(
         } catch (e: CancellationException) {
             _sync.value = SyncState.Idle // (stopped part-way: the "Updating…" note mustn't stay up)
             throw e
+        } catch (e: GuideKept) {
+            _sync.value = SyncState.Failed("Couldn't load the TV guide (${e.cause?.message ?: "no answer"}); the last one is kept.")
         } catch (e: Exception) {
             _sync.value = SyncState.Failed("Couldn't update channels from your provider: ${e.message ?: e.javaClass.simpleName}")
         }
@@ -826,6 +834,7 @@ class GuideRepository @Inject constructor(
             val guide = session.m3uEpg ?: playlist.guideUrl
             var total = 0
             // (In one go, as for IPTV providers: the old guide stays until the new one is complete.)
+            val hadGuide = dao.programCountFrom(now) > 0
             db.withTransaction {
                 dao.clearPrograms()
                 dao.clearChannels()
@@ -842,7 +851,7 @@ class GuideRepository @Inject constructor(
                             total += batch.size
                             _sync.value = SyncState.Running("Loading TV guide… %,d programmes".format(total))
                         }
-                    }.onFailure { if (it is CancellationException) throw it }
+                    }.onFailure { if (it is CancellationException) throw it; if (hadGuide) throw GuideKept(it) }
                 }
             }
             prefs.edit().putLong(k(KEY_LAST_SYNC), now).putLong(k(KEY_SYNCED_FROM), now - LOOKBACK_MS).apply()
@@ -851,6 +860,8 @@ class GuideRepository @Inject constructor(
         } catch (e: CancellationException) {
             _sync.value = SyncState.Idle // (stopped part-way: the "Updating…" note mustn't stay up)
             throw e
+        } catch (e: GuideKept) {
+            _sync.value = SyncState.Failed("Couldn't load the TV guide (${e.cause?.message ?: "no answer"}); the last one is kept.")
         } catch (e: Exception) {
             _sync.value = SyncState.Failed("Couldn't load your playlist: ${e.message ?: e.javaClass.simpleName}")
         }
@@ -865,6 +876,12 @@ class GuideRepository @Inject constructor(
     /** One of Dispatcharr's guides (an EPGData row): for the "Choose the right guide" picker. */
     data class GuideRow(val id: Int, val name: String, val tvgId: String, val sourceId: Int?)
     private var guideRows: Pair<Long, List<GuideRow>>? = null
+    /**
+     * The guide download failed with a guide still in hand: thrown out of the update so nothing of it is saved and the
+     * last guide stays (it was wiped, or left part-filled, and marked as fresh). A provider with no guide at all, or
+     * whose last one has run out, isn't held up: its channels are saved as before.
+     */
+    private class GuideKept(cause: Throwable) : Exception(cause)
 
     /**
      * Every guide Dispatcharr knows, streamed (the list endpoint has no search and no paging: ~28,000 rows here), kept
@@ -1198,4 +1215,10 @@ class GuideRepository @Inject constructor(
         const val EVENT_AHEAD_MS = 24 * 3_600_000L
         const val EVENT_TICK_MS = 5 * 60_000L
     }
+}
+
+
+/** Settings → Live TV → TV guide → Channel order: true = by name (A to Z), else by number. Set from the look (MainActivity). */
+object GuideOrder {
+    val byName = kotlinx.coroutines.flow.MutableStateFlow(false)
 }

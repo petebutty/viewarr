@@ -37,7 +37,7 @@ Previewarr opens on its home screen. From the top:
 - **Search**, **Settings (⚙)** and the clock, top right.
 - The highlighted title's **name, details and story**, with its artwork faded in behind them in the top-right corner. Stay on a title for a moment and its **trailer** plays there (turn trailers on or off in **Settings → Playback → Trailers**).
 - **A row of tiles** (see below).
-- **Rows of films and shows**: **Play next**, **Recently added**, **Upcoming episodes**, then a row for each of your streaming services.
+- **Rows of films and shows**: **Continue watching**, **Recently added**, **Upcoming episodes**, then a row for each of your streaming services.
 
 Cards are wide (16:9), with the title written over the picture, and a bar showing how far through you are on anything part-watched. A soft glow turns round the card you've highlighted.
 
@@ -70,7 +70,7 @@ Hidden tiles come back in **Settings → Home screen tiles**, where OK switches 
 
 ### The rows
 
-- **Play next**: the shows you're part-way through, most recently watched first (from Plex, Jellyfin / Emby or Trakt), then new episodes of shows you've been watching. One card a show.
+- **Continue watching**: the episode you're part way through or the next one, one card a show, newest first (see [Films & shows](FILMS-AND-SHOWS.md#continue-watching)). Hold OK on a card for **Remove from Continue watching** or **Drop show**.
 - **Recently added**: what's new on your servers.
 - **Upcoming episodes**: episodes on their way for your shows.
 - A row shows only when it has something in it.
@@ -109,7 +109,7 @@ Going to the TV's home screen or into standby lets the channel go, and it picks 
 
 **Opening straight into live TV:** **Settings → Live TV → App opens on**: **Home screen** (as standard), **TV guide**, or **Last channel, full screen**. It applies each time you open Previewarr; Back still comes to the home screen.
 
-**The guide's colours:** **Settings → Appearance → TV guide colours**: **Background colour**, **Accent colour** (progress bars, times) and **Selection colour** (the highlighted programme and channel: the accent, soft white or a colour of its own). They're only used in the guide; the rest of Previewarr keeps its look. The lists stay open while you try colours; **Back** closes them.
+**Colours:** **Settings → Appearance → Live TV**: **Background colour** and **Highlight colour** (used everywhere) and **Selection colour** (the guide's highlighted programme and channel: the highlight, soft white or a colour of its own). The same three, and the same list, as Viewarr. The lists stay open while you try colours; **Back** closes them.
 
 **The info bar's glass:** the **Transparency** button on the live TV info bar has **Info bar & pop-ups** (how see-through it is) and **Glass colour** (a tint for the info bar, the channel list and pop-ups).
 

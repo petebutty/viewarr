@@ -353,7 +353,7 @@ private fun tourPages(): List<TourPage> = listOf(
     },
     TourPage(
         "Make it yours",
-        "Settings has it all: Appearance for fonts, text size, the glass and its colour. Menu & navigation for what the menu lists. Remote buttons changes what every button does. Sports follows your teams. Search is the remote's search button or Search in the menu. You can see this tour again in Settings → About.",
+        "Settings has it all: Appearance for fonts, text size, the glass and its colour. Navigation & notifications for what the menu lists and what pops up by itself. Remote buttons changes what every button does. Sports follows your teams. Search is the remote's search button or Search in the menu. You can see this tour again in Settings → About.",
     ) { pulse, _ ->
         Column(Modifier.align(Alignment.Center), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             listOf("Appearance" to "Fonts, glass, colours, the menu", "Remote buttons" to "Every button, your way", "Sports" to "Your teams' games and channels",

@@ -1,5 +1,7 @@
 package io.github.petebutty.viewarr.ui.settings
 
+import androidx.compose.foundation.layout.offset
+import io.github.petebutty.viewarr.ui.common.glowHighlight
 import io.github.petebutty.viewarr.ui.common.followingSetting
 import io.github.petebutty.viewarr.ui.common.popupScroll
 import kotlinx.coroutines.launch
@@ -295,6 +297,15 @@ fun SettingsPage(
     // row used, else the open category, instead of leaving nothing highlighted.
     var pageHasFocus by remember { mutableStateOf(true) }
     var lastRow by remember { mutableStateOf<String?>(null) }
+    // Where that row was, and in which category: a row that takes itself out of the list (a followed show unfollowed)
+    // hands the highlight to the row now in its place, instead of it dropping back to the categories (2026-12-02).
+    var lastRowAt by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var lastRowIn by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(currentKeys) {
+        val gone = lastRow ?: return@LaunchedEffect
+        if (gone in currentKeys || choosing != null || currentKeys.isEmpty() || lastRowIn != categories.getOrNull(category)?.name) return@LaunchedEffect
+        refocusAt = lastRowAt; refocus = gone
+    }
     // (Not while a pop-up has the screen: then when it closes.)
     val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(pageHasFocus, choosing, windowFocused) {
@@ -310,7 +321,7 @@ fun SettingsPage(
                 Text("Settings", fontSize = 14.sp, color = AppColors.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(title, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, modifier = Modifier.padding(bottom = 20.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // Scrolls: Remote buttons has more sections (every button) than fit, and Ch − was cut off the bottom.
-                Column(Modifier.weight(1f).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Column(Modifier.weight(1f).offset(x = (-10).dp, y = (-10).dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 10.dp, end = 10.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 // The "Customise" heading: before the first of the finer sections (or last, while they're closed).
                 val fold: @Composable () -> Unit = {
                     MenuItem(
@@ -330,7 +341,7 @@ fun SettingsPage(
                         modifier = Modifier
                             .focusRequester(catFocus[i])
                             .focusProperties { canFocus = choosing == null }
-                            .onFocusChanged { if (it.isFocused) categoryName = categories[i].name }
+                            .onFocusChanged { if (it.isFocused) { categoryName = categories[i].name; lastRow = null } }
                             // Right: the category's first setting (not the one nearest on screen). Left: back to the
                             // Settings list (it did nothing: the page keeps the remote inside it).
                             .leftGoesBack(onBack)
@@ -391,7 +402,7 @@ fun SettingsPage(
                 // and scrolled the whole page); the dropdown scrolls itself (InlineChoices). Opening one brings it
                 // fully on screen once, below.
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides (if (choosing != null) HoldStill else following)) {
-                LazyColumn(Modifier.stopAt(androidx.compose.ui.focus.FocusDirection.Down), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
+                LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp).stopAt(androidx.compose.ui.focus.FocusDirection.Down), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 40.dp)) { // (glow room)
                     itemsIndexed(c.items, key = { i, _ -> c.name + "/" + keys[i] }) { index, item ->
                         val rowFocusReq = rowFocus.getOrPut(keys[index]) { FocusRequester() }
                         // The row, and its choices opening right under it (a dropdown, as on Windows) when picked.
@@ -408,7 +419,7 @@ fun SettingsPage(
                                 pageScope.launch { kotlinx.coroutines.delay(1_500); moveAnchor = null }
                                 refocus = keys[index]
                             },
-                            onFocused = { lastRow = keys[index] },
+                            onFocused = { lastRow = keys[index]; lastRowAt = index; lastRowIn = c.name },
                         ) {
                             if (moving == item.title) moving = null
                             else if (item.locked != null) Unit
@@ -451,6 +462,8 @@ private fun SettingRow(
         onClick = onClick,
         onLongClick = onLongClick,
         modifier = Modifier.fillMaxWidth().focusRequester(focus).focusProperties { canFocus = enabled }.onFocusChanged { rowFocused = it.isFocused; if (it.isFocused) onFocused() }
+            // (The highlight: the fill and the rotating glow ring, as everywhere outside the TV guide. 2026-12-02.)
+            .glowHighlight(rowFocused && !moving, Tokens.RowShape)
             // The shared way to move a row (UI review Tier 4, 2026-11-17): picked up by hold OK → Move or Right
             // (the Settings lists' shortcut); ▲ ▼ move it; OK, Back, Left or Right put it down.
             // (Not a locked row: another setting decides it, so it can't be moved either.)

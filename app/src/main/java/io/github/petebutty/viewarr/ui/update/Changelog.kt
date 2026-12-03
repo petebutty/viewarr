@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.update
 
+import androidx.compose.foundation.layout.offset
 import io.github.petebutty.viewarr.ui.common.touchFocusable
 import android.content.Context
 import androidx.compose.foundation.background
@@ -137,7 +138,7 @@ fun ChangelogHost() {
                     if (versions.isEmpty()) {
                         Text("The changelog isn't in this build.", fontSize = 14.sp, color = AppColors.TextSecondary)
                         MenuItem(text = "Close", selected = false, onClick = { Changelog.open = false }, modifier = Modifier.focusRequester(firstFocus))
-                    } else LazyColumn(Modifier.stopAt(androidx.compose.ui.focus.FocusDirection.Down), state = listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    } else LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp).stopAt(androidx.compose.ui.focus.FocusDirection.Down), state = listState, verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)) { // (glow room)
                         itemsIndexed(versions, key = { _, v -> v.version }) { i, v ->
                             val current = v.version == BuildConfig.VERSION_NAME
                             MenuItem(

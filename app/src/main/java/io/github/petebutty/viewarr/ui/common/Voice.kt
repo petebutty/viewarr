@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.launch
 
 /**
  * Voice search, listened to inside Viewarr with Android's speech recogniser (Google's on most TVs).
@@ -86,6 +87,7 @@ class VoiceSearch internal constructor(private val context: Context) {
 fun rememberVoiceSearch(onResult: (String) -> Unit, onKeyboard: () -> Unit, partial: Boolean = false): VoiceSearch {
     val context = LocalContext.current
     val result by rememberUpdatedState(onResult)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val keyboard by rememberUpdatedState(onKeyboard)
     val voice = remember { VoiceSearch(context) }
     voice.partial = partial
@@ -122,7 +124,17 @@ fun rememberVoiceSearch(onResult: (String) -> Unit, onKeyboard: () -> Unit, part
                 voice.listening = false
                 voice.level = 0f
                 val said = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
-                if (said.isNotEmpty()) { voice.heard = said; result(said) }
+                if (said.isNotEmpty()) {
+                    voice.heard = said
+                    // A home command ("Christmas lights on", "turn off the kitchen lights") with Home Assistant linked on
+                    // this box: Home Assistant's voice assistant gets it first; its reply shows, and it's not searched for.
+                    // Anything it doesn't understand is a search as before. (2026-12-03.)
+                    val ha = io.github.petebutty.viewarr.data.homeassistant.HaStore.config.value
+                    if (ha.ready && HomeCommand.looksLike(said)) scope.launch {
+                        val reply = io.github.petebutty.viewarr.data.homeassistant.HaClient.converse(ha, said)
+                        if (reply != null) Toast.makeText(context, reply, Toast.LENGTH_SHORT).show() else result(said)
+                    } else result(said)
+                }
                 else Toast.makeText(context, "Didn't catch that. Press the mic and try again.", Toast.LENGTH_SHORT).show()
             }
             override fun onPartialResults(partialResults: Bundle?) {
@@ -138,4 +150,15 @@ fun rememberVoiceSearch(onResult: (String) -> Unit, onKeyboard: () -> Unit, part
         }
     }
     return voice
+}
+
+/**
+ * Words that sound like an instruction for the house rather than something to watch: ending in "on" / "off", or starting
+ * "turn", "switch", "dim", "brighten", "set", "open", "close", "lock" or "unlock". Only these go to Home Assistant, so
+ * an ordinary search isn't sent there (or held up).
+ */
+internal object HomeCommand {
+    private val ending = Regex("""\b(on|off)[.!]?$""", RegexOption.IGNORE_CASE)
+    private val starting = Regex("""^(please\s+)?(turn|switch|dim|brighten|set|open|close|lock|unlock)\b""", RegexOption.IGNORE_CASE)
+    fun looksLike(said: String): Boolean { val s = said.trim(); return ending.containsMatchIn(s) || starting.containsMatchIn(s) }
 }

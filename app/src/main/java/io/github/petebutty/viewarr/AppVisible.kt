@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.first
 object AppVisible {
     // (Previewarr Mobile starts "off screen": a background job starting the app does nothing until it's opened.)
     val visible = MutableStateFlow(!BuildConfig.MOBILE)
+    /** Really on screen now (an activity started and not stopped); false in a process a background job started. */
+    @Volatile var onScreen = false
 
     /** Previewarr Mobile: back once the app is on screen again (at once if it is). The TV apps: at once. */
     suspend fun await() {

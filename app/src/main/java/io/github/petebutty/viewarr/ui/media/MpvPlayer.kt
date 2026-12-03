@@ -93,6 +93,7 @@ fun MpvPlayer(
     val settings = LocalPlayback.current
     // Skip intro / credits (Settings → Playback → Episodes), from the server's markers.
     val skip = remember(stream) { IntroSkip() }
+    AskNextTimeout(skip)
     val skipModes by androidx.compose.runtime.rememberUpdatedState(settings.skipIntro to settings.skipCredits)
     // The next episode's countdown over the end of this one (Settings → Playback → Episodes); 0: off.
     val nextCountdown by androidx.compose.runtime.rememberUpdatedState(
@@ -162,7 +163,7 @@ fun MpvPlayer(
                             ended = true
                             onProgress("stopped", (duration * 1000).toLong(), (duration * 1000).toLong())
                             // The next episode known (its countdown not turned down): on to it, not closing.
-                            if (skip.nextAtEnd(NextUp.episode != null, nextCountdown > 0)) NextUp.play() else if (!skip.askAtEnd(NextUp.episode != null, onClose)) onClose()
+                            if (skip.nextAtEnd(NextUp.episode != null, nextCountdown > 0)) NextUp.play() else if (skip.nextAsked) Unit else if (!skip.askAtEnd(NextUp.episode != null, onClose)) onClose()
                         }
                     }
                 }

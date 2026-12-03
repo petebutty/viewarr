@@ -287,9 +287,7 @@ fun playbackCategories(vm: PlaybackSettingsViewModel = hiltViewModel(), opts: Ui
             listOf(
                 // (In the order you'd set them: on, where, when, then the big panel. 2026-11-18: they were muddled.)
                 item("Trailer previews", "When you rest on a poster in Movies or Shows, its trailer plays.", k.TRAILER_PREVIEW, choices<TrailerPreview>(), s.trailerPreview),
-                optItem(opts, "Where trailers play", "In the window at the top of the page, or in the poster itself (it widens to a 16:9 picture and shrinks back when you move on).", io.github.petebutty.viewarr.ui.theme.UiOpts.TRAILER_STYLE),
                 item("Trailer delay", "How long to rest on a poster before its trailer starts.", k.TRAILER_DELAY, choices<TrailerDelay>(), s.trailerDelay),
-                optItem(opts, "Expand trailer after", "Trailers in the poster only: how long it plays in the poster before it grows into the big panel. OK grows it straight away; in the panel OK opens the title page.", io.github.petebutty.viewarr.ui.theme.UiOpts.TRAILER_GROW),
                 item("Trailer sound", "Off plays previews silently. The Trailer button on a title page always has sound.", k.TRAILER_SOUND, choices<TrailerSound>(), s.trailerSound),
             ).map { it.locked(lowLock) },
         ),
@@ -337,7 +335,9 @@ private val PlaybackKeys = PlaybackStore.run {
 }
 private val PlaybackOpts = UiOpts.run {
     // (The next episode countdown's older form, UP_NEXT, too: it's read when the newer one isn't set.)
-    listOf(FILM_TIME_RIGHT, CONTROLS_TIME, SEEK_PREVIEWS, PLAY_ORDER, AFTER_FILM, FILM_BACK, UP_NEXT_S, UP_NEXT, MUSIC_LRCLIB, SEND_TO_TRAKT)
+    listOf(FILM_TIME_RIGHT, CONTROLS_TIME, SEEK_PREVIEWS, PLAY_ORDER, AFTER_FILM, FILM_BACK, UP_NEXT_S, UP_NEXT, MUSIC_LRCLIB, SEND_TO_TRAKT,
+        // (Its Advanced and Streams rows too: Reset left Tunnelled playback on, the one most likely to need undoing.)
+        TUNNEL, AFR_SOUND_DELAY, AWAY_MAX_MBPS, STREAM_SIGNAL)
 }
 
 /** The Playback page's Reset: what it lists back to how a fresh install has it. */

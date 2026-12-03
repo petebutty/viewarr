@@ -244,7 +244,7 @@ private fun HomeRow(
             state = state,
             modifier = Modifier.focusProperties {
                 enter = { if (entryAttached[0] && state.layoutInfo.visibleItemsInfo.any { it.index == entryIndex }) rowEntry else FocusRequester.Default }
-            }.then(glide.modifier(pinned, row.cards.lastIndex, Tokens.Gutter - 8.dp)),
+            }.then(glide.modifier(pinned, row.cards.lastIndex)),
             contentPadding = PaddingValues(start = Tokens.Gutter, end = 48.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             itemsIndexed(row.cards, key = { _, c -> c.key }, contentType = { _, _ -> row.look }) { i, c ->
@@ -253,6 +253,7 @@ private fun HomeRow(
                     onDispose { entryAttached[0] = false }
                 }
                 val m = Modifier
+                    .then(if (pinned) glide.item(i) else Modifier)
                     .then(if (firstRow && i == 0) Modifier.focusRequester(focusRequester) else Modifier)
                     .then(if (i == entryIndex) Modifier.focusRequester(rowEntry) else Modifier)
                     .remembered(mem, page, "home|${row.id}|${c.key}")

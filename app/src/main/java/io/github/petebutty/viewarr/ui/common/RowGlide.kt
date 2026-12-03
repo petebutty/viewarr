@@ -38,6 +38,9 @@ class RowGlide internal constructor(private val state: LazyListState, private va
     private var rowFocused = false
     private var focusedIdx = -1
 
+    /** For each card: not drawn while it's left of the row's start (the one before the highlighted one). */
+    fun item(index: Int): Modifier = hiddenLeftOfStart(state, index) { glide.floatValue }
+
     /** Card [index] took the highlight. */
     fun focused(index: Int) { focusedIdx = index }
 
@@ -61,15 +64,13 @@ class RowGlide internal constructor(private val state: LazyListState, private va
     }
 
     /**
-     * For the LazyRow: [pinned] the highlight stays put (Row alignment not Free); [lastIndex] the last card's index;
-     * [clipStart] nothing drawn left of this (the card before the highlighted one peeking in at the edge).
+     * For the LazyRow: [pinned] the highlight stays put (Row alignment not Free); [lastIndex] the last card's index.
+     * (No line cut at the row's start any more: it cut the highlighted card's grown edge and glow off straight. The
+     * card before the highlighted one is hidden whole instead: [item]. 2026-12-02.)
      */
-    fun modifier(pinned: Boolean, lastIndex: Int, clipStart: Dp): Modifier = if (!pinned) Modifier else Modifier
+    @Suppress("UNUSED_PARAMETER")
+    fun modifier(pinned: Boolean, lastIndex: Int, clipStart: Dp = Dp.Unspecified): Modifier = if (!pinned) Modifier else Modifier
         .onFocusChanged { rowFocused = it.hasFocus }
-        .drawWithContent {
-            val left = clipStart.toPx()
-            clipRect(left = left, top = -size.height, right = size.width * 2, bottom = size.height * 2) { this@drawWithContent.drawContent() }
-        }
         .graphicsLayer { translationX = glide.floatValue }
         // (From the key press, not the focus change: moving the row while focus was changing crashed Movies once.)
         .onPreviewKeyEvent { e ->
@@ -94,4 +95,28 @@ class RowGlide internal constructor(private val state: LazyListState, private va
 fun rememberRowGlide(state: LazyListState): RowGlide {
     val scope = rememberCoroutineScope()
     return remember(state) { RowGlide(state, scope) }
+}
+
+
+/**
+ * A row's card left of the row's start (the card before the highlighted one, or sliding out) isn't drawn, so rows need
+ * no line cut at their start, which cut the highlighted card's grown edge and its glow ring off straight (2026-12-02,
+ * every row). [glide]: the row's slide, in pixels (it's drawn shifted by that).
+ */
+fun hiddenLeftOfStart(state: LazyListState, index: Int, glide: () -> Float = { 0f }): Modifier = Modifier.graphicsLayer {
+    val at = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.offset
+    alpha = if (at != null && at + glide() < -2f) 0f else 1f
+}
+
+/**
+ * A grid's poster at [index], hidden once it starts going up under the grid's top edge: the room left above the first
+ * row (for a grown, glowing poster) otherwise shows a strip of the row scrolled off above. 2026-12-03. [glide]: the
+ * grid's own slide, if it has one.
+ */
+fun hiddenAboveTop(state: androidx.compose.foundation.lazy.grid.LazyGridState, index: Int, glide: () -> Float = { 0f }): Modifier = Modifier.graphicsLayer {
+    val info = state.layoutInfo
+    val at = info.visibleItemsInfo.firstOrNull { it.index == index }?.offset?.y
+    // (Only once it crosses the grid's own top edge, above the room: hidden as soon as it went into the room, the top
+    // row, which sits just inside it, vanished. 2026-12-03.)
+    alpha = if (at != null && at + glide() < info.viewportStartOffset - 2f) 0f else 1f
 }

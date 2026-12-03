@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.media
 
+import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -71,5 +72,10 @@ fun BoxScope.FadedTrailer(item: MediaItem?, active: Boolean, trailers: TrailerRe
         }) {
         TrailerPreview(item = item, active = active, trailers = trailers, onShowing = { showing = it; onShowing(it) },
             modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.35f; scaleY = 1.35f })
+    }
+    // Its Watch and Full screen buttons (HeroTrailer), over the trailer and clear of its faded edges.
+    if (showing && active) Box(Modifier.align(Alignment.TopEnd).padding(top = top)
+        .then(if (fitHeight != null) Modifier.height(fitHeight).aspectRatio(16f / 9f, matchHeightConstraintsFirst = true) else Modifier.fillMaxWidth(0.58f).aspectRatio(16f / 9f))) {
+        TrailerButtons(item, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 40.dp))
     }
 }

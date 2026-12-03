@@ -112,6 +112,8 @@ data class DetailUi(
     val copies: List<LibraryCopy>? = null,
     /** [copies] holds only the home Plex copies that answered first; the full list (every server, IPTV) is coming. */
     val copiesPartial: Boolean = false,
+    /** A show: each place's list of episodes (Plex, Jellyfin / Emby, IPTV) has been asked for and is in. */
+    val episodeListsIn: Boolean = false,
     val hasTrakt: Boolean = false,
     val watchlisted: Boolean = false,
     /** The watchlist in use (Settings → Watchlist) can take this title: the button shows. */
@@ -227,6 +229,9 @@ class MediaViewModel @Inject constructor(
     private var endedNearEnd: WatchTarget? = null
     /** The show whose page was brought back behind the film only to play its next episode ([playNextOf]). */
     private var pageForNext: String? = null
+    /** [item] is the title [w] plays (by its ids; nothing to go by: taken as the same). */
+    private fun sameTitle(w: WatchTarget?, item: MediaItem) = w == null || (w.tmdbId != null && w.tmdbId == item.tmdbId) ||
+        (w.imdbId != null && w.imdbId == item.imdbId) || (w.tmdbId == null && w.imdbId == null)
 
     /**
      * Orders addon streams: within the quality limit before above it, cached (instant) before uncached,
@@ -286,6 +291,8 @@ class MediaViewModel @Inject constructor(
         row.group == "deck" || row.title.startsWith("Continue watching") || row.id.contains("-resume-") || row.id.startsWith("upcoming-")
     /** Films / Shows: Settings → Home rows decides order and which are shown. Search results are left alone. */
     private val layoutType = MutableStateFlow<MediaType?>(null)
+    /** continueList's latest, for the page's rows (declared before them; continueList comes later). */
+    private val continueCopy = MutableStateFlow<List<MediaItem>?>(null)
     /** Each server's / library's Continue watching, for Settings → Home page & menu → Continue watching from. */
     val continueSources = _rows.map { r -> r.rows.mapNotNull { ContinueFrom.ofRow(it) } }
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
@@ -308,9 +315,21 @@ class MediaViewModel @Inject constructor(
      */
     fun finishedFilm(i: MediaItem, fromTrakt: Boolean = false): Boolean = i.type == MediaType.Movie &&
         (filmKeys(i.tmdbId, i.imdbId).any { it in finishedHere.value } || (!fromTrakt && repo.traktWatchedMovie(i)))
+    /**
+     * A show's part-watched episode that's really finished: 80% or more through (the point the app counts as watched;
+     * Jellyfin and Plex keep one up to about 90%, so stopping in the credits left it there), or Trakt has it watched
+     * (watched somewhere else, e.g. on another server). 2026-12-02: a finale watched to the end stayed in Play next.
+     */
+    fun finishedEpisode(i: MediaItem): Boolean {
+        if (i.type != MediaType.Show) return false
+        if ((i.progress ?: 0f) >= io.github.petebutty.viewarr.data.sync.WatchSource.WATCHED_AT) return true
+        val s = i.nextSeason ?: return false
+        val e = i.nextEpisode ?: return false
+        return (s to e) in repo.traktEpisodesOf(i)
+    }
     /** Continue watching as one, from every source: each title once, finished ones out (WatchState.mergeContinue). */
     private fun oneContinue(r: RowsState): RowsState = r.copy(rows = mergeContinue(r.rows,
-        { row -> dropsFrom(row) && !row.id.startsWith("upcoming-") }, { i, trakt -> finishedFilm(i, trakt) }))
+        { row -> dropsFrom(row) && !row.id.startsWith("upcoming-") }, { i, trakt -> finishedFilm(i, trakt) || (!trakt && finishedEpisode(i)) }))
     /** The rows as shown: repeats across servers combined when that's switched on. */
     /**
      * Recordings started and not finished (RecordingProgress), most recently watched first, as cards: the programme
@@ -349,12 +368,8 @@ class MediaViewModel @Inject constructor(
         }
 
     private val shownRows = kotlinx.coroutines.flow.combine(_rows, mergeRows, droppedShows, localWatch.rowEntries, layoutType) { r000, merge, dropped, local, type ->
-        // Continue watching from a server / IPTV switched off (Settings → Home page & menu): that row goes.
-        val r00 = r000.copy(rows = r000.rows.filter { row -> ContinueFrom.ofRow(row)?.let { ContinueFrom.on(it) } != false })
-        // Continue watching (IPTV): kept on the box, so it joins the page's rows here (Movies / Shows, not search).
-        val iptv = type?.takeIf { ContinueFrom.on(ContinueFrom.IPTV) }?.let { t -> localWatch.continueItems(t, local) }.orEmpty()
-        val r0 = if (iptv.isEmpty() || type == null || r00.rows.isEmpty()) r00
-            else r00.copy(rows = listOf(MediaRow("iptv-resume-${type.name}", "Continue watching on IPTV", iptv, group = "deck")) + r00.rows)
+        // (Continue watching is one row from ContinueList now, put in below; IPTV's part of it too. 2026-12-02.)
+        val r0 = r000
         val r = if (dropped.isEmpty()) r0 else r0.copy(rows = r0.rows.map { row ->
             if (dropsFrom(row)) row.copy(items = row.items.filterNot { isDropped(it, dropped) }) else row
         }.filter { it.items.isNotEmpty() || !dropsFrom(it) })
@@ -362,12 +377,16 @@ class MediaViewModel @Inject constructor(
     }.let { rows ->
         // (Again when a film's finished here or Trakt's history changes; combined across servers after, so the
         // merged row keeps the title from the row that won.)
-        kotlinx.coroutines.flow.combine(rows, finishedHere, repo.traktWatchedState, stoppedHere, recordingResume) { (r0, merge), _, _, stopped, recs ->
+        // (continueList is made further down this class, after these rows start being read: its copy here, filled once
+        // it exists. Reading it straight away crashed Previewarr on start, 2026-12-02.)
+        kotlinx.coroutines.flow.combine(kotlinx.coroutines.flow.combine(rows, continueCopy, ::Pair), finishedHere, repo.traktWatchedState, stoppedHere, recordingResume) { (rowsAndMerge, cw), _, _, stopped, recs ->
+            val (r0, merge) = rowsAndMerge
             // Recordings you've started, not finished (Shows page): in Continue watching with everything else.
             val r = if (recs.isEmpty() || layoutType.value != MediaType.Show || r0.rows.isEmpty()) r0
                 else r0.copy(rows = r0.rows + MediaRow("rec-resume-Show", "Continue watching recordings", recs, group = "deck"))
             val one = oneContinue(r)
-            val merged = if (merge) one.copy(rows = io.github.petebutty.viewarr.data.media.mergeRows(one.rows)) else one
+            val merged0 = if (merge) one.copy(rows = io.github.petebutty.viewarr.data.media.mergeRows(one.rows)) else one
+            val merged = withOneContinue(merged0, cw)
             if (stopped.isEmpty()) merged else merged.copy(rows = merged.rows.map { row ->
                 if (row.group != "deck" && !row.title.startsWith("Continue watching")) row
                 else row.copy(items = row.items.withIndex().sortedWith(compareBy(
@@ -377,6 +396,20 @@ class MediaViewModel @Inject constructor(
             // (Sorting and merging the rows off the main thread: profiled at ~0.35 s of it in 12 s of browsing while
             // rows were arriving, which made the poster slides drop frames. 2026-11-19.)
             .flowOn(kotlinx.coroutines.Dispatchers.Default)
+    }
+
+    /**
+     * The page's Continue watching rows (one per server, Trakt's, IPTV's) as the one ContinueList row, where the first
+     * of them was (at the top when there were none). Nothing until the list is in, rather than the old rows first.
+     */
+    private fun withOneContinue(r: RowsState, cw: List<MediaItem>?): RowsState {
+        val type = layoutType.value ?: return r
+        fun isCw(row: MediaRow) = row.group == "deck" && row.id != "rec-resume-Show" && !row.id.startsWith("upcoming-")
+        val at = r.rows.indexOfFirst(::isCw)
+        val rest = r.rows.filterNot(::isCw)
+        if (cw.isNullOrEmpty() || rest.isEmpty() && !r.done) return r.copy(rows = rest)
+        val row = MediaRow("continue-${type.name}", "Continue watching", cw.take(30), group = "deck")
+        return r.copy(rows = rest.toMutableList().apply { add(if (at >= 0) at.coerceAtMost(size) else 0, row) })
     }
 
     /** The key a dropped show is saved under: its TMDB id, else IMDb, else its name. */
@@ -673,7 +706,12 @@ class MediaViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             playing.collect { stream ->
-                playingItem = if (stream != null) playingItem ?: _detail.value?.detail?.item else null
+                // (The title playing: kept while it's still that title. One title taking over from another without a stop,
+                // a second show played with the first in the corner, kept the first; its page then came back for the
+                // second's next episode.)
+                playingItem = if (stream != null) playingItem?.takeIf { sameTitle(stream.watch, it) } ?: _detail.value?.detail?.item else null
+                // (An end noted for the episode this one has taken over from isn't this one's.)
+                if (stream != null && endedNearEnd != null && endedNearEnd != stream.watch) endedNearEnd = null
                 val w = stream?.watch
                 val s = w?.season; val e = w?.episode
                 if (stream == null || w?.type != MediaType.Show || s == null || e == null) {
@@ -901,6 +939,7 @@ class MediaViewModel @Inject constructor(
         if (!force && loaded == type) return
         loaded = type
         layoutType.value = type
+        loadContinueList(type)
         rowsJob?.cancel()
         _rows.value = RowsState(emptyList(), done = false)
         rowsJob = viewModelScope.launch {
@@ -977,7 +1016,8 @@ class MediaViewModel @Inject constructor(
 
     /** Continue watching for this type (every server), for the rows under the info bars; refreshed after 2 min. */
     private val _continueItems = MutableStateFlow<List<MediaItem>?>(null)
-    val continueItems = kotlinx.coroutines.flow.combine(_continueItems, droppedShows) { items, dropped -> items?.filterNot { isDropped(it, dropped) } }
+    val continueItems = kotlinx.coroutines.flow.combine(_continueItems, droppedShows, repo.traktWatchedState) { items, dropped, _ ->
+        items?.filterNot { isDropped(it, dropped) || (!it.key.startsWith("trakt") && finishedEpisode(it)) } }
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
     private var continueAt = 0L
     fun loadContinue(type: MediaType, force: Boolean = false) {
@@ -995,7 +1035,31 @@ class MediaViewModel @Inject constructor(
         if (_traktContinue.value != null && System.currentTimeMillis() - traktContinueAt < 5 * 60_000L) return
         traktContinueAt = System.currentTimeMillis()
         viewModelScope.launch { _traktContinue.value = runCatching { repo.traktContinue(type) }.getOrDefault(emptyList()) }
+        viewModelScope.launch { _traktPaused.value = runCatching { repo.traktPaused(type) }.getOrDefault(emptyList()) }
     }
+
+    /** Trakt's paused points for this type (ContinueList). */
+    private val _traktPaused = MutableStateFlow<List<MediaItem>>(emptyList())
+
+    /** Everything Continue watching needs for this type, asked for once (servers, Trakt). */
+    fun loadContinueList(type: MediaType) { loadContinue(type); loadTraktContinue(type) }
+
+    /**
+     * This type's Continue watching, one list (ContinueList): null until the sources it uses have answered. Dropped
+     * shows, finished ones (80% through, or watched on Trakt) and finished films are left out.
+     */
+    val continueList: kotlinx.coroutines.flow.StateFlow<List<MediaItem>?> = kotlinx.coroutines.flow.combine(
+        kotlinx.coroutines.flow.combine(_continueItems, _traktContinue, _traktPaused, ::Triple),
+        droppedShows, localWatch.rowEntries, repo.traktWatchedState, finishedHere,
+    ) { (servers, trakt, paused), dropped, local, _, _ ->
+        val type = layoutType.value ?: (servers ?: trakt ?: paused).orEmpty().firstOrNull()?.type ?: return@combine null
+        val ready = if (io.github.petebutty.viewarr.data.sync.WatchSource.hasTrakt) trakt != null else servers != null
+        if (!ready) return@combine null
+        ContinueList.build(type, trakt.orEmpty(), paused, servers.orEmpty(), localWatch.continueItems(type, local),
+            if (type == MediaType.Show) newEpisodeCards() else emptyList(),
+            finished = { i -> finishedFilm(i) || finishedEpisode(i) }).filterNot { isDropped(it, dropped) }
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+    init { viewModelScope.launch { continueList.collect { continueCopy.value = it } } }
 
     /** The title playing's "More like this" (its page's recommendations), for the film player's rows. */
     fun similarToPlaying(): List<MediaItem> = _detail.value?.detail?.similar.orEmpty()
@@ -1070,6 +1134,14 @@ class MediaViewModel @Inject constructor(
         librariesFor = type
         viewModelScope.launch { _libraries.value = runCatching { repo.libraries(type) }.getOrDefault(emptyList()) }
     }
+    init {
+        // A server signed in, out or swapped (another Jellyfin, say): the list read before belonged to the old one, and
+        // its libraries' ids mean nothing to the new server. Read it again.
+        viewModelScope.launch {
+            store.accounts.map { a -> listOf(a.plex?.machineId, a.plex?.token, a.jellyfin?.serverUrl, a.jellyfin?.userId, a.jellyfin?.token, a.emby?.serverUrl, a.emby?.userId, a.emby?.token, a.plexMore.map { it.machineId }) }
+                .distinctUntilChanged().drop(1).collect { libType.value?.let { loadLibraries(it, force = true) } }
+        }
+    }
 
     /** A library's tile (Previewarr's Library page): a wide picture from something added lately, and how many titles it has. */
     suspend fun libraryFacts(lib: MediaLibrary, type: MediaType): Pair<String?, Int>? {
@@ -1123,7 +1195,7 @@ class MediaViewModel @Inject constructor(
     }
 
     /** A title's details for the wall's info card (cast, genres, runtime…); null: no answer. */
-    suspend fun cardDetail(item: MediaItem): MediaDetail? = runCatching { repo.detail(item) }.getOrNull()
+    suspend fun cardDetail(item: MediaItem): MediaDetail? = runCatching { repo.quickDetail(item) }.getOrNull()
 
     /** The open library in [sort] order, [desc] or not (the wall's one-press views: Recently added, Top rated). */
     fun setLibraryView(sort: String, desc: Boolean) {
@@ -1378,6 +1450,8 @@ class MediaViewModel @Inject constructor(
             return
         }
         _detail.value?.takeIf { it.detail.item.key != item.key }?.let { detailStack.add(it) }
+        // (A page you open yourself is yours: not closed with the film as one brought back for the next episode is.)
+        pageForNext = null
         showDetail(item)
     }
 
@@ -1482,6 +1556,8 @@ class MediaViewModel @Inject constructor(
                 val providerEps = async { providerRef?.let { runCatching { repo.providerEpisodes(it) }.getOrDefault(emptyMap()) }.orEmpty().also { e -> _detail.update { if (same(it)) it!!.copy(providerEpisodes = e) else it } } }
                 val serverCopy = copies.firstOrNull { (it.source == "Jellyfin" || it.source == "Emby") && it.ref != null }
                 val serverEps = async { serverCopy?.let { runCatching { repo.serverEpisodes(it.source, it.ref!!) }.getOrDefault(emptyMap()) }.orEmpty().also { e -> _detail.update { if (same(it)) it!!.copy(serverEpisodes = e) else it } } }
+                // (All three in: an episode played before then went by empty lists and passed over Jellyfin, Emby and IPTV.)
+                launch { plexEps.await(); providerEps.await(); serverEps.await(); _detail.update { if (same(it)) it!!.copy(episodeListsIn = true) else it } }
                 // Where you're up to: what Plex / Jellyfin / Trakt say, else worked out from the ticks (Plex can mark an
                 // episode watched yet name nothing "on deck", and Trakt may not know: the next was S1 E1 after E1).
                 launch {
@@ -1821,6 +1897,13 @@ class MediaViewModel @Inject constructor(
                     _detail.first { it == null || it.detail.item.key != item.key || !it.copiesPartial }
                 }?.takeIf { it.detail.item.key == item.key } ?: d
             }
+            // Every place's episode list in, too (they're asked for once the copies are known): a show only on Jellyfin, Emby
+            // or IPTV was "not on any of your sources" when played the moment its page opened, or as a next episode from
+            // a page brought back for it. Not waited for with a home copy to hand: that plays at once.
+            suspend fun withLists(now: DetailUi): DetailUi = if (now.episodeListsIn) now else kotlinx.coroutines.withTimeoutOrNull(8_000) {
+                _detail.first { it == null || it.detail.item.key != item.key || it.episodeListsIn }
+            }?.takeIf { it.detail.item.key == item.key } ?: _detail.value?.takeIf { it.detail.item.key == item.key } ?: now
+            if (!d.copiesPartial) d = withLists(d)
             data class Try(val label: String, val place: PlayOrder.Source, val get: suspend () -> VodStream?)
             val tries = ArrayList<Try>()
             val tried = HashSet<String>()
@@ -1848,6 +1931,7 @@ class MediaViewModel @Inject constructor(
                 d = kotlinx.coroutines.withTimeoutOrNull(25_000) {
                     _detail.first { it == null || it.detail.item.key != item.key || !it.copiesPartial }
                 }?.takeIf { it.detail.item.key == item.key } ?: return
+                d = withLists(d)
                 buildTries()
             }
             // Each source in the order set in Settings → Playback → Play order (true: done, playing or a list to pick from).
@@ -2165,7 +2249,8 @@ class MediaViewModel @Inject constructor(
         endedNearEnd = null
         _playing.value = null
         // (The page brought back only to play the next episode from: gone again with the film, if it's still that one.)
-        pageForNext?.let { key -> pageForNext = null; if (_detail.value?.detail?.item?.key == key && ended == null) close() }
+        // (And no countdown started on it: a page nobody opened isn't left up for one.)
+        pageForNext?.let { key -> pageForNext = null; if (_detail.value?.detail?.item?.key == key) { close(); return } }
         if (ended?.season != null && ended.episode != null) viewModelScope.launch { prepareUpNext(ended.season, ended.episode) }
     }
 
@@ -2225,7 +2310,7 @@ class MediaViewModel @Inject constructor(
         // No page up at all (the film went to the corner and the home screen closed its show's page, then came back to
         // full screen: 2026-12-02, the next episode never played and it just closed): the show's page is brought back
         // behind the film to play from, and closed again when playing stops. Another show's page up: left alone.
-        val showAgain = if (d == null) playingItem else null
+        val showAgain = if (d == null) playingItem?.takeIf { sameTitle(was, it) } else null
         if (showAgain != null) { showDetail(showAgain); pageForNext = showAgain.key }
         else if (d == null || !sameShow) { stopPlaying(); return }
         _detail.update { it?.copy(episode = next) }
@@ -2334,7 +2419,9 @@ class MediaViewModel @Inject constructor(
         val target = stream.watch ?: run { if (state != lastState) { android.util.Log.i("Catalog", "watch report: $state, but this stream has nothing to report to"); lastState = state }; return }
         if (target.plexRatingKey == null && target.serverSource == null) relayFor(stream, target)
         // Set straight away (not in the coroutine): the player closes right after reporting the end.
-        if (state == "stopped" && durationMs > 0 && positionMs >= durationMs * 0.95 && System.currentTimeMillis() - nextStartedAt > 5_000) endedNearEnd = target
+        // (Only for what's playing: the episode before reports its stop as the next one takes over, however long that took.)
+        if (state == "stopped" && durationMs > 0 && positionMs >= durationMs * 0.95 && System.currentTimeMillis() - nextStartedAt > 5_000 &&
+            _playing.value?.url == stream.url) endedNearEnd = target
         // The TV home screen's Watch Next row follows: once the servers have the new position, refresh it.
         if (state == "stopped") viewModelScope.launch { kotlinx.coroutines.delay(5_000); watchNext.refresh() }
         // IPTV: kept on the box when paused or stopped, and every 10 s while playing (in case the box is switched off).
@@ -2549,7 +2636,7 @@ class MediaViewModel @Inject constructor(
             followedShows.follow(item, on)
             _notice.value = if (!on) "Stopped following ${item.title}."
                 else if (io.github.petebutty.viewarr.ui.common.Notify.newEpisodes) "Following ${item.title}: a card when a new episode is in your library."
-                else "Following ${item.title}. Switch on Settings → Menu & navigation → Notifications → New episodes for a card when a new one comes in."
+                else "Following ${item.title}. Switch on Settings → Navigation & notifications → Notifications → New episodes for a card when a new one comes in."
         }
     }
 

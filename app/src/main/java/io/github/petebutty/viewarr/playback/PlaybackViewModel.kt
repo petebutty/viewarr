@@ -385,7 +385,8 @@ class PlaybackViewModel @Inject constructor(
                 val list = streams.map { (id, st) ->
                     val provider = st.int("m3u_account")?.let { names[it] } ?: ""
                     val isCurrent = id == playingStream
-                    val free = if (isCurrent || provider.isEmpty()) null else freeBy.getOrPut(provider) { linesFree(s, provider) }
+                    // (Best stream first off: no lines counted, so nothing marked "busy".)
+                    val free = if (isCurrent || provider.isEmpty() || !bestSourceOn) null else freeBy.getOrPut(provider) { linesFree(s, provider) }
                     val failedAt = failedSources[id]
                     val warning = when {
                         isCurrent -> null
@@ -481,7 +482,7 @@ class PlaybackViewModel @Inject constructor(
                 val triedSwap = swapRefused
                 swapRefused = false
                 // Gap-free refused, then fine once the old one was let go: this provider allows fewer than it says.
-                if (stopThenPlay(src, ch, s, url, playingId, viewers, freesLine = sameProvider || playingFrom == null) && triedSwap) learnLimit(s, src.provider)
+                if (stopThenPlay(src, ch, s, url, playingId, viewers, freesLine = sameProvider || playingFrom == null) && triedSwap && bestSourceOn) learnLimit(s, src.provider)
             } finally {
                 switching = false
             }
@@ -609,7 +610,7 @@ class PlaybackViewModel @Inject constructor(
         forgetRememberedSource(ch, src.streamId)
         val busy = !free || p.playerError?.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
         // (A provider with no line free isn't the stream's fault: not held against it in the best order.)
-        if (!busy && !houseSync.quiet(ch.id)) Log.i("Playback", "source ${src.streamId} failed (didn't start): ${sourceRank.recordFail(sourceKey(s, ch), src.streamId)} fails in 7 days")
+        if (!busy && bestSourceOn && !houseSync.quiet(ch.id)) Log.i("Playback", "source ${src.streamId} failed (didn't start): ${sourceRank.recordFail(sourceKey(s, ch), src.streamId)} fails in 7 days")
         Log.i("Playback", "source ${src.streamId}: didn't start (${p.playerError?.errorCodeName ?: "no picture in 10 s"}): back to the channel")
         _sourceNote.value = if (busy) "${src.name} is busy: ${src.provider.ifEmpty { "its provider" }} has no connection free right now. Back to the channel."
             else "${src.name} didn't start. Back to the channel."
@@ -843,6 +844,8 @@ class PlaybackViewModel @Inject constructor(
         val s = session ?: return
         val ch = _channel.value ?: return
         if (s.isDirect || _catchup.value != null) return
+        // (Best stream first off: no record kept of how streams do, and nothing sent to the plugin.)
+        if (!bestSourceOn) return
         okJob = viewModelScope.launch {
             delay(60_000)
             if (_channel.value?.id != ch.id || _catchup.value != null || _state.value != PlaybackState.Playing) return@launch
@@ -1584,9 +1587,11 @@ class PlaybackViewModel @Inject constructor(
         val s = session ?: return
         livePausedAt = null
         // A note about the last channel's sources ("Switched to …") doesn't belong to this one.
-        if (_channel.value?.id != channel.id) { _sourceNote.value = null; _sources.value = null }
+        // (A source switch still running on the channel being left is stopped here: the channel is set before the start
+        // that used to stop it, so the switch ran on over the new channel, its errors and stall check ignored meanwhile.)
+        if (_channel.value?.id != channel.id) { _sourceNote.value = null; _sources.value = null; switchJob?.cancel() }
         val now = System.currentTimeMillis()
-        _channel.value?.takeIf { it.id != channel.id }?.let { justLeft = (startedUuid ?: it.uuid) to now }
+        _channel.value?.takeIf { it.id != channel.id }?.let { justLeft = it.uuid to now }
         // Settings → Remote buttons → Live TV → Channel change delay (0: straight away, as before).
         val wait = AppColors.palette.zapDelayMs
         val zapping = wait > 0 && now - lastPlayAt < wait + 700 && _channel.value?.id != channel.id
@@ -1610,64 +1615,18 @@ class PlaybackViewModel @Inject constructor(
         // failover and stream switching), never a stream remembered from a pick or failover here. A tester's
         // channels with regional streams kept starting on one stream directly, which Dispatcharr then couldn't switch.
         // (A channel whose best stream was set by hand: as Dispatcharr orders it, which has that stream first.)
-        // (One provider with one line, oneLine: kept simple. The old channel stopped, the new one asked for as Dispatcharr
-        // orders it; no best-source choosing, no counting of lines, no "all connections in use" note.)
-        val bestHere = bestSourceOn && pinnedFor(channel.id) == null && singleLine != true
+        val bestHere = bestSourceOn && pinnedFor(channel.id) == null
         if (bestHere) useRememberedSource(channel, s)
         else if (fresh && direct?.first == channel.id) { direct = null; directProvider = null }
-        val begin = { if (fresh && !s.isDirect && bestHere) startOnBest(channel, s, leaving) else startLive(channel, s) }
-        // One provider with one line (and only then: oneLine): the channel being left is let go in Dispatcharr first,
-        // when this TV was the only one on it, and the new one asked for straight after. Its line is free at once
-        // rather than held for Dispatcharr's grace period, when the new channel found it taken and waited, or went
-        // looking through other streams. Any other set-up: asked for at once, as before, Dispatcharr managing the lines.
-        // Never waited on for long: the new channel starts within a second whatever the server answers.
-        // (Known not to be a one-line set-up: nothing of this at all, the channel asked for exactly as before. Worked
-        // out once, off to the side, the first time.)
-        if (singleLine == null && !s.isDirect) viewModelScope.launch { runCatching { oneLine(s) } }
-        val leftUuid = startedUuid?.takeIf { it != channel.uuid && !s.isDirect && singleLine == true }
-        leaveJob?.cancel()
-        if (leftUuid == null) begin()
-        else {
-            startedUuid = null
-            showLoading(channel)
-            leaveJob = viewModelScope.launch {
-                withTimeoutOrNull(1_000) { runCatching { letGo(s, leftUuid) } }
-                if (isActive && _channel.value?.id == channel.id && _catchup.value == null) startLive(channel, s)
-            }
-        }
+        if (fresh && !s.isDirect && bestHere) startOnBest(channel, s, leaving) else startLive(channel, s)
         viewModelScope.launch { runCatching { remoteStore.setLastChannel(channel.id) } }
         // Also per source, so switching back to a saved source carries on with its channel.
         runCatching { guide.rememberChannel(channel.id) }
         // (Only with Best stream first on: off, Dispatcharr manages the lines and the app neither counts nor warns.)
-        if (!s.isDirect && bestSourceOn && singleLine != true) checkConnections(channel, s)
+        if (!s.isDirect && bestSourceOn) checkConnections(channel, s)
     }
     /** The zap wait over: the channel it settled on is still a fresh one. */
     private var zapFresh = false
-    /** The channel (its uuid) last started as a Dispatcharr channel, not one of its sources directly: let go on leaving. */
-    @Volatile private var startedUuid: String? = null
-    private var leaveJob: Job? = null
-    /**
-     * The whole set-up is one provider account allowing one stream at a time. From the list kept on the box (read from
-     * the server once or twice a day), so nothing is fetched for it on a channel change. Not an admin login: false.
-     */
-    private suspend fun oneLine(s: Session): Boolean {
-        val active = accountsLock.withLock { accountList(s) }.orEmpty().map { a ->
-            a.array("profiles").filter { (it.child("is_active") as? JsonPrimitive)?.content != "false" }
-        }.filter { it.isNotEmpty() }
-        val only = active.singleOrNull() ?: return false.also { singleLine = false }
-        // (A profile with no limit set, 0, is any number of streams: not one line.)
-        return (only.none { (it.int("max_streams") ?: 0) <= 0 } && only.sumOf { it.int("max_streams") ?: 0 } == 1).also { singleLine = it }
-    }
-    /** [oneLine]'s last answer (null: not worked out yet; the first channel change does). */
-    @Volatile private var singleLine: Boolean? = null
-    /** Stops [uuid] in Dispatcharr when nobody else is on it (another TV, a recording, the server's buffer: left running). */
-    private suspend fun letGo(s: Session, uuid: String) {
-        val r = runCatching { http.get(api(s, "proxy/ts/status/$uuid"), apiHeaders(s)) }.getOrNull() ?: return
-        // (Not an admin login, or not running: nothing to do.)
-        if (r.code !in 200..299) return
-        if ((r.body?.str("client_count")?.toIntOrNull() ?: 1) <= 1) stopInDispatcharr(s, uuid)
-    }
-
     /** The stream asked for, with the start's own watch (nothing at all in 10 s: the next source, or mpv). */
     private fun startLive(channel: ChannelListItem, s: Session) {
         start(channel, null, s, liveUrl(s, channel))
@@ -1765,7 +1724,6 @@ class PlaybackViewModel @Inject constructor(
         if (_channel.value?.id != channel.id || _catchup.value != program) { retried = false; audioRetries = 0; reconnects = 0; playedAt = 0L; _streamSource.value = null; okJob?.cancel() }
         _channel.value = channel
         _catchup.value = program
-        startedUuid = if (program == null && !s.isDirect && direct?.first != channel.id) channel.uuid else null
         onBuffer = item != null // (the server's buffer: ServerTimeshift)
         if (program == null) catchupOffset = 0
         _position.value = (if (program != null) catchupOffset else 0L) to (program?.let { it.endTime - it.startTime } ?: 0L)

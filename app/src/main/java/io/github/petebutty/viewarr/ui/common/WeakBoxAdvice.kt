@@ -42,7 +42,7 @@ fun WeakBoxAdviceHost(blocked: Boolean) {
         title = "This box may struggle",
         subtitle = WeakBox.reason.replaceFirstChar { it.uppercase() },
         message = "Low-memory mode turns off the heavy extras (artwork, trailers, guide pictures, wallpaper) so the app " +
-            "runs more smoothly on smaller boxes. You can change it any time in Settings → Troubleshooting.",
+            "runs more smoothly on smaller boxes. You can change it any time in Settings → System.",
         options = listOf(
             PopupOption("Turn on Low-memory mode") { vm.set(UiOpts.LOW_MEMORY, 1); done() },
             PopupOption("Not now") { done() },

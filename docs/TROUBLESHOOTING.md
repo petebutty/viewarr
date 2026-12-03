@@ -1,6 +1,6 @@
 # Troubleshooting
 
-**Something not working?** Settings → Troubleshooting → **Send a report**, then share the code it gives you in the Discord. It tells the developer what Viewarr was doing, with passwords, keys, addresses and names taken out (see [Privacy](PRIVACY.md#send-a-report)).
+**Something not working?** Settings → System → **Send a report**, then share the code it gives you in the Discord. It tells the developer what Viewarr was doing, with passwords, keys, addresses and names taken out (see [Privacy](PRIVACY.md#send-a-report)).
 
 Practical fixes for the most common problems. Problems during setup (the phone can't reach the TV, sign-in errors) are covered in the [setup guide](SETUP.md#5-troubleshooting).
 
@@ -51,7 +51,7 @@ Viewarr switches to mpv by itself. You can also switch from the controls, or cho
 Try **Night mode** or **Volume boost** in **Settings → Playback → Customise → Audio**, or **Sound channels** (**Stereo**) in **Settings → Advanced → Video & sound**.
 
 **Seeing what's happening**
-**Settings → Troubleshooting → Show playback info** shows the video and audio format, decoder and dropped frames while playing.
+**Settings → System → Show playback info** shows the video and audio format, decoder and dropped frames while playing.
 
 ## The edges of the screen are cut off
 
@@ -68,7 +68,7 @@ Words too small or too big? **Settings → Appearance → Text size** (Normal, S
 
 ## Viewarr is slow, or closes by itself
 
-On boxes with 1 to 2 GB of memory, turn on **Settings → Troubleshooting → Low-memory mode**. It turns off the heavy extras: box-made seek previews, guide pictures, title logos, wallpaper, title-page artwork, trailer previews, multi-view and the extra ratings. Their settings show as locked until it's off.
+On boxes with 1 to 2 GB of memory, turn on **Settings → System → Low-memory mode**. It turns off the heavy extras: box-made seek previews, guide pictures, title logos, wallpaper, title-page artwork, trailer previews, multi-view and the extra ratings. Their settings show as locked until it's off.
 
 Other things that help:
 
@@ -90,7 +90,7 @@ They need a TMDB key, or at least Plex, Jellyfin, Emby, Trakt or an addon. Add o
 
 ## Streaming services are missing from the menu
 
-They come from your own addons' rows (for example your own AIOMetadata). They appear once those rows have loaded, and can be hidden while editing the menu (hold OK on an entry) or **Settings → Menu & navigation → What the menu lists**.
+They come from your own addons' rows (for example your own AIOMetadata). They appear once those rows have loaded, and can be hidden while editing the menu (hold OK on an entry) or **Settings → Navigation & notifications → What the menu lists**.
 
 ## Something says "admin only"
 

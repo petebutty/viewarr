@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.common
 
+import androidx.compose.foundation.layout.offset
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -58,7 +59,7 @@ fun PopupPanel(
                 modifier.width(width)
                     .heightIn(max = (io.github.petebutty.viewarr.ui.common.LocalCanvas.current.height * 0.92f))
                     .glass(Tokens.PopupRadius)
-                    .verticalScroll(rememberScrollState())
+                    .offset(x = (-10).dp, y = (-10).dp).verticalScroll(rememberScrollState()).padding(start = 10.dp, end = 10.dp, top = 10.dp)
                     .padding(horizontal = 22.dp, vertical = 20.dp)
                     .trapFocus(),
                 verticalArrangement = Arrangement.spacedBy(2.dp),

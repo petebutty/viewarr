@@ -144,7 +144,7 @@ private fun liveColourItems(opts: UiOptsViewModel, palette: io.github.petebutty.
     }
     val accent = lc.accents.getOrNull(palette.opt(UiOpts.LIVE_ACCENT))?.second ?: lc.accents[0].second
     return listOf(
-        item("Background colour", "The colour behind everything: the TV guide (its programme boxes and channel list are shades of it), pages and pop-ups. Dark is the usual Previewarr look.", UiOpts.LIVE_BG, lc.backgrounds, lc.backgrounds[0].second, lc::backgroundDot),
+        item("Background colour", "The colour behind everything: the TV guide (its programme boxes and channel list are shades of it), pages and pop-ups. Dark is the usual look.", UiOpts.LIVE_BG, lc.backgrounds, lc.backgrounds[0].second, lc::backgroundDot),
         item("Highlight colour", "What's selected, progress bars, buttons, times and touches of colour: the home screen, pages, the guide, the info bar, channel list and pop-ups.", UiOpts.LIVE_ACCENT, lc.accents, lc.accents[0].second),
         item("Selection colour", "The guide's highlighted programme and channel: the same as the highlight colour, or a colour of its own.", UiOpts.LIVE_SELECT, lc.selections, accent),
         // (Previewarr hides the Main menu settings, it has no side menu, but the channel groups list beside the guide
@@ -176,12 +176,6 @@ private fun extraColours(list: List<Pair<String, Color>>, own: List<Choice>): Li
 @Composable
 fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOptsViewModel = hiltViewModel()): List<SettingCategory> {
     val palette = AppColors.palette
-    // Viewarr's own colours, then Previewarr's TV guide colours (2026-11-30: both apps have every colour). A colour
-    // already in the list isn't repeated; a name already taken gets one of its own (ExtraNames).
-    val highs = HighlightChoices.mapIndexed { i, c -> Choice(HighlightNames.getOrElse(i) { "Colour ${i + 1}" }, c) }
-        .let { own -> own + extraColours(io.github.petebutty.viewarr.ui.theme.LiveColours.accents.take(LIVE_OWN_ACCENTS), own) }
-    val mains = MainColourChoices.mapIndexed { i, c -> Choice(MainColourNames.getOrElse(i) { "Colour ${i + 1}" }, c) }
-        .let { own -> own + extraColours(io.github.petebutty.viewarr.ui.theme.LiveColours.backgrounds.take(LIVE_OWN_BACKGROUNDS), own) }
     val corners = listOf(Choice("Rounded", false), Choice("Square", true))
     // (In this order: episode on/off is worth 2, catch-up on/off 1; see Badges at the top.)
     val topBadges = listOf(Choice("Episode and catch-up", 0), Choice("Episode only", 1), Choice("Catch-up only", 2), Choice("Off", 3))
@@ -209,15 +203,7 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
         SettingCategory(
             "Colours & text", "Colours, text size, the clock and how dates and times show. Changes show straight away.",
             listOf(
-                // The background behind everything (the glass is tinted by it too): Viewarr's charcoal, or a colour.
-                SettingItem("Background colour", "The colour behind the guide, menus and pages. Classic blue, Ocean blue and Sky blue are brighter looks.", mains,
-                    mains.firstOrNull { it.value == palette.main } ?: Choice("Custom", palette.main)) { c ->
-                    vm.apply((c as Choice).value as Color, palette.highlight)
-                },
-                SettingItem("Highlight colour", "The colour of whatever is selected.", highs,
-                    highs.firstOrNull { it.value == palette.highlight } ?: Choice("Custom", palette.highlight)) { c ->
-                    vm.apply(palette.main, (c as Choice).value as Color)
-                },
+                // (Background and Highlight colour are under Live TV in both apps, with Selection colour: one set, 2026-12-02.)
                 optSlider(opts, "Highlight dimming", "Left / Right: blends the highlight colour into the background if it looks too bright on your TV, from off (full colour) to 80%. Whatever is selected, the guide's highlighted programme and channel, buttons and progress bars all follow it.", UiOpts.HIGHLIGHT_STRENGTH, palette.opt(UiOpts.HIGHLIGHT_STRENGTH)),
                 optItem(opts, "Overscan correction", "Shrinks the whole picture a little, for a TV that cuts off the edges of the screen. Pages keep exactly the same layout; video still fills the screen.", UiOpts.PICTURE_SIZE),
                 optItem(opts, "Text size", "How big the words are. Only the text changes; pages, posters and the guide keep their layout. Larger text can crowd the guide's top panel.", UiOpts.TEXT_SIZE_V2),
@@ -242,7 +228,9 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
         ),
         SettingCategory(
             "Live TV", "The TV guide, the channel list, and the info bar over live TV (when you change channel or press OK / Info).",
-            (if (io.github.petebutty.viewarr.ui.launcher.LauncherLook.on) liveColourItems(opts, palette) else emptyList()) + listOf(
+            liveColourItems(opts, palette) + listOf(
+                // (In the guide's Customise pop-up, Layout: changed with the guide in view. 2026-12-02.)
+                optItem(opts, "Channel order", "How the TV guide and the channel list are ordered: by channel number, or by name from A to Z. Up / Down change channel in the same order. Live now keeps its own order (what's on first).", UiOpts.GUIDE_ORDER),
                 onOffItem("Channel numbers", "Show each channel's number next to its name.", palette.showNumbers) { on -> vm.setShowNumbers(on) },
                 SettingItem("Programme corners", "The guide's programmes and channel names: rounded, or square-cornered boxes.", corners,
                     if (palette.squareCorners) corners[1] else corners[0]) { c -> vm.setSquareCorners((c as Choice).value == true) },
@@ -309,24 +297,24 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
             )
             val now = looks.firstOrNull { l ->
                 palette.opt(UiOpts.HERO_STYLE) == l.hero && palette.opt(UiOpts.ROW_POSTERS) == l.posters &&
-                    palette.opt(UiOpts.TRAILER_STYLE) == l.inPoster && sources == l.sourceBadge && logo == l.logo && trailersOn == l.trailers
+                    sources == l.sourceBadge && logo == l.logo && trailersOn == l.trailers
             }
             val styleChoices = looks.map { Choice(it.name, it) }
             SettingCategory(
                 "Browsing style", "The look of Movies, Shows and the networks' pages in one go. Each part can still be changed on its own below (then it says Custom).",
                 listOf(
-                    SettingItem("Browsing style", "Viewarr: as standard, a top panel with the trailer in a corner window. Cinema: a bigger top panel, trailers playing in the poster, larger posters. Lite, for weaker boxes: no top panel, no trailer previews or title logos, smaller posters, quickest to scroll.",
+                    SettingItem("Browsing style", "Viewarr: as standard, a top panel with the trailer in a corner window. Cinema: a bigger top panel, larger posters, trailers after 5 seconds. Lite, for weaker boxes: no top panel, no trailer previews or title logos, smaller posters, quickest to scroll.",
                         styleChoices, styleChoices.firstOrNull { (it.value as Look).name == now?.name } ?: Choice("Custom", Unit)) { c ->
                         val l = (c as Choice).value as? Look ?: return@SettingItem
-                        opts.set(UiOpts.HERO_STYLE, l.hero); opts.set(UiOpts.ROW_POSTERS, l.posters); opts.set(UiOpts.TRAILER_STYLE, l.inPoster)
+                        opts.set(UiOpts.HERO_STYLE, l.hero); opts.set(UiOpts.ROW_POSTERS, l.posters)
                         opts.set(UiOpts.BADGE_SOURCE, if (l.sourceBadge) 0 else 1)
                         vm.setTitlePart(TitleParts.LOGO, l.logo)
                         playbackVm.set(io.github.petebutty.viewarr.data.settings.PlaybackStore.TRAILER_PREVIEW,
                             if (l.trailers) io.github.petebutty.viewarr.data.settings.TrailerPreview.On else io.github.petebutty.viewarr.data.settings.TrailerPreview.Off)
-                        // Cinema: the trailer starts after 5 seconds on a poster, full screen 5 seconds later (as Nuvio KE).
+                        // Cinema: the trailer starts after 5 seconds on a poster. (Previews play in the window only since
+                        // 2026-12-02, with a Full screen button: no poster trailers, nor the panel they grew into.)
                         if (l.name == "Cinema") {
                             playbackVm.set(io.github.petebutty.viewarr.data.settings.PlaybackStore.TRAILER_DELAY, io.github.petebutty.viewarr.data.settings.TrailerDelay.S5)
-                            opts.set(UiOpts.TRAILER_GROW, 4)
                         } else playbackVm.set(io.github.petebutty.viewarr.data.settings.PlaybackStore.TRAILER_DELAY, io.github.petebutty.viewarr.data.settings.TrailerDelay.S3) // (back to the usual 3 s)
                     },
                     optItem(opts, "Details panel", "The highlighted title's details at the top of Movies and Shows: normal, big, or off (more rows on screen).", UiOpts.HERO_STYLE),
@@ -344,7 +332,7 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
                 optItem(opts, "Server label", "The label saying which of your servers has it (e.g. \"Plex · Living room\").", UiOpts.BADGE_SOURCE),
                 optItem(opts, "Progress on posters", "How far through you are, along the bottom of posters and episodes.", UiOpts.BADGE_PROGRESS),
                 optSlider(opts, "Other posters faded", "Left / Right: how much the posters you're not on fade in the rows, so the highlighted one stands out. Off: all solid.", UiOpts.POSTER_DIM, palette.opt(UiOpts.POSTER_DIM)),
-                optItem(opts, "Highlight zoom", "The highlighted poster grows a little (Slight), more, or stays its size.", UiOpts.POSTER_ZOOM),
+                optSlider(opts, "Highlight zoom", "Left / Right: how much the highlighted poster or tile grows, from off to 30% (as far as some launchers go: it overlaps the next one).", UiOpts.HIGHLIGHT_ZOOM, palette.highlightZoomStep),
             ),
         ),
         SettingCategory(
@@ -381,7 +369,9 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
                 ids.mapIndexed { i, id ->
                     val where = when (id) { in BarLayout.liveOnly -> " (live TV)"; in BarLayout.filmOnly -> " (films)"; else -> "" }
                     onOffItem(
-                        BarLayout.labels.getValue(id) + where,
+                        // (A Home Assistant button that's set up: by its own name. Settings → Home Assistant → Info bar buttons.)
+                        (if (id.startsWith("ha") && id.length == 3) io.github.petebutty.viewarr.data.homeassistant.HaQuickSwitch.button(id.last().digitToInt())?.name?.let { "$it (Home Assistant)" } else null
+                            ?: BarLayout.labels.getValue(id)) + where,
                         "${i + 1} of ${ids.size}  ·  Hold OK: move" + (BarLayout.lockNote(id)?.let { "  ·  $it" } ?: ""),
                         BarLayout.shown(id),
                         reorder = { delta -> BarLayout.moved(ids, id, delta)?.let { vm.setBarOrder("all", it) } },
@@ -426,8 +416,11 @@ private val AppearanceOpts = UiOpts.run {
         BANNER_NUMBER, BANNER_EPISODE, BANNER_BADGES, BANNER_SOURCE, BANNER_FPS, CONTROLS_SIZE, // Info bar & controls
         MENU_HEADINGS, MENU_HEAD_SOURCE, MENU_EDGE, MENU_TINT, MENU_HINTS, MENU_GROUP_ICON, MENU_LIVE_MARK, MENU_HIDDEN, BUTTON_HINTS, // Menu
         NEWS_INFOBAR, NEWS_GUIDE, NEWS_PAGES, NEWS_SPEED, // News ticker
-        HERO_STYLE, ROW_POSTERS, LIBRARY_POSTERS, ROW_CARDS, BADGE_SOURCE, BADGE_PROGRESS, POSTER_DIM, POSTER_ZOOM, AGE_RATING, // Browsing style, Posters, Title pages
+        HERO_STYLE, ROW_POSTERS, LIBRARY_POSTERS, ROW_CARDS, BADGE_SOURCE, BADGE_PROGRESS, POSTER_DIM, POSTER_ZOOM, HIGHLIGHT_ZOOM, AGE_RATING, // Browsing style, Posters, Title pages
         MUSIC_ART, MUSIC_VIS, MUSIC_SAVER, MUSIC_LYRICS, LIST_SCROLL, // Music, Motion
+        // Previewarr's colours and the guide's own (Reset left them as they were).
+        LIVE_BG, LIVE_ACCENT, LIVE_SELECT, HIGHLIGHT_STRENGTH, GUIDE_FILM_RATING, GUIDE_DETAILS_BOX, GUIDE_DETAILS_COLOUR,
+        GUIDE_CELL_COLOUR, GUIDE_CHANNEL_COLOUR, GUIDE_LINE_COLOUR, GUIDE_PROGRESS_COLOUR, GUIDE_TEXT_COLOUR,
     )
 }
 

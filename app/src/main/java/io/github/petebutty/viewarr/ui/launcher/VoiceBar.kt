@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -111,4 +112,18 @@ fun VoiceBarHost(modifier: Modifier = Modifier) {
         Text(voice.heard.ifEmpty { "Listening…" }, fontSize = 17.sp, fontWeight = FontWeight.Medium,
             color = if (voice.heard.isEmpty()) Color.White.copy(alpha = 0.7f) else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+/**
+ * A link arriving while Previewarr's Settings or a Library page is up (a Play next card on Android's home screen, Home
+ * Assistant, a new-episode notice): those pages close, so the home screen under them carries it out now. It waited,
+ * unseen, until you next went back home, and opened then.
+ */
+@Composable
+fun LauncherLinks() {
+    val title by DeepLink.pending.collectAsState()
+    val channel by DeepLink.pendingChannel.collectAsState()
+    val command by DeepLink.pendingCommand.collectAsState()
+    val wanted = title != null || channel != null || (command != null && command?.kind != "search" && command?.kind != "voice")
+    LaunchedEffect(wanted) { if (wanted) { Launcher.settingsOpen = false; LauncherLibrary.close() } }
 }

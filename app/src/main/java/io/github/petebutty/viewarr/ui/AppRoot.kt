@@ -81,7 +81,6 @@ import io.github.petebutty.viewarr.ui.update.ChangelogHost
 import io.github.petebutty.viewarr.ui.update.UpdateHost
 import io.github.petebutty.viewarr.ui.update.WhatsNewHost
 import io.github.petebutty.viewarr.data.sync.WatchSync
-import io.github.petebutty.viewarr.ui.common.StartupGate
 
 sealed interface StartState {
     data object Loading : StartState
@@ -179,24 +178,29 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
     androidx.compose.runtime.LaunchedEffect(playbackSettings.audioDelay) { AvSync.set(playbackSettings.audioDelay.ms) }
     // The one clock that turns the highlight's glow ring on every card (GlowHighlight).
     io.github.petebutty.viewarr.ui.common.GlowClockHost()
-    // The splash stays up for at least 3.8 s (the logo's animation, then a moment's hold) while the start page loads
-    // underneath it, and then until that page is ready (StartupGate: the guide's channels are in), so the first press
-    // after it fades lands on a ready page. Slow boxes get longer; a guide that never comes (no live TV yet) doesn't
-    // hold it past the limit.
+    // The splash: the logo's animation and a moment's hold, then it fades (StartupGate no longer holds it, 2026-12-03).
     var splashDone by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val appCtx = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(Unit) {
         if (splashDone) return@LaunchedEffect
-        // (Previewarr: 2.9 s, its splash done by 2.3 and a moment to see it; Viewarr's own takes its 3.8.)
-        kotlinx.coroutines.delay(if (io.github.petebutty.viewarr.BuildConfig.LAUNCHER) 2_900 else 3_800)
-        val am = appCtx.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
-        val slow = am?.isLowRamDevice == true || AppColors.palette.lowMemory
-        kotlinx.coroutines.withTimeoutOrNull(if (slow) 12_000L else 7_000L) {
-            androidx.compose.runtime.snapshotFlow { StartupGate.ready }.first { it }
-        }
+        // (The logo's animation and a moment to see it: 2026-12-03, about 1.8 s in Previewarr (was 2.9) and 1.55 s in
+        // Viewarr (was 3.8); a loading bar shows under it after that if the home screen isn't ready yet.)
+        kotlinx.coroutines.delay(io.github.petebutty.viewarr.ui.common.SplashTiming.END_MS + 250)
+        // (It no longer waits for the start page to have its data, 2026-12-03: "the splash screen cannot just sit and
+        // wait". The page says what it's still loading itself (the guide: channels, then programmes), and the guide is
+        // kept fresh in the background while the app is closed (GuideRefreshJob), so mostly it's there at once.)
         splashDone = true
     }
     val splashShown = !splashDone || state == StartState.Loading
+    // The home screen is drawn once the logo's animation is done (its loading starts at once, StartupWarmUp): drawn
+    // underneath from the first moment, building it took the main thread from the animation, which stuttered.
+    // (Phones and tablets as before.)
+    var homeDrawn by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(splashDone || io.github.petebutty.viewarr.BuildConfig.MOBILE) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (homeDrawn) return@LaunchedEffect
+        kotlinx.coroutines.delay(io.github.petebutty.viewarr.ui.common.SplashTiming.END_MS)
+        homeDrawn = true
+    }
     val splashAlpha by androidx.compose.animation.core.animateFloatAsState(
         if (splashShown) 1f else 0f, androidx.compose.animation.core.tween(300), label = "splash",
     )
@@ -340,12 +344,17 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
                     // Previewarr on a TV: Play on TV requests from Previewarr Mobile.
                     io.github.petebutty.viewarr.ui.launcher.PlayOnTvHost(s.session)
                     io.github.petebutty.viewarr.ui.launcher.NowPlayingWatch()
-                    if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled && io.github.petebutty.viewarr.ui.launcher.Launcher.home) {
+                    if (!homeDrawn) io.github.petebutty.viewarr.ui.common.StartupWarmUp()
+                    else if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled && io.github.petebutty.viewarr.ui.launcher.Launcher.home) {
+                        io.github.petebutty.viewarr.ui.common.ReadyOnceDrawn()
                         io.github.petebutty.viewarr.ui.launcher.LauncherVoice()
+                        io.github.petebutty.viewarr.ui.launcher.LauncherLinks()
                         // (Its Settings: a page of its own over the home screen, not Viewarr's side menu.)
                         if (io.github.petebutty.viewarr.ui.launcher.Launcher.settingsOpen) io.github.petebutty.viewarr.ui.launcher.LauncherSettings(s.session, vm::signOut)
                         // (Its Library pages: every library as a tile, and one library's wall of posters.)
                         else if (io.github.petebutty.viewarr.ui.launcher.LauncherLibrary.open) io.github.petebutty.viewarr.ui.launcher.LauncherLibraryPages()
+                        // (The Home page: Home Assistant's rooms, lights, scenes and vacuum. HaHomePage.)
+                        else if (io.github.petebutty.viewarr.ui.homeassistant.HaHomeScreen.open) io.github.petebutty.viewarr.ui.homeassistant.HaHomePage()
                         // (A phone or tablet: its own screens, made for fingers. ui/mobile.)
                         else if (io.github.petebutty.viewarr.ui.mobile.Mobile.on) io.github.petebutty.viewarr.ui.mobile.MobileRoot(s.session, systemDensity, vm::signOut)
                         else io.github.petebutty.viewarr.ui.launcher.LauncherHome()

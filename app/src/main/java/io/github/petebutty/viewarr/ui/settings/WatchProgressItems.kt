@@ -16,6 +16,12 @@ import io.github.petebutty.viewarr.ui.theme.UiOpts
 fun watchProgressCategory(opts: UiOptsViewModel, appearance: AppearanceViewModel): SettingCategory {
     val status = connectedItems()
     val switches = listOfNotNull(
+        // (Both TV apps' one place for it, findable in Search settings: Previewarr has no Home page & menu panel. 2026-12-02.)
+        optItem(
+            opts, "Include films in Continue watching",
+            "Off: Continue watching is TV shows only, the episode you're part way through or the next one. On: films you're part way through join the same list.",
+            UiOpts.CONTINUE_FILMS,
+        ),
         if (!WatchSource.hasTrakt) null else optItem(
             opts, "Send plays to Trakt",
             "On: Viewarr tells Trakt about everything you play, wherever it plays from, and what you mark as watched. Off: Viewarr only reads Trakt (if another app already sends your plays there).",

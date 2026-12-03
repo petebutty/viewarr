@@ -92,5 +92,6 @@
         <!-- The home-screen rows' card pictures, for the launcher to read (channel logos on cards; nothing private). -->
         <provider android:name=".data.media.HomeRowArtProvider" android:authorities="${applicationId}.homerowart" android:exported="true" />
         <service android:name=".data.media.HomeRowsJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
+        <service android:name=".data.repository.GuideRefreshJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
     </application>
 </manifest>

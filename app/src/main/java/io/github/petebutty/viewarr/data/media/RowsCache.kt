@@ -45,6 +45,13 @@ object RowsCache {
     }.getOrNull()
 
     fun write(context: Context, type: MediaType, profile: String, rows: List<MediaRow>) {
+        // (Only this set of sign-ins' copy kept: a changed sign-in (a token refreshed) made a new file each time, and
+        // five copies of each page had piled up. 2026-12-03.)
+        runCatching {
+            val mine = file(context, type, profile).name
+            val prefix = "rows_${type.name.lowercase()}_"
+            context.filesDir.listFiles()?.filter { it.name.startsWith(prefix) && it.name != mine }?.forEach { it.delete() }
+        }
         runCatching {
             val a = buildJsonArray {
                 for (r in rows) add(buildJsonObject {

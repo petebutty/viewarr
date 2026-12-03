@@ -157,10 +157,7 @@ class ThemeStore @Inject constructor(@ApplicationContext private val context: Co
         val HIDE_MEDIA = booleanPreferencesKey("hide_media")
         val MAIN = intPreferencesKey("main")
         /** The Viewarr look's display options (UiOpts): its info bar, lettering and guide details. */
-        private val VIEWARR_LOOK = mapOf(
-            "font" to 4, "text_size" to 1, "banner_glass" to 1, "banner_border" to 0, "banner_badges" to 0,
-            "banner_episode" to 1, "banner_number" to 1, "catchup_icons" to 3, "clock" to 0,
-        )
+        private val VIEWARR_LOOK = ViewarrLook
         /** The theme migration last applied (26: the glass design's Viewarr theme). */
         val THEME_VERSION = intPreferencesKey("theme_version")
         val HIGHLIGHT = intPreferencesKey("highlight")
@@ -175,3 +172,9 @@ class ThemeStore @Inject constructor(@ApplicationContext private val context: Co
         val RATINGS_ORDER = stringPreferencesKey("ratings_order")
     }
 }
+
+/** The look every install is given (see VIEWARR_LOOK above): UiOpts names to their starting choice. Also what Reset goes back to. */
+internal val ViewarrLook = mapOf(
+    "font" to 4, "text_size" to 1, "banner_glass" to 1, "banner_border" to 0, "banner_badges" to 0,
+    "banner_episode" to 1, "banner_number" to 1, "catchup_icons" to 3, "clock" to 0,
+)

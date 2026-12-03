@@ -50,7 +50,7 @@ The remote's own mic button works too, once Viewarr is chosen as the TV's voice 
 
 When you're done, anything switched off is hidden.
 
-Only want live TV? Switch Movies, Shows and the services off while editing the menu (hold OK on an entry) or in **Settings → Menu & navigation → What the menu lists**.
+Only want live TV? Switch Movies, Shows and the services off while editing the menu (hold OK on an entry) or in **Settings → Navigation & notifications → What the menu lists**.
 
 ## The top-left window
 
@@ -98,7 +98,7 @@ Choose how the bar looks in **Settings → Appearance → Info bar & controls �
 
 ## Main menu settings
 
-**Settings → Appearance → Customise → Menu** controls how the menu looks, and **Settings → Menu & navigation → What the menu lists** what it lists.
+**Settings → Appearance → Customise → Menu** controls how the menu looks, and **Settings → Navigation & notifications → What the menu lists** what it lists.
 
 | Setting | Choices | What it does |
 |---|---|---|
@@ -110,12 +110,12 @@ Choose how the bar looks in **Settings → Appearance → Info bar & controls �
 | **LIVE mark** | Off, On | A red ● LIVE on the channel groups' **All channels**. |
 | **Left / Right hints** | On, Off | The "Right › open its list" and "‹ Left: main menu" hints. |
 
-In **Menu & navigation → What the menu lists**, each menu entry (Sports, Movies, Shows, Music, Recordings, Search and each streaming service) can be switched on or off, and so can the **Hidden groups row** at the end of the channel groups. Live TV and Settings are always there. Streaming services appear once your addons' rows have loaded.
+In **Navigation & notifications → What the menu lists**, each menu entry (Sports, Movies, Shows, Music, Recordings, Search and each streaming service) can be switched on or off, and so can the **Hidden groups row** at the end of the channel groups. Live TV and Settings are always there. Streaming services appear once your addons' rows have loaded.
 
 ## More ways to find your way
 
-- **Button hints**: a small pill at the bottom of the screen says what the buttons do where you are. Choose **First few times**, **Always** or **Off** in **Settings → Menu & navigation → Menu → Button hints**.
+- **Button hints**: a small pill at the bottom of the screen says what the buttons do where you are. Choose **First few times**, **Always** or **Off** in **Settings → Navigation & notifications → Menu → Button hints**.
 - **Settings explain themselves**: a line at the top of Settings describes the highlighted entry, and every section says what it covers.
-- **Settings → Menu & navigation** sets where Viewarr opens (**App opens on**) and how poster rows behave. See [Settings](SETTINGS.md#menu--navigation).
+- **Settings → Navigation & notifications** sets how poster rows behave; where the app opens (**App opens on**) is in **Settings → System → Start**. See [Settings](SETTINGS.md#navigation--notifications).
 - **Search** pops up over any screen: hold **Menu (≡)** or use the remote's search button. See [Films & shows](FILMS-AND-SHOWS.md#search).
 - **The tour** from the first run can be seen again any time from **Settings → About → Show the tour**.

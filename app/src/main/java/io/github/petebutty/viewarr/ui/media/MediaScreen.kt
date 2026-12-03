@@ -372,7 +372,7 @@ fun MediaScreen(
         }
         // As the catalogues' pages: the top-left window (live TV, or the highlighted title's trailer) with its details
         // beside it, and the library's grid below.
-        browse?.let { b ->
+        browse?.let { b -> Box(Modifier.onPreviewKeyEvent { e -> hero?.let { h -> HeroTrailer.key(e, full = { quickTrailer = h }, watch = { watchNow(vm, h) }) } ?: false }) {
             LibraryPage(
                 b = b, vm = vm, type = type, heroLabel = heroLabel, focused = hero,
                 trailerOk = focusEnabled && !covered && hasFocus && detail == null && playing == null && quiet,
@@ -385,7 +385,7 @@ fun MediaScreen(
                 onLong = { quick = it },
                 onLeftEdge = onOpenMenu,
             )
-        }
+        } }
         // A person's page (PersonPage.kt) in place of the rows.
         if (browse == null && personShown != null) CompositionLocalProvider(LocalButtonsFree provides (detail == null && playing == null)) {
             PersonPageHost(vm, focusRequester, focusEnabled && !covered && detail == null && playing == null, onOpenMenu)
@@ -478,8 +478,8 @@ fun MediaScreen(
                                 Key.DirectionUp -> if (focusedRow > 0) jumpToRow(focusedRow - 1)
                                 else -> Unit
                             }
-                            val playKey = e.key == Key.MediaPlayPause || e.key == Key.MediaPlay
-                            if (playKey && e.type == KeyEventType.KeyDown && HeroTrailer.showing && focused != null) { quickTrailer = focused; true } else false
+                            // The window trailer's buttons: Watch (the title) and Full screen (the trailer).
+                            focused?.let { f -> HeroTrailer.key(e, full = { quickTrailer = f }, watch = { watchNow(vm, f) }) } ?: false
                         },
                     // Room below the last row so it can also scroll up to the top (no half row left above it). Pairs
                     // with an odd row count: enough under the lone last row for its page to line up like the others.
@@ -839,15 +839,14 @@ private fun Hero(
             if (trailers != null) // (Exactly as on home: in the corner picture's place and size, the picture fading away under it, so there's no
             // edge where a smaller trailer met it; it runs down behind the first rows and fades out. 2026-11-25.)
             // (The same size and place as on home: the header is home's banner height here. 2026-11-25.)
-            FadedTrailer(trailerItem, trailerActive, trailers, fadeEnd = 300.dp, onShowing = { HeroTrailer.showing = it })
+            FadedTrailer(trailerItem, trailerActive, trailers, fadeEnd = 300.dp, onShowing = HeroTrailer::shown)
         } else if (besidePreview && !LiveBehind.preview) Box(
             Modifier.align(Alignment.TopEnd).padding(end = Tokens.Gutter, top = if (height < 206.dp) 12.dp else 20.dp).size(width = winH * 16 / 9, height = winH).clip(RoundedCornerShape(8.dp)),
         ) {
             // (No still picture first: the window stays empty until the trailer itself fades in. 2026-11-19.)
-            if (trailers != null) TrailerPreview(item = trailerItem, active = trailerActive, trailers = trailers, modifier = Modifier.fillMaxSize(), onShowing = { HeroTrailer.showing = it })
+            if (trailers != null) TrailerPreview(item = trailerItem, active = trailerActive, trailers = trailers, modifier = Modifier.fillMaxSize(), onShowing = HeroTrailer::shown)
             // While it plays: how to see it full screen (hold OK on the poster → Trailer does the same).
-            if (HeroTrailer.showing) Text("⏯  Full screen", fontSize = 11.sp, color = Color.White, maxLines = 1,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+            if (trailerActive) TrailerButtons(trailerItem, Modifier.align(Alignment.BottomEnd).padding(8.dp))
         }
         // From the left edge; with the live TV window up at the top left, over at the right, right-aligned (2026-11-18).
         val endSide = LiveBehind.preview
@@ -857,7 +856,10 @@ private fun Hero(
             Modifier.align(if (endSide) Alignment.TopEnd else Alignment.TopStart)
                 // (The header itself isn't clipped in the launcher: its details are, to the header's height.)
                 .then(if (launcherHero) Modifier.heightIn(max = height).clipToBounds() else Modifier)
-                .padding(start = Tokens.Gutter, top = if (endSide) 14.dp else 26.dp, end = if (endSide) 0.dp else Tokens.Gutter)
+                // (Right-aligned with the menu open: the page slides right by the menu's width, partly off the screen, so
+                // the details keep that much clear at their end and stay on screen; they ran off the edge. 2026-12-03,
+                // as the guide's top panel.)
+                .padding(start = Tokens.Gutter, top = if (endSide) 14.dp else 26.dp, end = if (endSide) with(density) { io.github.petebutty.viewarr.ui.theme.CornerPicture.pushPx().toDp() } + 16.dp else Tokens.Gutter)
                 .fillMaxWidth(if (endSide) 0.6f else if (besidePreview) 0.6f else 0.5f)
                 // Over at the right it sits on the artwork: a shade behind it, fading in from the left, so the details
                 // and description stay readable on a bright picture (2026-11-20).
@@ -1093,13 +1095,16 @@ private fun LibraryGrid(
                     state = gridState,
                     // Into the grid (from the menu, from the toolbar, back from a title): the poster you were on, else the
                     // first (Down from the toolbar landed on whichever was nearest; from the menu, on the toolbar).
+                    // (20 dp of room above its first row, inside the grid: a highlighted poster grows (Highlight zoom) and glows,
+                    // and the grid's edge cut its top off. Not by moving the grid up: the grown poster then covered the line
+                    // above it. 2026-12-03.)
                     modifier = Modifier.weight(1f).fillMaxHeight()
                         .clipToBounds().graphicsLayer { translationY = gridGlide.floatValue }
                         .focusRequester(focusRequester)
                         .focusProperties { enter = { gridEntry() } }
                         .focusGroup()
                         .onFocusChanged { onHasFocus(it.hasFocus) },
-                    contentPadding = PaddingValues(start = 48.dp, end = if (b.canLetters) 12.dp else 48.dp, top = 4.dp, bottom = 60.dp),
+                    contentPadding = PaddingValues(start = 48.dp, end = if (b.canLetters) 12.dp else 48.dp, top = 20.dp, bottom = 60.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -1122,7 +1127,7 @@ private fun LibraryGrid(
                                     else -> false
                                 }
                             }
-                        if (item != null) PosterCard(item = item, modifier = m, onClick = { onOpen(item) }, onLongClick = { onLong(item) }, fill = true)
+                        if (item != null) PosterCard(item = item, modifier = m.then(io.github.petebutty.viewarr.ui.common.hiddenAboveTop(gridState, i) { gridGlide.floatValue }), onClick = { onOpen(item) }, onLongClick = { onLong(item) }, fill = true)
                         else PlaceholderPoster(m)
                     }
                 }
@@ -1357,11 +1362,9 @@ private fun PosterRow(
                     if (resetOnLeave && !it.hasFocus && state.firstVisibleItemIndex != 0) scope.launch { state.scrollToItem(0) }
                 }
                 // (Nothing shows left of the highlighted poster's place: the poster before it was peeking in at the
-                // screen's edge. A little room is kept for the highlighted poster's zoom. 2026-11-19.)
-                .drawWithContent {
-                    val left = (RowStart - 8.dp).toPx()
-                    clipRect(left = left, top = -size.height, right = size.width * 2, bottom = size.height * 2) { this@drawWithContent.drawContent() }
-                }
+                // screen's edge. 2026-11-19. Those posters are hidden whole now (the item's graphicsLayer below), not
+                // cut off by a line at the row's start, which also cut the highlighted card's grown edge and its glow
+                // ring off straight. 2026-12-02.)
                 .graphicsLayer { translationX = glide.floatValue }
                 .onPreviewKeyEvent { e ->
                     if (e.type == KeyEventType.KeyDown && pinned && !PosterTrailer.panel) when (e.key) {
@@ -1383,7 +1386,12 @@ private fun PosterRow(
                 PosterCard(
                     item = item,
                     rowCards = true,
-                    modifier = (if (id == entryCard) Modifier.focusRequester(entryFocus) else Modifier)
+                    modifier = Modifier.graphicsLayer {
+                            // A poster left of the row's start (the one before the highlighted one): not drawn.
+                            val at = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.offset
+                            alpha = if (at != null && at + glide.floatValue < -2f) 0f else 1f
+                        }
+                        .then(if (id == entryCard) Modifier.focusRequester(entryFocus) else Modifier)
                         .then(if (index == entryIndex) Modifier.focusRequester(rowEntry) else Modifier)
                         // Left on a row's first poster opens the catalogue menu (once per press: the shared leftOpens).
                         .then(if (index == 0 && onLeftEdge != null) Modifier.leftOpens(onMenu = onLeftEdge) else Modifier)
@@ -1497,8 +1505,9 @@ internal fun PosterCard(item: MediaItem, modifier: Modifier, onClick: () -> Unit
             .then(if (mine) Modifier.onGloballyPositioned { PosterTrailer.cardRect = it.boundsInRoot() } else Modifier),
         aspect = if (inPoster) null else if (wide) CardAspect.Wide else CardAspect.Poster,
         ring = ring && !(mine && PosterTrailer.panel),
-        // (Grows a little when highlighted, except in a grid and while its trailer plays in it.)
-        focusedScale = if (fill || playing) 1f else AppColors.palette.posterZoom,
+        // (Grows when highlighted (Highlight zoom), in a library's grid too (2026-12-03: it didn't there); not while its
+        // trailer plays in it.)
+        focusedScale = if (playing) 1f else AppColors.palette.posterZoom,
         smoothScale = !fill,
     ) {
         Box(Modifier.fillMaxSize()) {
@@ -1637,7 +1646,23 @@ private fun DetailScreen(
             runCatching { playFocus.requestFocus() }
         }
     }
+    // Until a direction is pressed, the highlight belongs on the first button. (The button is swapped for another once
+    // the library check or a show's next episode is in; the highlight fell off it onto the tabs, or nowhere, and the
+    // page took that for you having moved down. 2026-12-02.)
+    var moved by remember(item.key) { mutableStateOf(false) }
+    LaunchedEffect(buttonsFocused, moved, active, ui.streams == null, ui.episodesOpen, trailerOpen, tracksOpen, sourcesOpen) {
+        if (moved || buttonsFocused || !active || ui.streams != null || ui.episodesOpen || trailerOpen || tracksOpen || sourcesOpen) return@LaunchedEffect
+        repeat(30) {
+            awaitFrame()
+            if (buttonsFocused) return@LaunchedEffect
+            runCatching { playFocus.requestFocus() }
+        }
+    }
     Box(Modifier.fillMaxSize().background(AppColors.Background).onFocusChanged { pageFocused = it.hasFocus }
+        .onPreviewKeyEvent { e ->
+            if (e.type == KeyEventType.KeyDown && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight || e.key == Key.DirectionUp || e.key == Key.DirectionDown)) moved = true
+            false
+        }
         .then(if (active) Modifier.trapFocus() else Modifier.focusGroup())) {
         if (io.github.petebutty.viewarr.ui.launcher.LauncherLook.on) {
             // Viewarr launcher: the title's artwork in the top-right corner, faded into the page (its one look, as
@@ -2188,12 +2213,14 @@ private fun InlineEpisodes(ui: DetailUi, vm: MediaViewModel, free: Boolean, entr
             // same amount so the row still lines up with the page.
             else -> CompositionLocalProvider(LocalBringIntoViewSpec provides NoRowScroll) { LazyRow(
                 state = episodeRow, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                modifier = Modifier.offset(x = (-8).dp).onFocusChanged { if (!it.hasFocus) episodeSlide.focused = -1 }.then(episodeSlide.modifier).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha; alpha = if (loading) 0.4f else 1f },
+                // (20 dp: room for the highlighted card's glow, which the row's edge cut off at 8. The card before it,
+                // in that room, is hidden whole: episodeSlide.item. 2026-12-02.)
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.offset(x = (-20).dp).onFocusChanged { if (!it.hasFocus) episodeSlide.focused = -1 }.then(episodeSlide.modifier).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha; alpha = if (loading) 0.4f else 1f },
             ) {
                 itemsIndexed(eps, key = { _, e -> "${e.season}-${e.number}" }) { i, ep ->
                     var focused by remember { mutableStateOf(false) }
-                    Column(Modifier.width(EpisodeCardW)) {
+                    Column(Modifier.width(EpisodeCardW).then(episodeSlide.item(i))) {
                         // The shared card (3 dp accent ring, no growing).
                         FocusCard(
                             onClick = { vm.playBestEpisode(ep.season, ep.number) },
@@ -2209,7 +2236,9 @@ private fun InlineEpisodes(ui: DetailUi, vm: MediaViewModel, free: Boolean, entr
                                         if (next != null) {
                                             startAtFirst = true
                                             vm.selectSeason(next)
-                                            nextScope.launch { awaitFrame(); awaitFrame(); runCatching { seasonFocus.requestFocus() } }
+                                            // (The pill only while its episodes are still loading: when they came straight away (already fetched),
+                                            // this took the highlight back off episode 1 onto the pill. 2026-12-03.)
+                                            nextScope.launch { awaitFrame(); awaitFrame(); if (startAtFirst) runCatching { seasonFocus.requestFocus() } }
                                         }
                                     }
                                     true
@@ -2262,7 +2291,10 @@ private fun SeasonPills(
     onPick: (Int) -> Unit,
     pillModifier: Modifier = Modifier,
 ) {
-    LazyRow(Modifier.onFocusChanged { onSeasons(it.hasFocus) }, state = state, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // (Room either end for the highlighted pill's glow, the row pulled back by as much so the pills stay put: the row
+    // cut the glow off at its ends and it showed as a box. 2026-12-03.)
+    LazyRow(Modifier.offset(x = (-16).dp).onFocusChanged { onSeasons(it.hasFocus) }, state = state, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp)) {
         items(ui.seasons, key = { it.number }) { season ->
             val selected = season.number == ui.season
             AppPill(
@@ -2491,11 +2523,11 @@ private fun DetailTabs(
                         val p = m.measure(c.copy(minWidth = 0, maxWidth = if (c.hasBoundedWidth) c.maxWidth + lead else c.maxWidth))
                         layout(minOf(p.width - lead, c.maxWidth).coerceAtLeast(0), p.height) { p.place(-lead, 0) }
                     } else Modifier)
-                    .then(glide.modifier(pinned, list.lastIndex, 40.dp)).stopAtRight().then(leftOpensMenu),
+                    .then(glide.modifier(pinned, list.lastIndex)).stopAtRight().then(leftOpensMenu),
                 contentPadding = if (pinned) PaddingValues(start = 48.dp, end = Tokens.Gutter) else rowPadding, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 itemsIndexed(list, key = { _, it -> it.key }) { index, m ->
-                    Column(Modifier.width(AppColors.palette.rowPosterWidth.dp)) {
+                    Column(Modifier.width(AppColors.palette.rowPosterWidth.dp).then(if (pinned) glide.item(index) else Modifier)) {
                         PosterCard(m, Modifier.then(if (m.key == focusSimilar) Modifier.focusRequester(similarReturn) else Modifier).focusProperties { canFocus = free }.onFocusChanged { if (it.isFocused) { glide.focused(index); onHover(m) } }, onClick = { onSimilar(m) }, trailer = false)
                         Text(m.title, fontSize = 11.sp, color = AppColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                     }
@@ -2580,3 +2612,7 @@ private data class HoverText(val title: String, val overview: String?, val other
 internal object PosterFallback {
     @Volatile var lookup: (suspend (MediaItem) -> String?)? = null
 }
+
+
+/** The trailer's Watch button: the film, or the show's next episode (as Play on its page). */
+internal fun watchNow(vm: MediaViewModel, item: MediaItem) = if (item.type == MediaType.Show) vm.quickNextUp(item) else vm.quickPlay(item)

@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.music
 
+import androidx.compose.foundation.layout.offset
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -957,7 +958,7 @@ private fun MusicDetailPage(d: MusicDetail, vm: MusicViewModel, page: String, me
             Spacer(Modifier.width(36.dp))
             if (d.card.kind == MusicKind.Artist) {
                 // An artist: their story, most-played songs, albums, and artists like them (Navidrome, where it knows).
-                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp).weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { // (glow room)
                     item(key = "hint") { HoldHint() }
                     d.bio?.let { bio -> item(key = "bio") {
                         Text(bio, fontSize = 13.sp, lineHeight = 19.sp, color = AppColors.TextSecondary, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 10.dp))
@@ -996,7 +997,7 @@ private fun MusicDetailPage(d: MusicDetail, vm: MusicViewModel, page: String, me
                     }
                 }
             } else {
-                LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp).weight(1f), state = list, contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { // (glow room)
                     item(key = "hint") { HoldHint(Modifier.padding(start = 12.dp, bottom = 4.dp)) }
                     // Disc headings for an album on several discs only: every song says its disc, and they run in order.
                     // (A playlist's songs come from many albums, some with no disc at all: it showed "Disc 1", "Disc null"

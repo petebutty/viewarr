@@ -16,6 +16,10 @@ class TvApp : Application(), ImageLoaderFactory {
         // (2026-11-19, the first build with the house sync).
         io.github.petebutty.viewarr.data.sync.WatchSource.known
         WeakBox.init(this)
+        // The TV guide kept fresh while the app is closed (early in the morning, or when it's over a day old).
+        io.github.petebutty.viewarr.data.repository.GuideRefreshJob.schedule(this)
+        // Old update downloads off the box (StorageBudget).
+        Thread { io.github.petebutty.viewarr.data.StorageBudget.tidy(this) }.apply { priority = Thread.MIN_PRIORITY }.start()
     }
 
     /** Posters and backdrops on a 2 GB box: 16-bit bitmaps where possible, a capped memory cache, no crossfade. */
@@ -52,6 +56,9 @@ class TvApp : Application(), ImageLoaderFactory {
         // copies in graphics memory, on a box with little memory free for video and the system. 2026-11-28.
         .memoryCache { MemoryCache.Builder(this).maxSizeBytes(minOf(MemoryBudget.normalBytes * 0.18, 64.0 * 1024 * 1024).toInt()).build() }
         .respectCacheHeaders(false)
+        // On disk: sized from the box's storage (StorageBudget, 2026-12-03; it was the loader's own 2% of free space up
+        // to 250 MB, ~300 MB on the AM9). The same folder as before, so what's saved stays.
+        .diskCache { coil.disk.DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizeBytes(io.github.petebutty.viewarr.data.StorageBudget.picturesMax(this)).build() }
         // Pictures at the size they're shown (smaller still on weak boxes): smaller downloads and less memory.
         .components { add(io.github.petebutty.viewarr.data.net.SmallerImages) }
         // Posters and logos from a home server: its away address when away.

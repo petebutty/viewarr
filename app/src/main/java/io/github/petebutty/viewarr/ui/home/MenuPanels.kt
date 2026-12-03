@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -133,9 +134,12 @@ internal fun MediaMenuPanel(
     // Back from a library's categories: the list opens already at that library (it used to start at the top and
     // scroll itself down to it).
     val startAt = lastLib?.let { k -> libs.indexOfFirst { it.key == k } }?.takeIf { it >= 0 }?.let { (it + 2 - 3).coerceAtLeast(0) } ?: 0
+    // (Room round the rows for the highlight's glow, the list pulled back by as much so the rows stay put: the list's
+    // edges cut the glow off. 2026-12-03.)
     LazyColumn(
+        Modifier.offset(x = (-10).dp, y = (-10).dp),
         state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = startAt),
-        verticalArrangement = Arrangement.spacedBy(1.dp), contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 24.dp),
     ) {
         item(key = "home") {
             val go = { media.openLibrary(null, type); media.jumpTo(null); onOpenPage() }
@@ -256,7 +260,7 @@ internal fun MenuListEditor(media: MediaViewModel, type: MediaType, startAt: Str
         )
     }
     // Opened by holding OK on a library: that held OK, let go, mustn't switch the library off.
-    LazyColumn(Modifier.ignoreHeldOk(), state = editorList, verticalArrangement = Arrangement.spacedBy(1.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp).ignoreHeldOk(), state = editorList, verticalArrangement = Arrangement.spacedBy(1.dp), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 24.dp)) { // (glow room: see above)
         item(key = "done") {
             MenuItem(text = "✓ Done", selected = false, onClick = onDone, modifier = Modifier.focusRequester(doneFocus).rightDoes(onDone))
         }
@@ -335,7 +339,7 @@ internal fun LibraryMenuPanel(
     androidx.compose.runtime.LaunchedEffect(refocus) {
         if (refocus) { androidx.compose.runtime.withFrameNanos { }; runCatching { focusRequester.requestFocus() } }
     }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(1.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp), verticalArrangement = Arrangement.spacedBy(1.dp), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 24.dp)) { // (glow room: see above)
         if (!loaded) item(key = "none") {
             MenuItem(text = "Loading your libraries…", selected = false, dim = true, onClick = {}, modifier = Modifier.focusRequester(focusRequester).onFocusChanged { onLoading = it.isFocused })
         }
@@ -392,7 +396,7 @@ internal fun MusicMenuPanel(focusRequester: FocusRequester, onOpenPage: () -> Un
     androidx.compose.runtime.LaunchedEffect(refocus) {
         if (refocus) { androidx.compose.runtime.withFrameNanos { }; runCatching { focusRequester.requestFocus() } }
     }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(1.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp), verticalArrangement = Arrangement.spacedBy(1.dp), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 24.dp)) { // (glow room: see above)
         if (connected != true) {
             item(key = "setup") {
                 MenuItem(text = "Connect music", selected = false, onClick = onOpenPage, modifier = Modifier.focusRequester(focusRequester).onFocusChanged { onSetup = it.isFocused }.rightDoes(onOpenPage))
@@ -474,7 +478,7 @@ internal fun RecordingsPanel(focusRequester: FocusRequester, channelName: (Int) 
     // (The highlight goes onto the first entry itself: asked of the list as a whole, it didn't pass it on while the
     // list was folded away, and Right from the menu did nothing.)
     val firstId = recorded.firstOrNull()?.let { "r${it.id}" } ?: upcoming.firstOrNull()?.let { "u${it.id}" } ?: "all"
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp), verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 24.dp)) { // (glow room)
         if (recorded.isNotEmpty()) item(key = "h-rec") { MenuGroupLabel("Recorded", first = true) }
         items(recorded, key = { "r${it.id}" }) { r ->
             val now = r.state == DvrState.Recording

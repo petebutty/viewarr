@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.settings
 
+import androidx.compose.foundation.layout.offset
 import io.github.petebutty.viewarr.ui.common.touchFocusable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -224,7 +225,7 @@ private fun RowsList(
     kinds: List<InfoRows.Kind>, player: String, list: androidx.compose.foundation.lazy.LazyListState,
     index: Int, onTabs: Boolean, moving: Boolean, modifier: Modifier,
 ) {
-    LazyColumn(modifier, state = list, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(modifier.offset(x = (-10).dp, y = (-10).dp), state = list, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)) { // (glow room)
         itemsIndexed(kinds, key = { _, k -> player + k.id }) { i, k ->
             val here = !onTabs && i == index
             val on = InfoRows.shown(player, k)

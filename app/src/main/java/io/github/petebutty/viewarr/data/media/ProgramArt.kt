@@ -80,10 +80,14 @@ class ProgramArt @Inject constructor(
         if (title.length < 2) return null
         cache.get(title)?.let { return it as? Match }
         val key = store.current().tmdbKey ?: return null
+        // (Whether TMDB answered at all: a miss is only remembered then. No key yet, a timeout or an error was kept as
+        // "no picture" for three days.)
+        var answered = false
         val found = withTimeoutOrNull(6_000) {
             runCatching {
                 val r = http.get(tmdb.url("/search/multi", key, mapOf("query" to title, "include_adult" to "false", "language" to "en-GB")), tmdb.headers(key))
                 if (!r.ok) return@runCatching null
+                answered = true
                 val want = norm(title)
                 val same = r.body.array("results")
                     .filter { it.str("media_type") == "tv" || it.str("media_type") == "movie" }
@@ -99,9 +103,11 @@ class ProgramArt @Inject constructor(
                     ?.let(::m)?.copy(logoMatch = logoPick?.let(::m))
             }.getOrNull()
         }
-        cache.put(title, found ?: None)
+        if (found != null || answered) { cache.put(title, found ?: None); lastAnswered = true } else lastAnswered = false
         return found
     }
+    /** The last [match] got an answer from TMDB (a miss worth remembering). */
+    @Volatile private var lastAnswered = true
 
     /**
      * A recording's (or any programme's) show or film on TMDB, by the same close name match as the guide's pictures:
@@ -125,7 +131,8 @@ class ProgramArt @Inject constructor(
     suspend fun imageFor(rawTitle: String): String? {
         val k = "p|" + norm(clean(rawTitle))
         keptGet(k)?.let { return it.ifEmpty { null } }
-        return match(rawTitle)?.backdrop?.let { "https://image.tmdb.org/t/p/w780$it" }.also { keptPut(k, it) }
+        val m = match(rawTitle)
+        return m?.backdrop?.let { "https://image.tmdb.org/t/p/w780$it" }.also { if (it != null || (m != null || lastAnswered) && store.current().tmdbKey != null) keptPut(k, it) }
     }
 
     /** A guide programme matched to one film (or TV film / mini-series) on TMDB. */

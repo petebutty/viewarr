@@ -60,8 +60,11 @@ fun FocusCard(
         enabled = enabled,
         modifier = (if (aspect != null) modifier.aspectRatio(aspect) else modifier)
             .onFocusChanged { focused = it.isFocused }
-            .glowHighlight(ring && focused && enabled, shape, focusedScale)
-            .then(if (focusedScale != 1f && !smoothScale) Modifier.instantFocusScale(focusedScale) else Modifier),
+            // (The glow inside the card's own growing when that's done here (List scrolling: Instant), so the two always
+            // match: drawn outside it and grown separately, a gap of page showed between the card and its edge line.
+            // 2026-12-02. Otherwise TV Material grows the card and the glow is grown to match.)
+            .then(if (focusedScale != 1f && !smoothScale) Modifier.instantFocusScale(focusedScale) else Modifier)
+            .glowHighlight(ring && focused && enabled, shape, if (focusedScale != 1f && !smoothScale && ListScroll.instant) 1f else focusedScale),
         scale = if (focusedScale == 1f) NoScale
             else if (smoothScale) androidx.tv.material3.ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = focusedScale, pressedScale = focusedScale)
             else focusScale(focusedScale),

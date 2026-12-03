@@ -40,6 +40,7 @@ internal object LauncherTiles {
         "Library" to Look(Color(0xFF14B8A6), Color(0xFF0F3D3A)),
         "Music" to Look(Color(0xFF22C55E), Color(0xFF0E4224)),
         "Recordings" to Look(Color(0xFF3B82F6), Color(0xFF12245C)),
+        "Home" to Look(Color(0xFFF97316), Color(0xFF5A1E0A)),
     )
 
     /** [id]'s tile face; [plain] for a tile without a look of its own. */

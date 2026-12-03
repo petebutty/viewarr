@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.library
 
+import androidx.compose.foundation.layout.offset
 import io.github.petebutty.viewarr.ui.common.touchFocusable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -168,7 +169,7 @@ internal fun SidePanel(title: String, onClose: () -> Unit, onBack: () -> Unit = 
                     .focusProperties { exit = { FocusRequester.Cancel } }.focusGroup(),
             ) {
                 Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, modifier = Modifier.padding(start = 12.dp, bottom = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(1.dp), contentPadding = PaddingValues(bottom = 24.dp)) { content(first) }
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp), verticalArrangement = Arrangement.spacedBy(1.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 24.dp)) { content(first) } // (glow room)
             }
         }
     }

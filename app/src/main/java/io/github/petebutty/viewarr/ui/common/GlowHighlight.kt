@@ -27,10 +27,10 @@ import androidx.compose.ui.unit.dp
 import io.github.petebutty.viewarr.ui.theme.AppColors
 
 /**
- * The highlight on every card (2026-11-25, both apps): a light running slowly round the highlighted card's edge, a
- * soft glow of the same colours spilling out round it, in place of the plain ring. One clock turns every ring
- * ([GlowClock], hosted once in AppRoot), and it only runs while a card has the highlight; each ring's shader and
- * outline are made once for its size, and only turned each frame.
+ * The highlight on everything outside the TV guide (both apps): a glow of the highlight colour all the way round, a
+ * soft halo spilling out from a lighter edge, breathing slowly brighter and dimmer (2026-12-02, as Projectivy's; it was
+ * a light running round the edge). One clock breathes every glow ([GlowClock], hosted once in AppRoot), only while
+ * something has the highlight; each glow's outline is made once for its size.
  */
 object GlowClock {
     /** One turn in this long (slow: 2026-11-25 "make rotation slower"). */
@@ -39,6 +39,13 @@ object GlowClock {
     internal const val STEP_MS = 33L
     var angle by mutableFloatStateOf(0f)
         internal set
+    /** How strong the glow is, 0.3–1: it breathes, plainly (Projectivy's swells and fades well within a second or two). */
+    var glow by mutableFloatStateOf(1f)
+        internal set
+    /** Breathing: one breath in this long (faster: 2026-12-02), about 20 steps a second so it stays smooth. */
+    internal const val BREATH_MS = 1_600L
+    internal const val BREATH_STEP_MS = 50L
+
     /** Rings showing now: the clock runs only while there's one. */
     internal var users by mutableIntStateOf(0)
 }
@@ -49,12 +56,16 @@ fun GlowClockHost() {
     val on = GlowClock.users > 0
     LaunchedEffect(on) {
         if (!on) return@LaunchedEffect
-        // About 30 steps a second, not every frame: at one turn in 4.5 s that's 2.4° a step, still smooth, and half the
-        // redraws (2026-11-28: the ring moving every frame was a large share of the home screen's work on the AM9).
+        // (2026-12-02: no turning any more, a glow all the way round that breathes slowly, as Projectivy's: about 12
+        // redraws a second where the turning ring made 30.)
         val start = withFrameMillis { it }
         while (true) {
-            kotlinx.coroutines.delay(GlowClock.STEP_MS - 10)
-            withFrameMillis { t -> GlowClock.angle = ((t - start) % GlowClock.TURN_MS) / GlowClock.TURN_MS.toFloat() * 360f }
+            kotlinx.coroutines.delay(GlowClock.BREATH_STEP_MS - 10)
+            withFrameMillis { t ->
+                // From full brightness down and back: a cosine, starting at 1.
+                val ph = ((t - start) % GlowClock.BREATH_MS) / GlowClock.BREATH_MS.toFloat()
+                GlowClock.glow = 0.65f + 0.35f * kotlin.math.cos(ph * 2f * Math.PI.toFloat())
+            }
         }
     }
 }
@@ -70,15 +81,26 @@ fun Modifier.glowHighlight(on: Boolean, shape: Shape, grow: Float = 1f): Modifie
     val accent = AppColors.Accent
     val ring = remember { GlowRingPaint() }
     // A turning ring on a layer of its own (with its card): each step redraws only this card, not the page round it.
+    // (The glow is drawn behind the card, so it's brightest right at the card's edge and fades outwards, as
+    // Projectivy's; the light edge line over it. 2026-12-02: drawn on top as a blurred ring it left a dark gap by the
+    // edge and read as a thick border.)
     (if (on && moving) Modifier.graphicsLayer() else Modifier).drawWithContent {
+        val g = if (moving) GlowClock.glow else 1f
+        if (on) ring.draw(this, shape, grow, accent, behind = true, glow = g)
         drawContent()
-        if (on) ring.draw(this, shape, grow, accent, if (moving) GlowClock.angle else 0f)
+        if (on) ring.draw(this, shape, grow, accent, behind = false, glow = g)
     }
 }
 
+/** The halo reaches this far out from the card's edge. */
+private const val HALO_DP = 9f
+/** Bands it's made of: enough that no steps show. */
+private const val HALO_BANDS = 9
+/** How bright it is at the edge, altogether (0–255). */
+private const val HALO_ALPHA = 230f
+
 private class GlowRingPaint {
-    private val sharp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE }
-    private val soft = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE }
+    private val soft = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeJoin = android.graphics.Paint.Join.ROUND }
     private val matrix = android.graphics.Matrix()
     private var madeFor: Size? = null
     private var madeShape: Shape? = null
@@ -86,15 +108,14 @@ private class GlowRingPaint {
     private var shader: android.graphics.SweepGradient? = null
     private var path: android.graphics.Path? = null
 
-    fun draw(scope: DrawScope, shape: Shape, grow: Float, accent: Color, angle: Float) = with(scope) {
+    fun draw(scope: DrawScope, shape: Shape, grow: Float, accent: Color, behind: Boolean, glow: Float = 1f) = with(scope) {
         val cx = size.width / 2f; val cy = size.height / 2f
         if (madeFor != size || madeShape != shape || madeColour != accent) {
             madeFor = size; madeShape = shape; madeColour = accent
-            // A bright head (white-hot), the highlight colour, then a faint trace round the rest of the edge.
-            val faint = accent.copy(alpha = 0.22f).toArgb()
-            shader = android.graphics.SweepGradient(cx, cy,
-                intArrayOf(faint, accent.copy(alpha = 0.6f).toArgb(), accent.toArgb(), lerp(accent, Color.White, 0.75f).toArgb(), accent.toArgb(), faint, faint),
-                floatArrayOf(0f, 0.12f, 0.2f, 0.25f, 0.32f, 0.5f, 1f))
+            // The highlight colour the same all the way round, a touch lighter at the edge itself (2026-12-02: it was a
+            // bright head running round a faint trace).
+            val edge = lerp(accent, Color.White, 0.25f).toArgb()
+            shader = android.graphics.SweepGradient(cx, cy, intArrayOf(edge, edge), floatArrayOf(0f, 1f))
             path = when (val o = shape.createOutline(size, layoutDirection, this)) {
                 is Outline.Rectangle -> android.graphics.Path().apply { addRect(o.rect.left, o.rect.top, o.rect.right, o.rect.bottom, android.graphics.Path.Direction.CW) }
                 is Outline.Rounded -> android.graphics.Path().apply {
@@ -106,22 +127,29 @@ private class GlowRingPaint {
                 }
                 is Outline.Generic -> android.graphics.Path(o.path.asAndroidPath())
             }
-            soft.maskFilter = android.graphics.BlurMaskFilter(12.dp.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
         }
-        val s = shader ?: return@with
         val p = path ?: return@with
-        matrix.setRotate(angle, cx, cy)
-        s.setLocalMatrix(matrix)
-        soft.shader = s; sharp.shader = s
-        // (Drawn grown to the card's highlighted size; the strokes kept their width.)
-        soft.strokeWidth = 6.dp.toPx() / grow
-        sharp.strokeWidth = 2.5.dp.toPx() / grow
+        // As Projectivy's (screenshots side by side, 2026-12-03): no edge line, just a short pale halo hugging the card's
+        // rounded shape and fading to nothing. Made of soft bands round the outline, not a blur: Android cuts a blur
+        // off at a box round the card, and the glow came out square ("boxxy").
+        val g = glow.coerceIn(0f, 1f)
         drawIntoCanvas { c ->
             val n = c.nativeCanvas
             n.save()
             n.scale(grow, grow, cx, cy)
-            n.drawPath(p, soft)
-            n.drawPath(p, sharp)
+            if (behind) {
+                soft.color = lerp(accent, Color.White, 0.6f).toArgb()
+                // It swells as it brightens and draws back as it dims (as Projectivy's: wider and brighter at the peak).
+                val reach = HALO_DP.dp.toPx() * (0.55f + 0.45f * g) / grow
+                // Widest band first, each a little brighter towards the edge: they add up to a smooth fade outwards.
+                // (Bands spaced closer near the edge, so it's brightest there and the tail is soft.)
+                for (i in HALO_BANDS downTo 1) {
+                    val t = i / HALO_BANDS.toFloat()
+                    soft.strokeWidth = 2f * reach * t * t
+                    soft.alpha = (g * HALO_ALPHA / HALO_BANDS).toInt().coerceAtLeast(1)
+                    n.drawPath(p, soft)
+                }
+            }
             n.restore()
         }
     }

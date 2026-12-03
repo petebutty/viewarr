@@ -693,7 +693,7 @@ internal fun MenuOverlay(
             // sliver of itself under the Search row. 2026-11-18.)
             val clearOfFade = with(androidx.compose.ui.platform.LocalDensity.current) { remember(this) { clearOfEdges(32.dp.toPx()) } }
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides clearOfFade) {
-            Column(Modifier.weight(1f).scrollEdgeFade(MenuScrolls.main).verticalScroll(MenuScrolls.main), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f).offset(x = (-10).dp, y = (-10).dp).scrollEdgeFade(MenuScrolls.main).verticalScroll(MenuScrolls.main).padding(start = 10.dp, end = 10.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { // (glow room, as the group list)
             // Settings → Appearance → Movies & Shows off: a live-TV-only menu.
             // The main list: Live TV, then the rest in your order (hold OK on one to edit the menu here), then Settings.
             // (Settings → Appearance → Main menu switches entries on and off too.)
@@ -968,7 +968,7 @@ internal fun MenuOverlay(
                 // In the page's fixed order (New, Originals, Popular, Top rated; shows before films): on / off only.
                 val all = (sRows.map { Triple(it, showsMedia, sHidden) } + mRows.map { Triple(it, moviesMedia, mHidden) })
                     .sortedWith(compareBy({ RowSets.kindRank(it.first) }, { it.second === moviesMedia }))
-                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.offset(x = (-10).dp, y = (-10).dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 10.dp, end = 10.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { // (glow room)
                     Text(svc.first.uppercase() + "  ·  ROWS", fontSize = 12.sp, color = AppColors.Accent, modifier = Modifier.padding(start = 12.dp, bottom = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     all.forEachIndexed { i, (row, media, hidden) ->
                         val off = row.id in hidden
@@ -1394,7 +1394,9 @@ internal fun GroupList(carry: Carry, sourcesVm: LiveSourcesViewModel, focusReque
             runCatching { state.scrollToItem((idx - 3).coerceAtLeast(0)) }
         }
     }
-    LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(1.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+    // (Room round the rows for the highlight's glow, the list pulled back by as much so the rows stay put: the list's
+    // edges cut the glow off. 2026-12-03.)
+    LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp), state = state, verticalArrangement = Arrangement.spacedBy(1.dp), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 24.dp)) {
         if (showSources) {
             item(key = "source") {
                 MenuItem(
@@ -1508,7 +1510,7 @@ internal fun Modifier.rightIgnored(): Modifier = onPreviewKeyEvent { e -> e.key 
 internal fun SettingsPanel(playbackItem: FocusRequester, onPlayback: () -> Unit, addonsItem: FocusRequester, onAddons: () -> Unit, remoteItem: FocusRequester, onRemote: () -> Unit, navigationItem: FocusRequester, onNavigation: () -> Unit, sportsItem: FocusRequester, onSports: () -> Unit, updatesItem: FocusRequester, onUpdates: () -> Unit, aboutItem: FocusRequester, onAbout: () -> Unit, session: Session?, sync: SyncState, firstItem: FocusRequester, appearanceItem: FocusRequester, onAppearance: () -> Unit, homeRowsItem: FocusRequester, onHomeRows: () -> Unit, pluginsItem: FocusRequester, onPlugins: () -> Unit, onAccounts: () -> Unit, onRefresh: () -> Unit, onSignOut: () -> Unit,
     liveItem: FocusRequester, onLive: () -> Unit, troubleItem: FocusRequester, onTrouble: () -> Unit, searchItem: FocusRequester, onSearchSettings: () -> Unit) {
     // Scrolls: the list is taller than the screen with the Dispatcharr sync items.
-    Column(Modifier.verticalScroll(MenuScrolls.settings), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.offset(x = (-10).dp, y = (-10).dp).verticalScroll(MenuScrolls.settings).padding(start = 10.dp, end = 10.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { // (glow room)
         Text(session?.let { "Signed in as ${it.username}" } ?: "Live TV not set up", fontSize = 15.sp, color = AppColors.TextPrimary, modifier = Modifier.padding(horizontal = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         session?.let { Text(it.serverUrl, fontSize = 13.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(horizontal = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         when (sync) {
@@ -1539,7 +1541,7 @@ internal fun SettingsPanel(playbackItem: FocusRequester, onPlayback: () -> Unit,
         MenuItem(text = "Appearance", selected = false, onClick = onAppearance, modifier = Modifier.hint("How everything looks: theme and colours, wallpaper, glass, the TV guide, the info bar, the menu, posters, title pages, subtitles and music.").focusRequester(appearanceItem).then(if (!canAccounts) Modifier.focusRequester(firstItem) else Modifier).rightDoes(onAppearance))
         MenuItem(text = "Home page & menu", selected = false, onClick = onHomeRows, modifier = Modifier.hint("Which rows show on the Movies and Shows pages, in what order, and what the side menu lists.").focusRequester(homeRowsItem).rightDoes(onHomeRows))
         MenuItem(text = "Remote buttons", selected = false, onClick = onRemote, modifier = Modifier.hint("Every button on your remote, and what it does in the guide, on live TV, in films and shows and in the menus. Presets, the search button and extra buttons.").focusRequester(remoteItem).rightDoes(onRemote))
-        MenuItem(text = "Menu & navigation", selected = false, onClick = onNavigation, modifier = Modifier.hint("Where things are: what the app opens on, the side menu and what it lists, and moving around poster rows.").focusRequester(navigationItem).rightDoes(onNavigation))
+        MenuItem(text = "Navigation & notifications", selected = false, onClick = onNavigation, modifier = Modifier.hint("Button hints, what the side menu lists, moving around poster rows, and everything that pops up by itself (new episodes, live games, reminders…).").focusRequester(navigationItem).rightDoes(onNavigation))
         SettingsGroup("Watching")
         MenuItem(text = "Live TV", selected = false, onClick = onLive, modifier = Modifier.hint("Watching live TV: Up / Down and browsing channels, the TV guide (days ahead, refresh), channel groups and Still watching?").focusRequester(liveItem).rightDoes(onLive))
         MenuItem(text = "Playback", selected = false, onClick = onPlayback, modifier = Modifier.hint("Films, shows and players: built-in player or mpv, frame rate matching, audio, subtitles, streams, episodes and trailers.").focusRequester(playbackItem).rightDoes(onPlayback))
@@ -1557,7 +1559,7 @@ internal fun SettingsPanel(playbackItem: FocusRequester, onPlayback: () -> Unit,
         if (canSignOut && session != null && !session.isDirect) BackupSyncItem()
         // Optional: what's playing to Home Assistant, and its pop-ups on this TV.
         if (canSettings) io.github.petebutty.viewarr.ui.settings.HomeAssistantItem(Modifier.hint("Optional: tell Home Assistant what's playing (for lights and scenes), and show its pop-ups, like a doorbell camera.").rightIgnored())
-        if (canSettings) MenuItem(text = "Troubleshooting", selected = false, onClick = onTrouble, modifier = Modifier.hint("Playback info on screen, and Low-memory mode for boxes that struggle.").focusRequester(troubleItem).rightDoes(onTrouble))
+        if (canSettings) MenuItem(text = "System", selected = false, onClick = onTrouble, modifier = Modifier.hint("This TV and the app itself: what it opens on, updates, troubleshooting, settings codes, and About.").focusRequester(troubleItem).rightDoes(onTrouble))
         // (No Advanced entry: its settings are back with their topics, the last section of each page. 2026-11-30.)
         // Accounts and settings both locked: Updates is the first row.
         MenuItem(text = "Updates", selected = false, onClick = onUpdates, modifier = Modifier.hint("Check for a new version of Viewarr and install it.").focusRequester(updatesItem).then(if (!canAccounts && !canSettings) Modifier.focusRequester(firstItem) else Modifier).rightDoes(onUpdates))

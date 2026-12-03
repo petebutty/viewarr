@@ -29,22 +29,25 @@ If nothing is playing, the highlighted title's trailer plays in the window at th
 | Style | What it looks like |
 |---|---|
 | **Viewarr** (the standard) | A top panel with the title's details on the left and its trailer in the window at the top right, and two rows to a page. With a live channel playing in the top-left window, the details move to the right. |
-| **Cinema** | A bigger top panel, larger posters in one row along the bottom, and trailers that play in the poster. Up and Down turn a whole page at a time. |
+| **Cinema** | A bigger top panel, larger posters in one row along the bottom, and trailers after 5 seconds. Up and Down turn a whole page at a time. |
 | **Lite** | For weaker boxes: no top panel, no trailer previews or title logos, and smaller posters. The quickest to scroll. |
 
 Each part can still be changed on its own (the style then says **Custom**):
 
 - **Top panel**: Normal, Big or Off (more rows on screen), and **Row posters**: Normal, Large or Small. Both are in **Settings → Advanced → Screen & sizes**, as the pages are laid out around their normal sizes.
 - **Other posters faded** (in **Appearance → Posters**): a slider (Off to 100%) for how much the posters you're not on fade, so the highlighted one stands out. Off keeps them all solid.
-- **Highlight zoom** (in **Appearance → Posters**): the highlighted poster grows a little (Slight), more, or stays its size.
+- **Highlight zoom** (in **Appearance → Posters**): a slider for how much the highlighted poster or tile grows, from off to 30% (10% to start). Near the top it overlaps the next one.
 
-### Trailers in the poster
+### Trailer previews
 
-With **Settings → Playback → Trailers → Trailer previews play** set to **In the poster** (Cinema does this for you):
+Rest on a poster and its trailer plays in the window at the top of the page (Previewarr: on the home screen too). When it starts, two buttons appear on it, **Play movie** (or **Play show**) and **Trailer fullscreen**, and the highlight goes to the first:
 
-1. Rest on a poster and, after a moment (**Start after**), it widens and its trailer plays inside it (with sound when **Preview sound** is on).
-2. After a while (**Then the big panel**: 1 to 5 seconds, or Never) the trailer grows into a big panel in the middle. **OK** on the playing poster does this at once.
-3. In the big panel, **OK** opens the title's page. **Back** or an arrow closes the panel.
+- **Play movie** / **Play show** plays the film, or the show's next episode, straight away.
+- **Trailer fullscreen** plays the trailer full screen, with sound. **Back** comes back to the same poster.
+- **Left / Right** move between the two. **Up / Down** put the highlight back on the posters and move on as usual. **Back** puts it back on the poster you were on (then **OK** opens its page).
+- **Play / Pause**, on remotes that have it, plays the trailer full screen.
+
+*(0.30.5 and later. Trailers no longer play in the poster or grow into a big panel.)*
 
 ### Choosing your rows
 
@@ -57,9 +60,16 @@ OK turns an entry on or off. Right picks one up so Up / Down move it; OK puts it
 
 You can also do this from the menu itself by holding OK on a menu entry (see [Getting around](GETTING-AROUND.md#editing-the-menu)).
 
-### Continue watching from
+### Continue watching
 
-Under the libraries in **Settings → Home page & menu**, **Continue watching from** has one switch for each of your servers, plus IPTV and Trakt. Switch one off and the films and episodes you're part way through there leave Continue watching everywhere: Movies, Shows, My Library and the row under the info bar. *(0.29.0 and later.)*
+One list, the same everywhere: the Shows and Movies pages, Previewarr's home, the row under the info bar and Android TV's home screen.
+
+- **What's in it**: the episode you're part way through, or the next episode of each show you're watching. One card a show.
+- **Where it comes from**: Trakt when it's connected (everything you watch is sent there, so it knows where you're up to wherever you watched). Without Trakt, your servers (Plex On Deck, Jellyfin / Emby resume) and IPTV.
+- **The order**: newest first, by the latest of when you last watched the show and when a new episode came out (for a show you were up to date with).
+- **What's left out**: shows not watched for two months, shows you're up to date with until the next episode is out (they're in **Upcoming episodes**), dropped shows, and anything 80% or more watched (the card moves on to the next episode).
+- **Films**: TV shows only to start with. **Settings → Playback → Watch history → Include films in Continue watching** adds films you're part way through.
+- Hold OK on a card for **Remove from Continue watching** or **Drop show**. *(0.30.5 and later; the per-server Continue watching from switches are gone.)*
 
 ## Your libraries
 
@@ -180,7 +190,7 @@ It all just works, whatever mix you use *(0.29.1 and later)*. There's nothing to
 - **Mark as watched / not watched** goes everywhere the title is: Trakt, every server copy, and Viewarr's own record for IPTV.
 - **Ticks**: watched if Trakt, a server or Viewarr's record says so.
 - **Progress bars and resume**: the newest place you stopped, from your servers, Viewarr's record or Trakt (so a film paused in another Trakt app carries on from there on IPTV or an addon).
-- **Continue watching**: Trakt's, each server's and IPTV's rows together, each title once, and anything finished anywhere taken out. Each one's **Continue watching from** switch still works.
+- **Continue watching**: one list from Trakt when connected, else your servers and IPTV (see [Continue watching](#continue-watching)).
 - **Up next**: the furthest point you've reached in any of them.
 
 **Settings → Playback → Watch progress** lists what's connected. **Send plays to Trakt** (on to start) can be switched off if another app already sends your plays there; Viewarr still reads Trakt.
@@ -277,7 +287,6 @@ Press OK on it to move to the next choice.
 Sign in to Trakt in **Settings → Accounts & sources → Trakt** (a code to approve on your phone).
 
 - Everything you watch in Viewarr is scrobbled to Trakt (Settings → Playback → Watch progress → **Send plays to Trakt**, on to start), and Trakt's history adds to the ticks, Continue watching and Up next.
-- **Continue watching (Trakt)**, a row for under the info bar: the shows you've watched lately (in any app that tells Trakt), each at its next episode.
 - Your **Trakt watched history** comes back: episodes and films you've watched in any app that tells Trakt get their tick, and Play / Resume carries on from where Trakt says you're up to.
 - **Recordings** matched on TMDB are sent to Trakt too (start, pause and stop), so they appear in your Trakt history.
 - **Sync with Trakt now** is in **Settings → Playback → Watch progress**, with an optional **Copy watched to Plex** (it marks on your own Plex server, only that one, what you've watched on Trakt in the last 30 days, and never un-marks anything).

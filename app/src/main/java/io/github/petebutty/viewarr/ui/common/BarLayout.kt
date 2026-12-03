@@ -21,7 +21,7 @@ object BarLayout {
      */
     val defaultOrder = listOf(
         "guide", "playpause", "stop", "details", "audio", "subtitles", "aspect", "source", "info", "switch",
-        "record", "multiview", "refreshguide", "favourite", "lastchannel", "prevepisode", "nextepisode", "episodes", "sync", "sleep", "movies", "shows", "recordings",
+        "record", "multiview", "refreshguide", "favourite", "lastchannel", "prevepisode", "nextepisode", "episodes", "sync", "sleep", "ha1", "ha2", "ha3", "ha4", "movies", "shows", "recordings",
         "search", "transparency", "barstyle", "tvsettings", "settings",
     )
 
@@ -29,7 +29,7 @@ object BarLayout {
      * Extra buttons: not in the bars until added (OK adds one: in the Info bar buttons list they're under Not on the
      * bar).
      */
-    val extras = setOf("favourite", "lastchannel", "prevepisode", "nextepisode", "episodes", "sync", "sleep", "movies", "shows", "recordings", "tvsettings", "barstyle")
+    val extras = setOf("favourite", "lastchannel", "prevepisode", "nextepisode", "episodes", "sync", "sleep", "ha1", "ha2", "ha3", "ha4", "movies", "shows", "recordings", "tvsettings", "barstyle")
 
     /** The two bars: live TV's, and the film and episode player's. */
     enum class Bar { Live, Film }
@@ -67,7 +67,7 @@ object BarLayout {
         "subtitles" to "Subtitles", "aspect" to "Aspect", "source" to "Source", "info" to "Stream info", "switch" to "Switch player",
         "record" to "Record", "multiview" to "Multi-view", "refreshguide" to "Refresh guide", "favourite" to "Favourite",
         "lastchannel" to "Last channel", "prevepisode" to "Previous episode", "nextepisode" to "Next episode", "episodes" to "Episodes",
-        "sync" to "Audio sync", "sleep" to "Sleep timer", "movies" to "Movies", "shows" to "Shows", "recordings" to "Recordings",
+        "sync" to "Audio sync", "sleep" to "Sleep timer", "ha1" to "Home Assistant button 1", "ha2" to "Home Assistant button 2", "ha3" to "Home Assistant button 3", "ha4" to "Home Assistant button 4", "movies" to "Movies", "shows" to "Shows", "recordings" to "Recordings",
         "search" to "Search", "transparency" to "Transparency", "barstyle" to "Info bar style", "tvsettings" to "TV settings",
         "settings" to "Settings",
     )

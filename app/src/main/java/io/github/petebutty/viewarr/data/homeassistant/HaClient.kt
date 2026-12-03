@@ -54,6 +54,73 @@ object HaClient {
     fun fire(cfg: HaConfig, event: String, data: JsonObject): Boolean =
         http.newCall(request(cfg, "/api/events/$event").post(data.toString().toRequestBody(JSON)).build()).execute().use { it.isSuccessful }
 
+    /**
+     * Something said into the remote, handed to Home Assistant's own voice assistant (Assist): "Christmas lights on",
+     * "turn off the kitchen lights". Its reply ("Turned on the switch") when it acted or answered; null when it didn't
+     * understand, wasn't reached or isn't set up, so the words go on to be a search as before. (2026-12-03.)
+     */
+    suspend fun converse(cfg: HaConfig, text: String): String? = withContext(Dispatchers.IO) {
+        if (!cfg.ready) return@withContext null
+        runCatching {
+            val body = kotlinx.serialization.json.buildJsonObject { put("text", kotlinx.serialization.json.JsonPrimitive(text)) }
+            http.newCall(request(cfg, "/api/conversation/process").post(body.toString().toRequestBody(JSON)).build()).execute().use { r ->
+                if (!r.isSuccessful) return@use null
+                val res = Json.parseToJsonElement(r.body?.string().orEmpty()).jsonObject["response"]?.jsonObject ?: return@use null
+                if (res["response_type"]?.jsonPrimitive?.contentOrNull == "error") return@use null
+                res["speech"]?.jsonObject?.get("plain")?.jsonObject?.get("speech")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "Done"
+            }
+        }.getOrNull()
+    }
+
+    /** GET [path] (e.g. /api/states): the reply's text, or null. */
+    suspend fun get(cfg: HaConfig, path: String): String? = withContext(Dispatchers.IO) {
+        if (!cfg.ready) return@withContext null
+        runCatching { http.newCall(request(cfg, path).get().build()).execute().use { r -> if (r.isSuccessful) r.body?.string() else null } }.getOrNull()
+    }
+
+    /** A Home Assistant template worked out ([tpl]): its text, or null. */
+    suspend fun template(cfg: HaConfig, tpl: String): String? = withContext(Dispatchers.IO) {
+        if (!cfg.ready) return@withContext null
+        runCatching {
+            val body = kotlinx.serialization.json.buildJsonObject { put("template", kotlinx.serialization.json.JsonPrimitive(tpl)) }
+            http.newCall(request(cfg, "/api/template").post(body.toString().toRequestBody(JSON)).build()).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
+        }.getOrNull()
+    }
+
+    /** Any action ([domain].[service] with [data]). True when Home Assistant took it. */
+    suspend fun call(cfg: HaConfig, domain: String, service: String, data: JsonObject): Boolean = withContext(Dispatchers.IO) {
+        if (!cfg.ready) return@withContext false
+        runCatching { http.newCall(request(cfg, "/api/services/$domain/$service").post(data.toString().toRequestBody(JSON)).build()).execute().use { it.isSuccessful } }.getOrDefault(false)
+    }
+
+    /** One thing in the house that search can find and switch (HaSearch). */
+    data class Thing(val id: String, val name: String, val state: String) { val domain get() = id.substringBefore('.') }
+
+    /** Everything Home Assistant knows of the kinds search shows (lights, switches, scenes…), with names and states. */
+    suspend fun things(cfg: HaConfig, domains: Set<String>): List<Thing>? = withContext(Dispatchers.IO) {
+        if (!cfg.ready) return@withContext null
+        runCatching {
+            http.newCall(request(cfg, "/api/states").get().build()).execute().use { r ->
+                if (!r.isSuccessful) return@use null
+                kotlinx.serialization.json.Json.parseToJsonElement(r.body?.string().orEmpty()).let { it as? kotlinx.serialization.json.JsonArray }?.mapNotNull { e ->
+                    val o = e as? JsonObject ?: return@mapNotNull null
+                    val id = o["entity_id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                    if (id.substringBefore('.') !in domains) return@mapNotNull null
+                    val name = o["attributes"]?.jsonObject?.get("friendly_name")?.jsonPrimitive?.contentOrNull ?: id
+                    Thing(id, name, o["state"]?.jsonPrimitive?.contentOrNull ?: "")
+                }
+            }
+        }.getOrNull()
+    }
+
+    /** Asks Home Assistant to do [service] ("toggle", "turn_on") to [id]. True when it took it. */
+    suspend fun act(cfg: HaConfig, id: String, service: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = kotlinx.serialization.json.buildJsonObject { put("entity_id", kotlinx.serialization.json.JsonPrimitive(id)) }
+            http.newCall(request(cfg, "/api/services/${id.substringBefore('.')}/$service").post(body.toString().toRequestBody(JSON)).build()).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+    }
+
     /** Settings → Home Assistant → Test connection: "Connected to Home Assistant 2026.11.2", or what went wrong. */
     suspend fun test(cfg: HaConfig): Result<String> = withContext(Dispatchers.IO) {
         if (cfg.address.isBlank()) return@withContext Result.failure(IllegalStateException("Add Home Assistant's address first."))

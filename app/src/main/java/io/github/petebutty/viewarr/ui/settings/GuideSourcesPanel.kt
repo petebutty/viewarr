@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.settings
 
+import androidx.compose.foundation.layout.offset
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -222,7 +223,7 @@ private fun SourceList(
     onAdd: () -> Unit,
     onAll: () -> Unit,
 ) {
-    LazyColumn(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 8.dp)) {
+    LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp).heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 8.dp)) { // (glow room)
         if (sources.isEmpty()) item(key = "none") {
             Text("No guide sources yet. Add one below.", fontSize = 14.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(vertical = 6.dp))
         }

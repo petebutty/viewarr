@@ -66,9 +66,14 @@ object JustAddedLocal {
         val tried = context.getSharedPreferences("just_added", Context.MODE_PRIVATE)
         val today = LocalDate.now().toString()
         if (tried.getString("day", null) != today) {
-            tried.edit().putString("day", today).apply() // (tried for today, whatever happens: no retries)
-            runCatching { build(http) }.onSuccess { v -> f.writeText(v.toString()); return@withLock v }
-                .onFailure { Log.w(TAG, "JustWatch didn't answer (${it.message}); trying again tomorrow") }
+            // (Tried for today once it has answered or failed, no retries; leaving the page part-way isn't a try: it used
+            // up the day, and on the first day left no lists at all.)
+            runCatching { build(http) }.onSuccess { v -> tried.edit().putString("day", today).apply(); f.writeText(v.toString()); return@withLock v }
+                .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    tried.edit().putString("day", today).apply()
+                    Log.w(TAG, "JustWatch didn't answer (${it.message}); trying again tomorrow")
+                }
         }
         kept
     }

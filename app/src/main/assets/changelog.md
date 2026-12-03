@@ -1,5 +1,33 @@
 # Viewarr changelog (built by tools/changelog.py from the GitHub releases; don't edit by hand)
 
+## 0.30.6 · 3 Dec 2026
+
+Viewarr 0.30.6 and Previewarr 0.30.6: one Continue watching list, a new glow and splash, faster starts, and Home Assistant from the remote.
+
+### Viewarr
+- **Continue watching is one list**: the next episode of each show you're watching and anything part-watched, newest first, from Trakt when you use it, else your server, else what you've watched in the app. Finished shows drop off, and so do shows you haven't watched for two months. Films are left out unless you switch them on (Playback → Watch history → Include films in Continue watching)
+- **A new highlight**: whatever you're on has a soft glow round it that gently breathes, on every page except the TV guide. Highlight zoom is now a slider (Appearance → Posters, off to 30%, 10% to start), and library posters grow too
+- **Trailers**: when a trailer starts, two buttons come up: Play movie / Play show, and Trailer fullscreen
+- **A new splash**: the logo's play buttons fly in, particles run along under the name and gather into a dot. It's shorter, and the app no longer sits on it waiting
+- **Faster, smoother starts**: sign-ins are read once instead of again and again, and the home screen is drawn once the logo's done
+- **The TV guide says what it's loading** ("Loading channels…", "Loading TV guide…") instead of an empty grid, and it's kept up to date in the background while the app is closed (early in the morning, or when it's more than a day old; not with "Only when I ask")
+- **Channel order**: by number or by name (A to Z), in the TV guide's Customise pop-up
+- **Ignore doubled presses** for remotes that send one press twice (Remote buttons → Other buttons, off to start with)
+- **Home Assistant**: say "Christmas lights on" into the remote's mic and Home Assistant does it; search finds your lights, switches, scenes and scripts in a Home row; and up to four info bar buttons do anything you choose in Home Assistant (Settings → Home Assistant → Info bar buttons). All need Home Assistant set up in the app
+- **Your server first**: for anything in your library, a title's page (synopsis, genres, runtime, cast with photos, directors, writers) and its episodes (names, synopses, pictures) now come from your own Plex, Jellyfin or Emby server, and TMDB fills in what's missing. So Jellyfin and Emby without a TMDB key show the cast and each episode's own picture; they showed no cast and the show's backdrop on every episode
+- **Channel list**: every channel shows what's on, wherever you scroll (channels far from where the guide was left sometimes showed nothing)
+- **Smaller on small boxes**: the picture cache and other saved files are sized to the box's storage, and old update downloads are cleared
+- Settings pages renamed "Navigation & notifications" and "System"; the title page starts on Play; Right on a season's last episode goes to the next season's first; highlighted tiles and glows are no longer cut off at the edges of rows and menus; the hero's details stay on screen with the menu open; a Jellyfin server swapped for another shows the new server's libraries straight away
+
+### Previewarr (preview)
+- Everything above, and:
+- **Continue watching on the home screen**: hold OK on a card for Episodes, Details, Remove from Continue watching or Drop show
+- **Home** (Home Assistant set up, then Settings → System → Home Assistant → Home page): a tile on the home screen for your quick things, each room's main lights and your robot vacuum (Vacuum, Vacuum & mop, Stop, Send home, or one room); More shows every room, scenes and scripts. Off to start with
+- The home screen's banner text is easier to read, and its tiles grow with Highlight zoom
+
+Viewarr: Downloader code **7623981**, or download `viewarr.apk` below.
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+
 ## 0.30.5 · 3 Dec 2026
 
 Viewarr 0.30.5 and Previewarr 0.30.5: a fix for remotes that press twice.

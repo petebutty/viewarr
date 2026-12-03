@@ -86,10 +86,10 @@ fun SettingsCodeHost() {
     when (step) {
         SettingsCodeUi.Step.Sharing -> Busy("Sharing your settings…", close)
         SettingsCodeUi.Step.Loading -> Busy("Loading the settings…", close)
-        is SettingsCodeUi.Step.Shared -> Message("Your settings code", step.code, "Valid for 3 days. On the other TV: Settings → Troubleshooting → Use someone's settings.", close)
+        is SettingsCodeUi.Step.Shared -> Message("Your settings code", step.code, "Valid for at least 3 days. On the other TV: Settings → System → Use someone's settings. Type it as shown, capitals too.", close)
         is SettingsCodeUi.Step.Failed -> Message("Couldn't do that", null, step.message, close)
         SettingsCodeUi.Step.Entering -> TextEntryDialog(
-            title = "Use someone's settings", subtitle = "Type the code from the other TV, like VS-ab12cd.",
+            title = "Use someone's settings", subtitle = "Type the code from the other TV as shown, capitals too, like VST-aB12c.",
             placeholder = "VS-", initial = "", optional = false,
             onDone = { code ->
                 SettingsCodeUi.step = SettingsCodeUi.Step.Loading

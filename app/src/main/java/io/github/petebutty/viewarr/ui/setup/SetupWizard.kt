@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.setup
 
+import androidx.compose.foundation.layout.offset
 import io.github.petebutty.viewarr.ui.common.typeOnTap
 import io.github.petebutty.viewarr.ui.theme.appBackground
 
@@ -334,7 +335,7 @@ private fun ColumnScope.ChooseStep(
             Text(if (anything) "Start watching" else "Connect something first")
         }
     }
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.weight(1f, fill = false).offset(x = (-10).dp, y = (-10).dp).verticalScroll(rememberScrollState()).padding(start = 10.dp, end = 10.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         items.forEachIndexed { i, item ->
             val status = statusFor(item, accounts, session)
             MenuItem(

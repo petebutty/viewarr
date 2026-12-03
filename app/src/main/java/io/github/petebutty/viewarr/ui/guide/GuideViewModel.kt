@@ -514,6 +514,31 @@ class GuideViewModel @Inject constructor(
         .onEach { block -> prefetchPictures(block) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
+    /**
+     * The channel list's own programmes (2026-12-03): what's on now and next for the rows round the one highlighted in
+     * the list ([listAt]). It used [programs], which only covers the rows round the guide's own cursor and the guide's
+     * time window, so a list scrolled away from there (or a guide left on tomorrow) showed channels with no programme.
+     */
+    private val _listRow = MutableStateFlow(-1)
+    fun listAt(row: Int) { _listRow.value = row }
+    val listPrograms: StateFlow<Map<Int, List<GuideProgram>>> = combine(
+        shownGroup,
+        _listRow.map { if (it < 0) -1 else it / BLOCK }.distinctUntilChanged(),
+        // (Asked for again every ten minutes, so "now" keeps up while the list stays open.)
+        _now.map { it / 600_000L }.distinctUntilChanged(),
+    ) { shown, block, _ -> shown to block }
+        .flatMapLatest { (shown, block) ->
+            if (block < 0) kotlinx.coroutines.flow.flowOf(emptyMap())
+            else {
+                val g = shown.first; val inList = shown.second
+                val t = System.currentTimeMillis()
+                (if (inList != null) repo.observeProgramBlockIn(inList, blockOffset(block), BLOCK * 3, t - 60_000L, t + 3 * 3_600_000L, ordered = g == LIVE_NOW, everyChannel = g == LIVE_NOW)
+                else repo.observeProgramBlock(groupId = g, offset = blockOffset(block), count = BLOCK * 3, start = t - 60_000L, end = t + 3 * 3_600_000L))
+                    .map { rows -> rows.groupBy { it.channelId } }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     private var pictureJob: kotlinx.coroutines.Job? = null
     private fun prefetchPictures(block: Map<Int, List<GuideProgram>>) {
         if (block.isEmpty() || !io.github.petebutty.viewarr.ui.theme.AppColors.palette.guideArt) return

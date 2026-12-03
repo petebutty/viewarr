@@ -228,7 +228,7 @@ class LocalWatchStore @Inject constructor(
     private fun LocalWatch.toItem(progress: Float?) = MediaItem(
         key = key, type = mediaType, title = title, year = year, poster = poster, backdrop = backdrop,
         tmdbId = tmdbId, imdbId = imdbId, origin = "IPTV", progress = progress?.takeIf { it > 0f },
-        durationMs = durationMs.takeIf { it > 0 },
+        durationMs = durationMs.takeIf { it > 0 }, lastWatchedAt = updatedAt,
     )
 
     companion object {

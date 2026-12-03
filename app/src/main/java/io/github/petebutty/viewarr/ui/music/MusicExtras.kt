@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.music
 
+import androidx.compose.foundation.layout.offset
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -181,7 +182,7 @@ fun QueuePanel(onClose: () -> Unit) {
                         fontSize = 11.sp, color = if (carry.active) AppColors.Accent else AppColors.TextSecondary, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                    LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp), state = list, verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 24.dp)) { // (glow room)
                         itemsIndexed(MusicPlayer.queue, key = { i, _ -> keys[i] }) { i, s ->
                             val now = i == MusicPlayer.index
                             val key = keys[i]

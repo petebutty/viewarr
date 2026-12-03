@@ -195,6 +195,7 @@ fun VodPlayer(
     }
     // Skip intro / credits (Settings → Playback → Episodes), from the server's markers.
     val skip = remember(stream) { IntroSkip() }
+    AskNextTimeout(skip)
     val skipModes by androidx.compose.runtime.rememberUpdatedState(pb.skipIntro to pb.skipCredits)
     // The next episode's countdown over the end of this one (Settings → Playback → Episodes); 0: off.
     val nextCountdown by androidx.compose.runtime.rememberUpdatedState(
@@ -327,6 +328,9 @@ fun VodPlayer(
                 // Plex / Jellyfin / Trakt, and no next-up countdown after).
                 if (state == Player.STATE_ENDED) {
                     onProgress("stopped", player.duration.coerceAtLeast(0), player.duration.coerceAtLeast(0))
+                    // (The next one already asked for and still being found: left on its last frame; the search plays it, or
+                    // closes the film itself if nothing will play.)
+                    if (skip.nextAsked) return
                     // (An episode with one after it and nothing set to play it: "Play next episode?" over the last frame.)
                     if (!skip.askAtEnd(NextUp.episode != null, onClose)) onClose()
                 }

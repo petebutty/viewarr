@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.profiles
 
+import androidx.compose.foundation.layout.offset
 import io.github.petebutty.viewarr.ui.common.instantFocusScale
 import io.github.petebutty.viewarr.ui.common.stopAt
 import androidx.activity.compose.BackHandler
@@ -792,7 +793,7 @@ fun UsersPage(onClose: () -> Unit, vm: ProfilesViewModel = hiltViewModel()) {
                     Spacer(Modifier.height(8.dp))
                     when {
                         list == null -> Text("Loading…", fontSize = 14.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(12.dp))
-                        else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        else -> LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp), verticalArrangement = Arrangement.spacedBy(1.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)) { // (glow room)
                             items(list.orEmpty(), key = { it.id }) { u ->
                                 val onTv = profiles.any { it.username == u.username }
                                 MenuItem(
@@ -901,7 +902,7 @@ private fun LimitsDialog(u: DUser, vm: ProfilesViewModel, onCancel: () -> Unit, 
     var profs by remember { mutableStateOf(u.channelProfiles.toSet()) }
     MenuItem(text = "Streams at once", trailing = if (limit == 0) "No limit" else limit.toString(), selected = false, onClick = { limit = (limit + 1) % 6 }, modifier = Modifier.focusRequester(first))
     Text("Channels they see (none ticked: all)", fontSize = 13.sp, color = AppColors.Accent, modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 4.dp))
-    LazyColumn(Modifier.height(240.dp)) {
+    LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp).height(240.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)) { // (glow room)
         items(all, key = { it.id }) { p ->
             val on = p.id in profs
             MenuItem(text = p.name, trailing = if (on) "✓" else null, selected = on, onClick = { profs = if (on) profs - p.id else profs + p.id })
@@ -916,7 +917,7 @@ private fun ServicesDialog(u: DUser, vm: ProfilesViewModel, onCancel: () -> Unit
     var keep by remember { mutableStateOf<Set<SharedService>>(emptySet()) }
     LaunchedEffect(Unit) { options = vm.sharable(); keep = options.toSet() }
     Text("Live TV is theirs already (their own user). Tick what else they get from this TV. Trakt is never shared: they can link their own.", fontSize = 13.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(bottom = 10.dp))
-    LazyColumn(Modifier.height(300.dp)) {
+    LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp).height(300.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)) { // (glow room)
         items(options.size) { i ->
             val s = options[i]
             val on = s in keep

@@ -37,7 +37,7 @@ See [Profiles](PROFILES.md).
 
 **🔍 Search settings** sits at the top: type a word (frame rate, wallpaper, subtitles…) and every setting that matches is listed with where it lives, such as *Playback › Episodes*. OK opens that page with the setting highlighted. *(0.28.0 and later.)*
 
-How the pages are split: **Appearance** is how things look, **Live TV** and **Playback** are how things behave, **Menu & navigation** is where things are, **Remote buttons** is which button does what, and **Advanced** holds the player's internals, sizes and guide data. Each setting lives in one place only.
+How the pages are split: **Appearance** is how things look, **Live TV** and **Playback** are how things behave, **Navigation & notifications** is where things are and what pops up, **Remote buttons** is which button does what, and **Advanced** holds the player's internals, sizes and guide data. Each setting lives in one place only.
 
 **Recordings** isn't a Settings page: it's in the main menu (see [Live TV](LIVE-TV.md#recordings)).
 
@@ -47,7 +47,7 @@ How the pages are split: **Appearance** is how things look, **Live TV** and **Pl
 
 The page opens on **Look**: the few big choices. Everything finer is under **Customise** on the left, closed until you open it; it shows how many settings there you've changed. Any setting that isn't at its default is marked **Changed**. **Reset to defaults** at the bottom puts the page back.
 
-**Look**: **Browsing style**, **Background colour** (Viewarr's charcoal, or Classic blue, Ocean blue, Sky blue and others), **Highlight colour** (orange by default, including Bright cyan), **Wallpaper**, **Text size** and **Clock**.
+**Look**: **Browsing style**, **Text size** and **Clock**. The colours are under **Appearance → Live TV**, the same three in both apps: **Background colour**, **Highlight colour** and **Selection colour** (the TV guide's highlighted programme and channel), from one list with every colour both apps had.
 
 **Text size** (Normal, Small or Large) changes only the words. Pages, posters and the guide keep their layout, and long names are cut short with "…". To shrink the whole picture for a TV that cuts off the edges, use **App scaling** in [Advanced](#advanced) instead.
 
@@ -64,7 +64,7 @@ Under **Customise**:
 | **Info bar buttons** | Which buttons are on the info bar, and their order (see [Live TV](LIVE-TV.md#arranging-the-info-bars-buttons)). |
 | **News ticker** | A scrolling headline strip (Sky Sports, BBC News, ESPN-style looks): **With the info bar**, **In the TV guide**, **On Movies, Shows and Sports**, **Speed**, and each feed (built in, such as **Live scores**, or **Add your own feed…** with any RSS / Atom address) Off or On in its own look. |
 | **Browsing style** | **Viewarr**, **Cinema** or **Lite**: the look of Movies, Shows and the streaming services' pages in one go. See [Films & shows](FILMS-AND-SHOWS.md#browsing-styles). |
-| **Posters** | **Where it's from**, **Progress bars**, **Other posters faded** (a slider, Off to 100%) and **Highlight zoom**. |
+| **Posters** | **Where it's from**, **Progress bars**, **Other posters faded** (a slider, Off to 100%) and **Highlight zoom** (a slider, off to 30%). |
 | **Title pages** | What a title page shows, and **Age ratings**. |
 | **Ratings** | Which ratings show, and their order. |
 | **Subtitles** | **Size**, **Colour** and **Background**. |
@@ -81,13 +81,12 @@ Also here:
 - **Combine rows from different servers**: one Continue watching, and one Recently added per library, instead of a row for each server.
 - **Use Just added instead of New**: each streaming service's **Just added** row takes the place of its **New** row on Movies and Shows (the New rows are hidden, not removed). See [Films & shows](FILMS-AND-SHOWS.md#just-added).
 - **Network rows on Movies / Shows**: the streaming services' rows from your addons on Movies and Shows too. Off: only on each service's own page.
-- **Continue watching from**: one switch for each server, IPTV and Trakt (see [Films & shows](FILMS-AND-SHOWS.md#continue-watching-from)).
 
 ### Remote buttons
 
 Every button on your remote, and what it does in the TV guide, on live TV, in films & shows and in menus & pages. **Presets** (Viewarr or Classic), **Skip size**, **Channel change delay**, the **Search button** and extra buttons. See [Remote control](REMOTE.md).
 
-### Menu & navigation
+### Navigation & notifications
 
 | Section | Settings |
 |---|---|
@@ -136,13 +135,13 @@ The page opens on **Watching**: **Match frame rate**, audio **Language**, **Show
 | Section | What it covers |
 |---|---|
 | **Player** | **Resume**, **Time on the right** (time left, ends at, or both), **Controls stay up for**, **Seek-bar previews**. |
-| **Watch progress** | Nothing to choose: Viewarr keeps your watching in step everywhere it can. At the top, what's connected and what it does: **Trakt** (gets every play and every Mark as watched; its history gives ticks and Continue watching), each of **Plex / Jellyfin / Emby** (told where you are and when you finish, as its own apps would) and **Dispatcharr** (IPTV progress shared between your TVs). Then two switches, both on to start: **Send plays to Trakt** (off: Viewarr only reads Trakt) and **Share IPTV progress between TVs**. Also **Sync with Trakt now**, **Copy watched to Plex** (the last 30 days, to your own Plex server), **Sync IPTV progress with my Emby / Jellyfin / Plex** (for people without Trakt: off by itself while Trakt is connected, so Trakt doesn't get the same watch twice; with the Viewarr plugin the server does it for the house, without it each TV does it while Viewarr runs) and **Sync now**. **Counts as watched at** 80%. |
+| **Watch progress** | Nothing to choose: Viewarr keeps your watching in step everywhere it can. At the top, what's connected and what it does: **Trakt** (gets every play and every Mark as watched; its history gives ticks and Continue watching), each of **Plex / Jellyfin / Emby** (told where you are and when you finish, as its own apps would) and **Dispatcharr** (IPTV progress shared between your TVs). **Include films in Continue watching** (off to start with: TV shows only; see [Films & shows](FILMS-AND-SHOWS.md#continue-watching)). Then two switches, both on to start: **Send plays to Trakt** (off: Viewarr only reads Trakt) and **Share IPTV progress between TVs**. Also **Sync with Trakt now**, **Copy watched to Plex** (the last 30 days, to your own Plex server), **Sync IPTV progress with my Emby / Jellyfin / Plex** (for people without Trakt: off by itself while Trakt is connected, so Trakt doesn't get the same watch twice; with the Viewarr plugin the server does it for the house, without it each TV does it while Viewarr runs) and **Sync now**. **Counts as watched at** 80%. |
 | **Audio** | **Night mode** and **Volume boost**. |
 | **Subtitles** | Subtitle **Language** (how they look is in Appearance). |
 | **Streams** | **Play order**, **Cached only**, **Try the next stream**. |
 | **Auto-play match** | Rules (4K, 1080p, HEVC, Atmos, English…) switched on and sorted by importance; **Add your own…**; **Reset the rules**. |
 | **Episodes** | **Skip credits**, **After a film or episode**, **Back from a film**, **Keep playing after Home** (pressing Home while something plays keeps it in Android's small window over the home screen; off as standard, when Home stops it. The remote can't reach that window on most boxes), **Next episode countdown**. |
-| **Trailers** | **Trailer previews play** (in the window at the top or in the poster), **Start after** (1 to 5 seconds), **Then the big panel** (1 to 5 seconds, or Never), **Preview sound**. |
+| **Trailers** | **Trailer previews**, **Start after** (1 to 5 seconds), **Preview sound**. Previews play in the window at the top, with **Play movie** / **Play show** and **Trailer fullscreen** buttons (see [Films & shows](FILMS-AND-SHOWS.md#trailer-previews)). |
 | **Music** | **Lyrics from LRCLIB**. |
 
 The player itself (built-in or mpv), how the picture is fitted, surround sound, quality limits and the buffer are in [Advanced](#advanced).
@@ -190,13 +189,13 @@ See [Profiles](PROFILES.md#your-setup-saved-on-dispatcharr) and [Privacy](PRIVAC
 
 Optional. Your Home Assistant's **Address** and an **Access token**, **Test connection**, and switches for **Send what's playing** and **Pop-ups from Home Assistant**. **How to use it** explains the events. The token stays on this TV. See [Home Assistant](HOME-ASSISTANT.md).
 
-### Troubleshooting
+### System
 
 **Show playback info** (format, decoder and dropped frames while playing) and **Low-memory mode** for boxes with 1–2 GB. **Touch controls** (Automatic, On, Off): on a tablet or phone, tap, long press and swipe work as well as a remote, the players' buttons are finger-sized and the app fills the screen; Automatic turns it on only where there is a touch screen and the device isn't a TV. See [Troubleshooting](TROUBLESHOOTING.md).
 
 **Settings codes** copy your settings from one TV to another:
 
-- **Share my settings**: gives you a code like `VS-ab12cd`, valid for 3 days. It holds your look (Appearance), Playback and remote settings, including what each remote button does (0.29.8 and later). Sign-ins, Live TV sources, home rows, libraries, favourites, channel numbers and followed teams aren't in it, nor this box's own settings (surround sound, decoding, frame rate, picture size, buffer, its search key).
+- **Share my settings**: gives you a code like `VST-aB12c`, valid for at least 3 days. Type it on the other TV exactly as shown, capitals too. It holds your look (Appearance), Playback and remote settings, including what each remote button does (0.29.8 and later). Sign-ins, Live TV sources, home rows, libraries, favourites, channel numbers and followed teams aren't in it, nor this box's own settings (surround sound, decoding, frame rate, picture size, buffer, its search key).
 - **Use someone's settings**: type a code, then **Replace**. Your sign-ins, sources, home rows and libraries stay as they are, and so do this box's own settings.
 - **Undo the last settings code**: shows after you've used a code, and puts back the settings you had before.
 
@@ -204,7 +203,7 @@ A report sent with **Send a report** lists every setting you've changed from its
 
 ### Advanced
 
-Settings most people never need, under **This TV** after Troubleshooting. Each section starts with a warning: leave them alone unless you've been asked to change one or know why. **Reset to defaults** at the bottom puts everything on this page back (and only this page). Search settings still finds them and opens them here.
+Settings most people never need, after System. Each section starts with a warning: leave them alone unless you've been asked to change one or know why. **Reset to defaults** at the bottom puts everything on this page back (and only this page). Search settings still finds them and opens them here.
 
 | Section | What's there |
 |---|---|

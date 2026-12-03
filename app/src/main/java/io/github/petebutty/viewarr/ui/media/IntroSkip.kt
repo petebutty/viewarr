@@ -122,6 +122,13 @@ class IntroSkip {
     private var lastTick = 0L
     private var nextCancelled = false
     private var nextDone = false
+    private var declined = false
+    /**
+     * The next episode has been asked for (the countdown ran out, OK, the credits skipped on to it) and is being found:
+     * this one reaching its end mustn't close the player, which stopped the search (2026-12-02: with a slow source the
+     * film closed and the next one never played, or popped up seconds after).
+     */
+    val nextAsked get() = nextDone && !declined
     // Each marker is skipped by itself once: going back to watch it (or seeking into it) doesn't skip it again.
     private val autoDone = HashSet<Long>()
 
@@ -217,7 +224,7 @@ class IntroSkip {
     /** "Play next episode?" turned down (Back, or left unanswered): the film closes as it would have at its end. */
     fun declineAsk() {
         if (!askNext) return
-        askNext = false; nextDone = true
+        askNext = false; nextDone = true; declined = true
         askClose()
     }
 
@@ -235,6 +242,13 @@ class IntroSkip {
  * OK to watch it", or the next episode's countdown card ("Next episode in 18", its name, OK / Back).
  */
 @Composable
+fun AskNextTimeout(skip: IntroSkip) {
+    // (In the player itself, not the card: in the corner window the card isn't drawn, so nothing ever closed the film
+    // and its last frame stayed there.)
+    androidx.compose.runtime.LaunchedEffect(skip.askNext) { if (skip.askNext) { kotlinx.coroutines.delay(120_000); skip.declineAsk() } }
+}
+
+@Composable
 fun IntroSkipPill(skip: IntroSkip, modifier: Modifier = Modifier) {
     val next = NextUp.episode
     // Sized with the info bar (Customise the info bar → Info bar size), so it doesn't tower over a small bar.
@@ -244,7 +258,6 @@ fun IntroSkipPill(skip: IntroSkip, modifier: Modifier = Modifier) {
         when {
             // The episode has ended: the next one, asked for.
             skip.askNext -> {
-                androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(120_000); skip.declineAsk() }
                 SkipCard(modifier, "ask") {
                     SkipIcon(AppIcons.Play)
                     androidx.compose.foundation.layout.Column(Modifier.padding(start = 12.dp, end = 14.dp)) {
