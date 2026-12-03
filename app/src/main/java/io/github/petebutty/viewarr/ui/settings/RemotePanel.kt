@@ -204,6 +204,7 @@ fun RemoteSettingsScreen(onBack: () -> Unit, vm: RemoteViewModel = hiltViewModel
             listOf(
                 item("Skip length", "How far each skip goes (catch-up, paused live TV, films and recordings).", k.SEEK, all<SeekStep>(), s.seek),
                 searchItem,
+                optItem(opts, "Ignore doubled presses", "For remotes that send one press twice: Left or Right jumps two places, or a list keeps scrolling after you let go. On: a press of the same button straight after letting it go is ignored. Leave it off unless your remote does this: on some remotes it ignores real quick presses.", io.github.petebutty.viewarr.ui.theme.UiOpts.KEY_BOUNCE),
             ) + buttonItems,
         ),
     )

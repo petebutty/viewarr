@@ -1,5 +1,18 @@
 # Viewarr changelog (built by tools/changelog.py from the GitHub releases; don't edit by hand)
 
+## 0.30.5 · 3 Dec 2026
+
+Viewarr 0.30.5 and Previewarr 0.30.5: a fix for remotes that press twice.
+
+### Viewarr
+- **Ignore doubled presses** (Settings → Remote buttons → Other buttons): for remotes that send one press twice, so Left or Right jumps two places or a list keeps scrolling after you let go. On: a press of the same button straight after letting it go is ignored. It starts **off**; leave it off unless your remote does this, because on some remotes it ignores real quick presses
+
+### Previewarr (preview)
+- **Ignore doubled presses** (Settings → Remote → Other buttons), the same as above
+
+Viewarr: Downloader code **7623981**, or download `viewarr.apk` below.
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+
 ## 0.30.4 · 2 Dec 2026
 
 Viewarr 0.30.4 and Previewarr 0.30.4: live TV streams left to Dispatcharr unless you ask otherwise, and the two apps brought closer together.

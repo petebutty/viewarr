@@ -1,8 +1,5 @@
 # Shown once, the first time a new version opens (not on a fresh install). Lines starting with "- " are the points;
 # the first other line is the heading.
-# hand-written for 0.30.4
-Previewarr 0.30.4: home rows you can move and hide, and live TV streams left to Dispatcharr.
-- Move and hide home rows: Left on a row's first card for a gear, Left again to move it
-- Best stream first (Settings → Live TV → Watching) now starts off: Dispatcharr looks after a channel's streams unless you switch it on
-- The next episode plays after you've been Home and back
-- Row cards: Posters or Wide, in Customise → Movies & shows
+# hand-written for 0.30.5
+Previewarr 0.30.5: a fix for remotes that press twice.
+- Ignore doubled presses (Settings → Remote → Other buttons): for remotes where Left or Right jumps two places, or a list keeps scrolling after you let go. Off to start with

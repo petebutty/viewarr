@@ -1,8 +1,5 @@
 # Shown once, the first time a new version opens (not on a fresh install). Written by tools/changelog.py
 # from the release notes. Lines starting with "- " are the points; the first other line is the heading.
-# hand-written for 0.30.4
-Viewarr 0.30.4: live TV streams left to Dispatcharr, and the two apps closer together.
-- Best stream first (Settings → Live TV → Watching) now starts off: Dispatcharr looks after a channel's streams unless you switch it on
-- Quicker channel changes on a provider with one line
-- Opening a channel's programmes slides the channel list away, with details beside them
-- Wallpapers are gone: plain backgrounds in your colours, set in Appearance → Customise
+# hand-written for 0.30.5
+Viewarr 0.30.5: a fix for remotes that press twice.
+- Ignore doubled presses (Settings → Remote buttons → Other buttons): for remotes where Left or Right jumps two places, or a list keeps scrolling after you let go. Off to start with

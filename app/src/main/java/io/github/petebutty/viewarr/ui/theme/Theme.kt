@@ -560,6 +560,8 @@ object UiOpts {
     const val STILL_WATCHING = "still_watching"
     /** Settings → Playback → Watch progress → Send plays to Trakt: On (0, the default) or Off (data/sync/WatchSource). */
     const val SEND_TO_TRAKT = "send_to_trakt"
+    /** Settings → Remote buttons → Other buttons → Ignore doubled presses: Off (0, to start with) or On (1). KeyBounce. */
+    const val KEY_BOUNCE = "key_bounce"
     const val LOW_MEMORY = "low_memory"
     const val DATE_ORDER = "date_order"
     const val TIME_FORMAT = "time_format"
@@ -611,6 +613,7 @@ object UiOpts {
         MENU_HINTS to listOf("On", "Off"),
         MUSIC_LRCLIB to listOf("Off", "On"),
         SEND_TO_TRAKT to listOf("On", "Off"),
+        KEY_BOUNCE to listOf("Off", "On"),
         MUSIC_VIS to listOf("Bars", "Mirrored bars", "Wave", "Dots", "Off"),
         MUSIC_SAVER to listOf("After 2 minutes", "After 5 minutes", "After 10 minutes", "Off"),
         MUSIC_LYRICS to listOf("On", "Off"),
