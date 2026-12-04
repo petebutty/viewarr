@@ -1,8 +1,5 @@
 # Shown once, the first time a new version opens (not on a fresh install). Written by tools/changelog.py
 # from the release notes. Lines starting with "- " are the points; the first other line is the heading.
-# hand-written for 0.30.8
-Viewarr 0.30.8: a lighter TV guide and a reworked Multi-view.
-- Scrolling a big TV guide keeps up much better
-- Multi-view: no empty window, OK enlarges a window, Back makes it full screen
-- Multi-view: names fade after a few seconds, one press between windows, smoother picture
-- Live TV follows Surround passthrough, as films do
+Viewarr 0.30.9 and Previewarr 0.30.9: the highlight glow can be turned off.
+- Viewarr
+- Previewarr (preview)

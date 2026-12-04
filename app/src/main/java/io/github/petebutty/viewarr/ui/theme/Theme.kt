@@ -533,6 +533,8 @@ object UiOpts {
     const val POSTER_ZOOM = "poster_zoom"
     /** Highlight zoom as a slider (replaces [POSTER_ZOOM], 2026-12-03): Palette.highlightZoomStep. */
     const val HIGHLIGHT_ZOOM = "highlight_zoom"
+    /** The breathing glow round whatever's highlighted (GlowHighlight): on, as standard, or off (fill and zoom only). */
+    const val HIGHLIGHT_GLOW = "highlight_glow"
     /** Live TV's info bar (the banner over the picture): channel number, S·E, quality badges. */
     const val BANNER_NUMBER = "banner_number"
     const val BANNER_EPISODE = "banner_episode"
@@ -693,6 +695,7 @@ object UiOpts {
         POSTER_DIM to listOf("Off", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"),
         POSTER_ZOOM to listOf("Slight", "Off", "More"),
         HIGHLIGHT_ZOOM to listOf("Off", "5%", "10%", "15%", "20%", "25%", "30%"),
+        HIGHLIGHT_GLOW to listOf("On", "Off"),
         BANNER_NUMBER to listOf("On", "Off"),
         BANNER_EPISODE to listOf("On", "Off"),
         BANNER_BADGES to listOf("HD · FHD · 4K", "720p · 1080p · 2160p", "Off"),

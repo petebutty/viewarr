@@ -55,7 +55,7 @@ Under **Customise**:
 
 | Section | What it covers |
 |---|---|
-| **Text & dates** | **Font**, **Date format** (Tue 10 Nov, Tue, Nov 10, Tue 10/11 or Tue 11/10) and **Time format**. |
+| **Text & dates** | **Font**, **Highlight glow** (the soft glow round whatever's highlighted, everywhere but the TV guide: on as standard, off leaves the highlight's colour and zoom only), **Date format** (Tue 10 Nov, Tue, Nov 10, Tue 10/11 or Tue 11/10) and **Time format**. |
 | **Wallpaper** | **Wallpaper**: None, **Built-in** (pick its **Design**: seventeen in all, Christmas among them) or **What's selected** (the artwork of what you've highlighted). With the Christmas design, **Falling snow** (on or off): snow behind every page, never over text or posters; it stops while a film or live TV plays full screen. **Movies and Shows background**: What's selected (the highlighted title's artwork, default), your wallpaper, or None (no picture at all). **Wallpaper in the TV guide**: off gives the guide a plain background. **Wallpaper shade**: what darkens the picture (your background colour, or black). |
 | **Glass & transparency** | **Glass**, **Glass colour**, **Guide**, **Wallpaper dimming**, **Pop-up glass** and the info bar's **border**. |
 | **TV guide** | Channel numbers, logos, **Programme corners**, **Next and Then** (the two lines at the top right of the guide; off hides them), **Episode badge at the top** (the "S12 E4" badge under them), **Catch-up badge at the top**, progress bars, **Channel list width** (Medium, Narrow or Wide), **Channel list progress** (a bar under the programme in the channel list: every channel, the highlighted one only, or off) and its **Highlighted progress colour**, episode numbers, **Timeline**, **Catch-up icons** (programmes and channels, channel names only, the highlighted channel only, or off), **Elapsed shading** (the part of a programme on now that's already gone), **Programme pictures** and **Programme picture shows as** (Background or Banner). |
@@ -63,8 +63,7 @@ Under **Customise**:
 | **Menu** | Headings, colour edge and tint, hints, and the TV and LIVE marks. |
 | **Info bar buttons** | Which buttons are on the info bar, and their order (see [Live TV](LIVE-TV.md#arranging-the-info-bars-buttons)). |
 | **News ticker** | A scrolling headline strip (Sky Sports, BBC News, ESPN-style looks): **With the info bar**, **In the TV guide**, **On Movies, Shows and Sports**, **Speed**, and each feed (built in, such as **Live scores**, or **Add your own feed…** with any RSS / Atom address) Off or On in its own look. |
-| **Browsing style** | **Viewarr**, **Cinema** or **Lite**: the look of Movies, Shows and the streaming services' pages in one go. See [Films & shows](FILMS-AND-SHOWS.md#browsing-styles). |
-| **Posters** | **Where it's from**, **Progress bars**, **Other posters faded** (a slider, Off to 100%) and **Highlight zoom** (a slider, off to 30%). |
+| **Movies & shows** | **Browsing style**: **Viewarr**, **Cinema** or **Lite**, the look of Movies, Shows and the streaming services' pages in one go (see [Films & shows](FILMS-AND-SHOWS.md#browsing-styles)). Then what's drawn on posters: **Where it's from**, **Progress bars**, **Other posters faded** (a slider, Off to 100%) and **Highlight zoom** (a slider, off to 30%). |
 | **Title pages** | What a title page shows, and **Age ratings**. |
 | **Ratings** | Which ratings show, and their order. |
 | **Subtitles** | **Size**, **Colour** and **Background**. |

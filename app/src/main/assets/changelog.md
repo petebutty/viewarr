@@ -1,5 +1,18 @@
 # Viewarr changelog (built by tools/changelog.py from the GitHub releases; don't edit by hand)
 
+## 0.30.9 · 4 Dec 2026
+
+Viewarr 0.30.9 and Previewarr 0.30.9: the highlight glow can be turned off.
+
+### Viewarr
+- **Highlight glow** (Settings → Appearance → General): the soft breathing glow round whatever's highlighted can now be turned off. Off, highlighted items keep their colour and zoom, and the glow's animation stops running altogether. It stays on as standard
+
+### Previewarr (preview)
+- The same **Highlight glow** setting
+
+Viewarr: Downloader code **7623981**, or download `viewarr.apk` below.
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+
 ## 0.30.8 · 4 Dec 2026
 
 Viewarr 0.30.8 and Previewarr 0.30.8: a lighter TV guide and a reworked Multi-view.

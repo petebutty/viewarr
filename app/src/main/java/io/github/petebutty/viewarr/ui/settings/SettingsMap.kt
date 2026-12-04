@@ -63,8 +63,8 @@ object SettingsMap {
             // The screens whose look is changed on the screen itself: each row opens it with its Customise panel beside
             // it. All in one place, first (2026-12-01: they were four sections of one row each, down the list).
             Section(CUSTOMISE, "Change how a screen looks on the screen itself: each of these opens it with a panel beside it, so you see every change as you make it.", all(L, CUSTOMISE)),
-            Section("General", "Text, the clock, and how dates and times show.",
-                r(A, "Colours & text", "Text size", "Font", "Clock", "Date format", "Time format")),
+            Section("General", "Text, the highlight's glow, the clock, and how dates and times show.",
+                r(A, "Colours & text", "Text size", "Font", "Highlight glow", "Clock", "Date format", "Time format")),
             // The colours and the TV guide's look: changed on the guide itself, in its Customise panel (GuideCustomise), so
             // each change is seen as it's made. On a TV only the row that opens it is listed: the settings named here are
             // left out (onGuide), so nothing is in two places. (A phone has no panel: there they're listed as usual.)

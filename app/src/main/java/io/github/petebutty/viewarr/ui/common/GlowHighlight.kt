@@ -75,6 +75,8 @@ fun GlowClockHost() {
  * highlighted (drawn here before the card's own growing, so the ring is grown to match).
  */
 fun Modifier.glowHighlight(on: Boolean, shape: Shape, grow: Float = 1f): Modifier = composed {
+    // Settings → Appearance → Highlight glow off: no glow at all (and nothing kept moving for it). 2026-12-04.
+    if (AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.HIGHLIGHT_GLOW) == 1) return@composed Modifier
     // (Low-memory mode: the ring stands still, no redraw every frame, as Viewarr's other heavy extras are off there.)
     val moving = AppColors.palette.heavyExtras
     if (on && moving) DisposableEffect(Unit) { GlowClock.users++; onDispose { GlowClock.users-- } }

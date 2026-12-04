@@ -209,6 +209,8 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
                 optItem(opts, "Text size", "How big the words are. Only the text changes; pages, posters and the guide keep their layout. Larger text can crowd the guide's top panel.", UiOpts.TEXT_SIZE_V2),
                 optItem(opts, "Font", "The lettering for all text, from the fonts built into your box (a box without one shows the standard font).", UiOpts.FONT),
                 optItem(opts, "List scrolling", "How lists follow the highlight. Instant: the list moves with it in one go (no trail when you go through quickly). Smooth: it slides there. (Poster rows and library grids always glide.)", UiOpts.LIST_SCROLL),
+                // (App-wide, so with the other basics, not with the posters: 2026-12-04.)
+                optItem(opts, "Highlight glow", "The soft glow round whatever's highlighted, gently brightening and dimming (everywhere but the TV guide). Off: the highlight is its colour and zoom only.", UiOpts.HIGHLIGHT_GLOW),
                 optItem(opts, "Clock", "The time in the top corner.", UiOpts.CLOCK),
                 optItem(opts, "Date format", "How dates show across Viewarr: the guide, recordings, episodes and reviews.", UiOpts.DATE_ORDER),
                 optItem(opts, "Time format", "24-hour or 12-hour times: the guide, the clock, programme times and recordings.", UiOpts.TIME_FORMAT),
@@ -416,7 +418,7 @@ private val AppearanceOpts = UiOpts.run {
         BANNER_NUMBER, BANNER_EPISODE, BANNER_BADGES, BANNER_SOURCE, BANNER_FPS, CONTROLS_SIZE, // Info bar & controls
         MENU_HEADINGS, MENU_HEAD_SOURCE, MENU_EDGE, MENU_TINT, MENU_HINTS, MENU_GROUP_ICON, MENU_LIVE_MARK, MENU_HIDDEN, BUTTON_HINTS, // Menu
         NEWS_INFOBAR, NEWS_GUIDE, NEWS_PAGES, NEWS_SPEED, // News ticker
-        HERO_STYLE, ROW_POSTERS, LIBRARY_POSTERS, ROW_CARDS, BADGE_SOURCE, BADGE_PROGRESS, POSTER_DIM, POSTER_ZOOM, HIGHLIGHT_ZOOM, AGE_RATING, // Browsing style, Posters, Title pages
+        HERO_STYLE, ROW_POSTERS, LIBRARY_POSTERS, ROW_CARDS, BADGE_SOURCE, BADGE_PROGRESS, POSTER_DIM, POSTER_ZOOM, HIGHLIGHT_ZOOM, HIGHLIGHT_GLOW, AGE_RATING, // Browsing style, Posters, Title pages
         MUSIC_ART, MUSIC_VIS, MUSIC_SAVER, MUSIC_LYRICS, LIST_SCROLL, // Music, Motion
         // Previewarr's colours and the guide's own (Reset left them as they were).
         LIVE_BG, LIVE_ACCENT, LIVE_SELECT, HIGHLIGHT_STRENGTH, GUIDE_FILM_RATING, GUIDE_DETAILS_BOX, GUIDE_DETAILS_COLOUR,
