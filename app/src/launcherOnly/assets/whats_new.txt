@@ -1,12 +1,9 @@
 # Shown once, the first time a new version opens (not on a fresh install). Lines starting with "- " are the points;
 # the first other line is the heading.
-# hand-written for 0.30.7
-Previewarr 0.30.7: lists stop when you let go, and fixes.
-- Holding an arrow in a big TV guide no longer keeps scrolling after you let go
-- Reports now show the remote's presses, so a list that keeps scrolling can be traced
-- Ignore doubled presses also stops a quick second press turning into a hold (Remote buttons → Other buttons)
-- Title pages open sooner: your server or TMDB, whichever answers first
-- Trailer buttons: Down goes back to the poster you were on
-- Continue watching keeps things paused in the app when plays aren't sent to Trakt
-- A TV guide update that fails is tried again later, and you're told once
-- Home asks Home Assistant less often, and opens faster
+# hand-written for 0.30.8
+Previewarr 0.30.8: a lighter TV guide and a reworked Multi-view.
+- Scrolling a big TV guide keeps up much better
+- Multi-view: no empty window, OK enlarges a window, Back makes it full screen
+- Multi-view: names fade after a few seconds, one press between windows, smoother picture
+- Live TV follows Surround passthrough, as films do
+- Live TV opens: the TV guide or your last channel (Settings → Live TV)

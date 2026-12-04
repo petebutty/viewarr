@@ -39,7 +39,7 @@ enum class AudioLanguage(override val label: String, val code: String?) : Remote
 }
 
 enum class Passthrough(override val label: String) : RemoteChoice {
-    Off("Off: the TV decodes the sound"),
+    Off("Off: the box decodes the sound"),
     On("On: send Dolby / DTS to my receiver or soundbar"),
 }
 

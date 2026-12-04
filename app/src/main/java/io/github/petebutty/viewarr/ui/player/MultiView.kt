@@ -74,7 +74,10 @@ import kotlinx.coroutines.android.awaitFrame
 
 /** Most windows at once: four is what TV boxes can usually decode together. */
 const val MULTI_VIEW_MAX = 4
+/** How long the windows' channel and programme lines stay up after a press. */
+private const val LABEL_MS = 4_000L
 
+/** A window's sound on or off (passthrough on: Dolby sent on undecoded can't be silenced, so it's switched off). */
 private fun ExoPlayer.setAudio(on: Boolean) {
     volume = if (on) 1f else 0f
     val params = trackSelectionParameters
@@ -93,8 +96,10 @@ private class Tile(channel: ChannelListItem, player: ExoPlayer?, val main: Boole
 
 /**
  * Multi-view: up to four live channels on screen at once. Arrows move between windows and the sound follows the
- * selected one. OK makes it full screen; holding OK (or Menu) changes or removes it; an empty window adds a channel.
- * Back goes full screen on the selected window.
+ * selected one. OK enlarges it (again: back to equal size); Back makes it full screen; holding OK (or Menu) changes,
+ * enlarges or removes it, makes it full screen, or adds a channel. Opening it goes straight to the channel list for the
+ * second channel.
+ * (No empty "Add a channel" window any more, 2026-12-04: with two channels it took a third of the screen.)
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -115,14 +120,18 @@ fun MultiView(
     LaunchedEffect(first) { tiles[0].channel = first }
     val playerVersion by vm.playerVersion.collectAsStateWithLifecycle()
     LaunchedEffect(playerVersion) { tiles.firstOrNull { it.main }?.player = vm.player }
-    // The app's one live video view hands the main player over while this is open (LiveVideo.lent).
-    DisposableEffect(Unit) { LiveVideo.lent = true; onDispose { LiveVideo.lent = false } }
+    // The channel you were watching stays in the app's one live video view, which moves into the first window (a
+    // liveVideoSlot, as the guide's window): its decoder keeps the same picture output. (2026-12-04: the player used
+    // to be handed to a window of its own, and the decoder's output was switched several times in a moment on the way
+    // in and again on the way out; the picture stuttered, and an AM9's video driver crashed the box.)
     var selected by remember { mutableIntStateOf(0) }
     /** Where focus goes when a pop-up closes (the window it was for, or the one just added). */
     var focusTo by remember { mutableIntStateOf(0) }
     /** Window index whose channel is being picked; tiles.size = the empty "add" window. */
     var picking by remember { mutableStateOf<Int?>(null) }
     var options by remember { mutableStateOf<Int?>(null) }
+    /** The window shown large (hold OK → Enlarge); null: all the same size. */
+    var bigTile by remember { mutableStateOf<Tile?>(null) }
     val focus = remember { List(MULTI_VIEW_MAX) { FocusRequester() } }
 
     fun newTile(ch: ChannelListItem): Tile? {
@@ -146,20 +155,20 @@ fun MultiView(
         onExit(ch)
     }
 
-    // The sound comes from the selected window only. The others have their audio switched off, not just muted:
-    // many boxes play one audio output at a time (always so with surround passthrough), so a muted window kept
-    // holding it and the selected one stayed silent. Switched off first, then the selected one on.
-    LaunchedEffect(selected, tiles.size, tiles.map { it.player }) {
-        tiles.forEachIndexed { i, t -> if (i != selected) t.player?.setAudio(false) }
-        tiles.getOrNull(selected)?.player?.setAudio(true)
+    // The sound comes from the selected window only (2026-12-04, kept simple). Passthrough off: every window's sound is
+    // decoded and keeps going, and moving it is just the volumes. Passthrough on: Dolby sent on undecoded can't be
+    // silenced or shared, so the other windows' sound is switched off, and it comes back a moment after a window is
+    // selected (no restart of the stream).
+    val passthrough = io.github.petebutty.viewarr.data.settings.LocalPlayback.current.passthrough == io.github.petebutty.viewarr.data.settings.Passthrough.On
+    LaunchedEffect(selected, tiles.size, tiles.map { it.player }, passthrough) {
+        tiles.forEachIndexed { i, t -> if (i != selected) { if (passthrough) t.player?.setAudio(false) else t.player?.volume = 0f } }
+        tiles.getOrNull(selected)?.player?.let { p -> if (passthrough) p.setAudio(true) else p.volume = 1f }
     }
     // Leaving: the extra players stop and the main one has its sound back.
     DisposableEffect(Unit) {
         onDispose {
             tiles.filter { !it.main }.forEach { it.player?.release() }
             vm.player?.setAudio(true)
-            // (The main channel's picture back to the app's one live video view, LiveVideo.kt.)
-            LiveVideo.reclaim()
         }
     }
     // Sent to the background: back to one channel (the box shouldn't keep several streams running unseen).
@@ -174,23 +183,77 @@ fun MultiView(
     LaunchedEffect(picking == null, options == null, tiles.size) {
         if (picking != null || options != null) return@LaunchedEffect
         // A window just added may not be laid out yet on the first frame.
-        val target = focusTo.coerceIn(0, minOf(tiles.size, MULTI_VIEW_MAX - 1))
+        val target = focusTo.coerceIn(0, tiles.size - 1)
         repeat(3) { awaitFrame(); if (runCatching { focus[target].requestFocus() }.isSuccess) return@LaunchedEffect }
     }
     BackHandler(enabled = picking == null && options == null) { exit() }
+    // The windows' channel and programme lines: up as it opens and for LABEL_MS after any press, then faded out.
+    var labelPoke by remember { mutableIntStateOf(0) }
+    var labelsOn by remember { mutableStateOf(true) }
+    LaunchedEffect(labelPoke, selected, tiles.size, picking == null, options == null) {
+        labelsOn = true
+        if (picking != null || options != null) return@LaunchedEffect
+        kotlinx.coroutines.delay(LABEL_MS)
+        labelsOn = false
+    }
+    // Opened with only the channel you were watching: the channel list for the second window, a moment after the
+    // picture has settled in its window (opened at once, the list's loading landed on the picture moving).
+    LaunchedEffect(Unit) {
+        if (tiles.size != 1) return@LaunchedEffect
+        kotlinx.coroutines.delay(400)
+        if (tiles.size == 1 && picking == null && options == null) picking = tiles.size
+    }
 
-    val slots = minOf(tiles.size + 1, MULTI_VIEW_MAX)
+    val slots = tiles.size
     Box(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
             // Opened by OK on the player menu: that press's release mustn't make a window full screen at once.
             .ignoreHeldOk()
+            // (Any press brings the windows' lines back for a while; the press itself carries on as usual.)
+            .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown) labelPoke++; false }
             // The guide is underneath: the remote stays in multi-view.
             .trapFocus(),
     ) {
         val rows = if (slots <= 2) listOf(0 until slots) else listOf(0 until 2, 2 until slots)
-        Column(
+        // One window enlarged (hold OK → Enlarge, 2026-12-04): most of the screen, the others small down the right.
+        val bigAt = bigTile?.let { tiles.indexOf(it) }?.takeIf { it >= 0 && tiles.size > 1 }
+        @Composable
+        fun slot(i: Int, size: Modifier) {
+            val t = tiles.getOrNull(i) ?: return
+            TileView(
+                t, selected == i, labelsOn,
+                status = if (t.main) when (val s = mainState) {
+                    PlaybackState.Buffering -> "Loading…"
+                    is PlaybackState.Error -> s.message
+                    else -> null
+                } else t.status,
+                program = programFor(t.channel),
+                now = now,
+                // OK enlarges the window (again: back to equal size), 2026-12-04; Back or the options make it full screen.
+                onClick = { if (tiles.size < 2) exit(i) else bigTile = if (bigTile === t) null else t },
+                big = bigTile === t,
+                onOptions = { focusTo = i; options = i },
+                size = size,
+                focusMod = Modifier
+                    // Nothing behind an open menu or channel list may take focus (Down in the menu went here).
+                    .focusProperties { canFocus = options == null && picking == null }
+                    .focusRequester(focus[i])
+                    // (Anywhere in the window counts: the highlight landing inside it took a second press to select it.)
+                    .onFocusChanged { if (it.hasFocus && i < tiles.size) selected = i },
+            )
+        }
+        if (bigAt != null) Row(
+            Modifier.fillMaxSize().padding(24.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            slot(bigAt, Modifier.weight(3f).aspectRatio(16f / 9f))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
+                for (i in tiles.indices) if (i != bigAt) slot(i, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+            }
+        } else Column(
             Modifier.fillMaxSize().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -199,30 +262,7 @@ fun MultiView(
                 // Two windows: side by side, as wide as the screen allows. More: a 2 × 2 grid, as tall as it allows.
                 val rowMod = if (slots <= 2) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth()
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically, modifier = rowMod) {
-                    for (i in r) {
-                        val size = if (slots <= 2) Modifier.weight(1f).aspectRatio(16f / 9f)
-                        else Modifier.fillMaxHeight().aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
-                        val slotMod = size
-                            // Nothing behind an open menu or channel list may take focus (Down in the menu went here).
-                            .focusProperties { canFocus = options == null && picking == null }
-                            .focusRequester(focus[i])
-                            .onFocusChanged { if (it.isFocused && i < tiles.size) selected = i }
-                        val t = tiles.getOrNull(i)
-                        if (t == null) AddWindow(slotMod) { focusTo = i; picking = tiles.size }
-                        else TileView(
-                            t, selected == i,
-                            status = if (t.main) when (val s = mainState) {
-                                PlaybackState.Buffering -> "Loading…"
-                                is PlaybackState.Error -> s.message
-                                else -> null
-                            } else t.status,
-                            program = programFor(t.channel),
-                            now = now,
-                            onClick = { exit(i) },
-                            onOptions = { focusTo = i; options = i },
-                            modifier = slotMod,
-                        )
-                    }
+                    for (i in r) slot(i, if (slots <= 2) Modifier.weight(1f).aspectRatio(16f / 9f) else Modifier.fillMaxHeight().aspectRatio(16f / 9f, matchHeightConstraintsFirst = true))
                 }
             }
         }
@@ -238,6 +278,12 @@ fun MultiView(
                 options = listOfNotNull(
                     PopupOption("Full screen") { exit(i) },
                     PopupOption("Change channel") { picking = i },
+                    when {
+                        tiles.size < 2 -> null
+                        bigTile === t -> PopupOption("Back to equal size") { bigTile = null }
+                        else -> PopupOption("Enlarge") { bigTile = t }
+                    },
+                    if (tiles.size >= MULTI_VIEW_MAX) null else PopupOption("Add a channel") { focusTo = tiles.size; picking = tiles.size },
                     if (t.main) null else PopupOption("Remove this window") {
                         tiles.removeAt(i).player?.release()
                         selected = (i - 1).coerceAtLeast(0)
@@ -260,10 +306,11 @@ fun MultiView(
                         when {
                             t == null -> newTile(ch)?.let { tiles.add(it); selected = tiles.size - 1; focusTo = tiles.size - 1 }
                             t.main -> if (ch.id != t.channel.id) vm.play(ch)
-                            ch.id != t.channel.id -> newTile(ch)?.let { nt -> tiles[i].player?.release(); tiles[i] = nt }
+                            ch.id != t.channel.id -> newTile(ch)?.let { nt -> tiles[i].player?.release(); if (bigTile === t) bigTile = nt; tiles[i] = nt }
                         }
                     },
-                    { picking = null },
+                    // (Closed without picking the second channel, just opened: back to the one channel.)
+                    { picking = null; if (tiles.size == 1) exit(0) },
                 )
             }
         }
@@ -275,25 +322,38 @@ fun MultiView(
 private fun TileView(
     t: Tile,
     selected: Boolean,
+    /** The channel and programme line along the bottom (shown for a few seconds after a press). */
+    showLabel: Boolean,
     status: String?,
     program: GuideProgram?,
+    /** This window is the enlarged one (OK puts it back to equal size). */
+    big: Boolean = false,
     now: Long,
     onClick: () -> Unit,
     onOptions: () -> Unit,
-    modifier: Modifier,
+    /** The window's place and size. */
+    size: Modifier,
+    /** Its focus (taken by the frame, which is what's highlighted). */
+    focusMod: Modifier,
 ) {
+    // The channel you were watching: the app's one live video view shows through here, behind the window's frame, which
+    // is see-through for it. (Inside the frame the see-through part was drawn in a layer of its own, and showed black.)
+    val shows = t.main && LiveVideo.hosted
+    val back = if (shows) Color.Transparent else Color.Black
+    Box(size) {
+    if (shows) Box(Modifier.matchParentSize().liveVideoSlot(corner = 8.dp))
     Surface(
         onClick = onClick,
         onLongClick = onOptions,
-        modifier = modifier
+        modifier = focusMod.matchParentSize()
             .onPreviewKeyEvent { e -> if (io.github.petebutty.viewarr.ui.common.RemoteKeys.action(e) == io.github.petebutty.viewarr.ui.common.RemoteAction.Menu && e.type == KeyEventType.KeyDown) { onOptions(); true } else false }
             .border(3.dp, if (selected) AppColors.Accent else Color(0x33FFFFFF), RoundedCornerShape(8.dp)),
         scale = NoScale,
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
-        colors = ClickableSurfaceDefaults.colors(containerColor = Color.Black, focusedContainerColor = Color.Black, pressedContainerColor = Color.Black),
+        colors = ClickableSurfaceDefaults.colors(containerColor = back, focusedContainerColor = back, pressedContainerColor = back),
     ) {
         Box(Modifier.fillMaxSize()) {
-            AndroidView(
+            if (!shows) AndroidView(
                 factory = { ctx ->
                     // TextureView (as the film player): several SurfaceViews inside Compose showed sound but no
                     // picture on some boxes (Fire TV Stick 4K Max).
@@ -309,7 +369,8 @@ private fun TileView(
                 },
                 update = { view -> if (view.player !== t.player) view.player = t.player },
                 onRelease = { view -> view.player = null },
-                modifier = Modifier.fillMaxSize(),
+                // (The video view never takes the highlight: it took the first press, and the window wasn't selected.)
+                modifier = Modifier.fillMaxSize().focusProperties { canFocus = false },
             )
             status?.let {
                 Text(
@@ -317,9 +378,15 @@ private fun TileView(
                     modifier = Modifier.align(Alignment.Center).padding(16.dp).background(Color(0xAA000000), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
                 )
             }
-            // Channel and programme along the bottom; the selected window also says what the buttons do.
+            // Channel and programme along the bottom; the selected window also says what the buttons do. Shown for a few
+            // seconds after a press, then gone (2026-12-04: on all the time, it covered the subtitles and the picture).
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showLabel,
+                enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(),
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(),
+            ) {
             Column(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                Modifier.fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
                     .padding(start = 12.dp, end = 12.dp, top = 18.dp, bottom = 8.dp),
             ) {
@@ -328,7 +395,7 @@ private fun TileView(
                         (program?.let { "  ·  " + displayTitle(it) } ?: ""),
                     fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                if (selected) Text("OK: full screen  ·  Hold OK: options", fontSize = 11.sp, color = Color(0xCCFFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (selected) Text((if (big) "OK: equal size" else "OK: enlarge") + "  ·  Back: full screen  ·  Hold OK: options", fontSize = 11.sp, color = Color(0xCCFFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 program?.takeIf { it.endTime > it.startTime }?.let { p ->
                     val f = ((now - p.startTime).toFloat() / (p.endTime - p.startTime)).coerceIn(0f, 1f)
                     Box(Modifier.padding(top = 4.dp).fillMaxWidth().background(Color(0x44FFFFFF))) {
@@ -336,25 +403,8 @@ private fun TileView(
                     }
                 }
             }
+            }
         }
     }
 }
-
-@Composable
-private fun AddWindow(modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        scale = NoScale,
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = AppColors.Panel.copy(alpha = 0.6f), contentColor = AppColors.TextSecondary,
-            focusedContainerColor = AppColors.Accent, focusedContentColor = AppColors.OnAccent,
-        ),
-    ) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("+", fontSize = 48.sp)
-            Text("Add a channel", fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
 }

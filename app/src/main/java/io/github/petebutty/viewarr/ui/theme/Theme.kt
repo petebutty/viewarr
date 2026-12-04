@@ -402,6 +402,8 @@ object UiOpts {
     const val BEST_SOURCE = "best_source"
     /** Previewarr: what it opens on (its home screen, the TV guide, or the last channel full screen). */
     const val LAUNCHER_START = "launcher_start"
+    /** Previewarr: what its home screen's Live TV tile opens (the TV guide, or the last channel full screen). */
+    const val LIVE_TV_OPENS = "live_tv_opens"
     /** Live TV through Dispatcharr: pause / rewind from the Viewarr plugin's buffer on the server (playback/ServerTimeshift). */
     const val SERVER_TIMESHIFT = "server_timeshift"
     /** The Viewarr plugin's event channels (TNT events, PPV…): listed only with a programme on now or within 24 hours (GuideRepository). */
@@ -618,6 +620,7 @@ object UiOpts {
         GROUP_ALL to listOf("Shown", "Hidden"),
         BEST_SOURCE to listOf("On", "Off"),
         LAUNCHER_START to listOf("Home screen", "TV guide", "Last channel, full screen"),
+        LIVE_TV_OPENS to listOf("TV guide", "Last channel, full screen"),
         SERVER_TIMESHIFT to listOf("On", "Off"),
         EVENT_ONLY_LISTED to listOf("On", "Off"),
         LIST_SCROLL to listOf("Instant", "Smooth"),

@@ -73,6 +73,10 @@ internal fun ResumeEffects(hs: HomeState, remote: RemoteSettings, session: Sessi
         ResumeSpot.checked = true
         ResumeSpot.clear(ctx)
         spot ?: return@LaunchedEffect
+        // Previewarr: never. Its home screen says what opens, and these screens only start once something is picked there,
+        // so the spot saved before an update (or before Android cleared it) opened on top of the pick: Live TV went to the
+        // show watched before (2026-12-04).
+        if (io.github.petebutty.viewarr.BuildConfig.LAUNCHER) return@LaunchedEffect
         hs.startApplied = true
         when {
             spot.title != null -> DeepLink.handle(android.net.Uri.parse(spot.title))

@@ -249,11 +249,13 @@ Reminder pop-ups are **off** until you turn them on, in **Settings → Navigatio
 
 ## Multi-view
 
-Watch up to four channels at once: **OK** while watching → **Multi-view**.
+Watch up to four channels at once: **OK** while watching → **Multi-view**. The channel list opens straight away: pick the second channel (Back leaves multi-view).
 
 - The arrows move between windows. The sound follows the one you've selected.
-- **OK** makes a window full screen.
-- **Hold OK** changes or removes a window.
+- **OK** enlarges a window (the others go small down the right); **OK** again puts them back to equal size. **Back** makes the selected window full screen.
+- **Hold OK** adds a channel (up to four), changes or removes a window. Two channels sit side by side; three or four make a grid.
+- Changing a window's channel: **Left** in the channel list opens the channel groups.
+- Each window's channel and programme show for a few seconds, then fade so they don't cover the picture or subtitles. Any button brings them back; the selected window keeps its coloured outline.
 
 Each window counts as a stream on your provider. Dispatcharr's failover to a backup provider works per window. Multi-view is off in low-memory mode.
 

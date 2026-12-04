@@ -801,22 +801,31 @@ class CatalogRepository @Inject constructor(
         // The saved login, not the caller's copy (another call may just have refreshed it).
         val auth = store.current().trakt ?: cached
         if (auth.expiresAt - System.currentTimeMillis() > 3_600_000) return@withLock auth
+        // (A refresh that failed isn't tried again on every call: 12 a minute on a box at start-up, 2026-12-04.)
+        if (System.currentTimeMillis() - traktRefreshFailedAt < traktRefreshWait) return@withLock auth
         refreshTrakt(auth)
     }
+    /** The last failed refresh, and how long to leave it before trying again (10 minutes, doubling to 6 hours). */
+    @Volatile private var traktRefreshFailedAt = 0L
+    @Volatile private var traktRefreshWait = 0L
 
     private suspend fun refreshTrakt(auth: TraktAuth): TraktAuth {
-        val r = runCatching {
+        val answer = runCatching {
             http.post("https://api.trakt.tv/oauth/token", buildJsonObject {
                 put("refresh_token", auth.refreshToken)
                 put("client_id", TraktService.CLIENT_ID)
                 put("redirect_uri", "urn:ietf:wg:oauth:2.0:oob")
                 put("grant_type", "refresh_token")
             }, trakt.headers())
-        }.getOrNull()?.takeIf { it.ok }
+        }
+        val r = answer.getOrNull()?.takeIf { it.ok }
         if (r == null) {
-            Log.w(TAG, "trakt refresh failed")
+            traktRefreshWait = (traktRefreshWait * 2).coerceIn(10 * 60_000L, 6 * 3_600_000L)
+            traktRefreshFailedAt = System.currentTimeMillis()
+            Log.w(TAG, "trakt refresh failed (${answer.getOrNull()?.code?.let { "HTTP $it" } ?: answer.exceptionOrNull()?.javaClass?.simpleName ?: "no answer"}); next try in ${traktRefreshWait / 60_000} min")
             return auth
         }
+        traktRefreshWait = 0L
         val access = r.body.str("access_token") ?: return auth
         val created = r.body.long("created_at") ?: (System.currentTimeMillis() / 1000)
         val fresh = auth.copy(

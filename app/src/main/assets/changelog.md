@@ -1,5 +1,28 @@
 # Viewarr changelog (built by tools/changelog.py from the GitHub releases; don't edit by hand)
 
+## 0.30.8 · 4 Dec 2026
+
+Viewarr 0.30.8 and Previewarr 0.30.8: a lighter TV guide and a reworked Multi-view.
+
+### Viewarr
+- **A lighter TV guide on big channel lists**: scrolling no longer downloads earlier programmes or writes to the guide's database for every channel it passes (only when you move back in time), the check that hides empty event channels runs every few minutes instead of on every change, and programme pictures are only looked up once the highlight has stopped for a moment, and not at all while a channel or film plays in the corner. Holding an arrow keeps up much better, especially on busy boxes
+- **Multi-view, reworked**:
+  - Opening it goes straight to the channel list for the second channel, with **Left** for the channel groups. No more empty "Add a channel" window: two channels sit side by side, three or four make a grid
+  - **OK** enlarges a window (the others go small down the right), **OK** again puts them back; **Back** makes the selected window full screen; **Hold OK** adds a channel, changes, enlarges or removes a window
+  - The channel and programme names fade after a few seconds (any button brings them back)
+  - The channel you were watching keeps playing smoothly as Multi-view opens and closes (it stuttered, and could crash some boxes)
+  - One press moves between windows (it sometimes took two), and the sound follows without a window freezing. With Surround passthrough on, the sound arrives a moment after you move
+- **Live TV follows Settings → Playback → Surround passthrough**, as films do: off (as standard), the box decodes Dolby itself; on, it's sent undecoded to your receiver or soundbar. It used to be sent undecoded whenever the TV accepted it
+- **Trakt**: a login that can't be renewed is no longer retried over and over (every few seconds at start-up)
+
+### Previewarr (preview)
+- Everything above, and:
+- **Live TV opens** (Settings → Live TV): the home screen's Live TV tile opens the TV guide, as now, or the channel you watched last, full screen
+- Opening Previewarr after an update goes where you pick on the home screen (it could reopen the page you were on before, such as a title page)
+
+Viewarr: Downloader code **7623981**, or download `viewarr.apk` below.
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+
 ## 0.30.7 · 4 Dec 2026
 
 Viewarr 0.30.7 and Previewarr 0.30.7: lists stop when you let go, and fixes.

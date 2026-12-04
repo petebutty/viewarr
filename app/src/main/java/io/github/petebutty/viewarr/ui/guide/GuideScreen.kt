@@ -267,7 +267,11 @@ fun GuideScreen(
             recordings.filter { it.state == DvrState.Scheduled || it.state == DvrState.Recording }
                 .groupBy({ it.channelId }, { it.start..it.end })
         }
-        GuideTop(vm, cursorState, channels, programs, now, serverUrl, recordedByChannel)
+        // (A channel playing, or a film in the mini player: its picture covers the top panel's box, so programme
+        // pictures aren't looked up then.)
+        val cornerPlaying = playingChannelId != null || (io.github.petebutty.viewarr.ui.media.VodHost.active && io.github.petebutty.viewarr.ui.media.VodHost.mini)
+        androidx.compose.runtime.SideEffect { vm.cornerPlaying = cornerPlaying }
+        GuideTop(vm, cursorState, channels, programs, now, serverUrl, recordedByChannel, cornerPlaying)
         Spacer(Modifier.height(10.dp))
 
         if (channels.isEmpty()) {
@@ -362,6 +366,7 @@ private fun GuideTop(
     now: Long,
     serverUrl: String,
     recordedByChannel: Map<Int, List<LongRange>>,
+    cornerPlaying: Boolean = false,
 ) {
     // The top follows the highlight at once for a single press; while presses come quickly (held, or tapped fast) it
     // catches up a moment after they stop, rather than laying out its title, times and three lines of text again for
@@ -382,10 +387,12 @@ private fun GuideTop(
         delay(350)
         value = runCatching { vm.filmRatingFor(p) }.getOrNull()
     }
-    val art by produceState<String?>(null, focused?.rowId, AppColors.palette.guideArt, wallSelected) {
+    val art by produceState<String?>(null, focused?.rowId, AppColors.palette.guideArt, wallSelected, cornerPlaying) {
         // The guide's own picture first (from Dispatcharr / the guide source), else a lookup by title.
         // Settings → Appearance → Programme pictures off (or low-memory mode) and no picture wallpaper: none.
         if (!AppColors.palette.guideArt && !wallSelected) { value = null; return@produceState }
+        // A channel playing covers the box the picture goes in: none looked up, unless the wallpaper shows it (2026-12-04).
+        if (cornerPlaying && !wallSelected) { value = null; return@produceState }
         // (A moment's rest first even when the picture is known: since the plugin's guide pictures most are, and the
         // full-screen picture was swapped and faded on every press. 2026-11-29.)
         val known = focused?.image

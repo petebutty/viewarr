@@ -52,7 +52,8 @@ enum class SetupStep { Phone, Welcome, Choose, Server, SignIn, Tmdb, Trakt, Plex
 enum class SetupItem(val id: String, val label: String, val description: String, val steps: List<SetupStep>) {
     LiveTv("livetv", "Live TV", "Dispatcharr, an IPTV login (Xtream Codes) or an M3U playlist: channels, TV guide and catch-up (recordings with Dispatcharr)", listOf(SetupStep.Server, SetupStep.SignIn)),
     Tmdb("tmdb", "TMDB", "Posters, descriptions and discovery for Movies & Shows", listOf(SetupStep.Tmdb)),
-    Trakt("trakt", "Trakt", "Watchlist, history, recommendations and continue watching", listOf(SetupStep.Trakt)),
+    // (The notice Trakt asks every app to show, 2026-12-04.)
+    Trakt("trakt", "Trakt", "Watchlist, history, recommendations and continue watching. Uses Trakt but is not endorsed or certified by Trakt.", listOf(SetupStep.Trakt)),
     Plex("plex", "Plex", "Play films and shows from your Plex library", listOf(SetupStep.Plex)),
     Stremio("stremio", "Addons", "Catalogues and streams from addons you add (such as AIOMetadata and AIOStreams)", listOf(SetupStep.Stremio)),
     Jellyfin("jellyfin", "Jellyfin", "Play from a Jellyfin server", listOf(SetupStep.Jellyfin)),

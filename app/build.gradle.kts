@@ -25,12 +25,15 @@ android {
         applicationId = "io.github.petebutty.viewarr"
         minSdk = 26
         targetSdk = 34
-        versionCode = 82
-        versionName = "0.30.7"
+        versionCode = 83
+        versionName = "0.30.8"
         // Trakt device login needs a client id from your own Trakt app (trakt.tv/oauth/applications). Blank = no Trakt.
         // Android TV boxes are ARM; leaving out x86 keeps the APK smaller.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
-        buildConfigField("String", "TRAKT_CLIENT_ID", "\"${secrets.getProperty("traktClientId", "")}\"")
+        // Trakt: the published app's Client ID; with -PtraktDev (test builds for the developer's own boxes) the new Trakt app's,
+        // still in Development (only invited users can link), so it never goes into a release by accident. (2026-12-04)
+        val traktId = if (project.hasProperty("traktDev")) secrets.getProperty("traktClientIdDev", "") else secrets.getProperty("traktClientId", "")
+        buildConfigField("String", "TRAKT_CLIENT_ID", "\"$traktId\"")
         // Send a report's notice channel (ntfy topic): private, so it isn't in the public code. Empty: no notice is sent.
         buildConfigField("String", "REPORT_NOTIFY", "\"${secrets.getProperty("reportNotify", "")}\"")
     }

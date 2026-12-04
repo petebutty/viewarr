@@ -856,22 +856,7 @@ private fun BoxScope.LiveTvLayer(
                 }
                 hs.showBanner()
             },
-            channelPicker = { cur, onPick, onClose ->
-                Box(Modifier.fillMaxSize()) {
-                    ChannelListOverlay(
-                        vm = vm,
-                        serverUrl = session?.serverUrl.orEmpty(),
-                        current = cur,
-                        now = now,
-                        onPick = onPick,
-                        onClose = onClose,
-                        // (Left closes the picker: it was swallowed, nothing happening.)
-                        onLeft = onClose,
-                        // A programme from the list's programme panel: that channel, live.
-                        onCatchup = { ch, _ -> onPick(ch) },
-                    )
-                }
-            },
+            channelPicker = { cur, onPick, onClose -> MultiViewPicker(vm, session?.serverUrl.orEmpty(), cur, now, onPick, onClose) },
         )
     } else if (hs.fullscreen) {
         Box(

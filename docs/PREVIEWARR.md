@@ -107,7 +107,7 @@ Everything else about films and shows (title pages, Play and sources, players, s
 
 Going to the TV's home screen or into standby lets the channel go, and it picks up again when you come back.
 
-**Opening straight into live TV:** **Settings → Live TV → App opens on**: **Home screen** (as standard), **TV guide**, or **Last channel, full screen**. It applies each time you open Previewarr; Back still comes to the home screen.
+**Opening straight into live TV:** **Settings → Live TV → App opens on**: **Home screen** (as standard), **TV guide**, or **Last channel, full screen**. It applies each time you open Previewarr; Back still comes to the home screen. **Live TV opens** (same page) does the same for the home screen's **Live TV** tile: the **TV guide** (as standard) or **Last channel, full screen**.
 
 **Colours:** **Settings → Appearance → Live TV**: **Background colour** and **Highlight colour** (used everywhere) and **Selection colour** (the guide's highlighted programme and channel: the highlight, soft white or a colour of its own). The same three, and the same list, as Viewarr. The lists stay open while you try colours; **Back** closes them.
 

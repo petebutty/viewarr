@@ -542,9 +542,15 @@ class GuideViewModel @Inject constructor(
     private var pictureJob: kotlinx.coroutines.Job? = null
     private fun prefetchPictures(block: Map<Int, List<GuideProgram>>) {
         if (block.isEmpty() || !io.github.petebutty.viewarr.ui.theme.AppColors.palette.guideArt) return
+        if (pictureNotSeen()) return
         pictureJob?.cancel()
         pictureJob = viewModelScope.launch(Dispatchers.IO) {
             kotlinx.coroutines.delay(400) // (still moving fast: wait until the guide settles on a screen)
+            // ...and until the highlight itself has stopped for a second and a half (2026-12-04): a held arrow passes ten rows in about half a
+            // second, so each screen outlasted the wait above and a screenful of pictures was looked up on Dispatcharr
+            // for every screen scrolled past, while the box was busiest and none of them could be seen yet.
+            while (android.os.SystemClock.uptimeMillis() - cursorMovedAt < SETTLED_MS) kotlinx.coroutines.delay(150)
+            if (pictureNotSeen()) return@launch
             io.github.petebutty.viewarr.ui.common.AppStart.after(6_000) // (not while the app is still opening)
             val keys = channels.value.associate { it.id to it.guideKey }
             val now = System.currentTimeMillis()
@@ -559,8 +565,15 @@ class GuideViewModel @Inject constructor(
     }
 
     private val fetchedPast = HashSet<String>()
+    /** When the highlight last moved (prefetchPictures waits for it to settle). */
+    @Volatile private var cursorMovedAt = 0L
+    /** A channel or a mini-player film playing in the guide's top-left window (GuideScreen): it covers the box programme pictures go in. */
+    @Volatile var cornerPlaying = false
+    /** Programme pictures can't be seen now: a channel's playing over their box and the wallpaper isn't "What's selected". */
+    private fun pictureNotSeen() = cornerPlaying && io.github.petebutty.viewarr.ui.theme.AppColors.palette.wallpaperMode != 3
 
     init {
+        viewModelScope.launch { _cursor.collect { cursorMovedAt = android.os.SystemClock.uptimeMillis() } }
         // A shorter list (the last favourite removed, a smaller group): the highlight stays on its last channel rather
         // than past the end (nothing highlighted, a blank info panel).
         viewModelScope.launch {
@@ -1035,7 +1048,11 @@ class GuideViewModel @Inject constructor(
     private fun ensurePast() {
         val c = _cursor.value
         val syncedFrom = repo.syncedFrom()
-        val wantFrom = c.windowStart - BUFFER_MS
+        // Only once the timeline has been moved back towards what the last update didn't cover: half an hour before
+        // the screen's left edge (2026-12-04). It looked a buffer's length behind "now" too, so every move down the
+        // guide fetched earlier programmes for the channels round it, and each one written woke the guide's queries:
+        // on a big channel list the app fell behind and held presses kept scrolling after the button was let go.
+        val wantFrom = c.windowStart - STEP_MS
         if (wantFrom >= syncedFrom) return
         viewModelScope.launch {
             val s = sessions.session.first() ?: return@launch
@@ -1082,6 +1099,8 @@ class GuideViewModel @Inject constructor(
         private const val MAX_PAST_MS = 3 * 24 * 3_600_000L
         const val DAY_MS = 86_400_000L
         private const val CHUNK_MS = 6 * 3_600_000L
+        /** The highlight still this long before a screenful of programme pictures is looked up. */
+        private const val SETTLED_MS = 1_500L
         private const val BLOCK = 10
 
         fun floorToStep(t: Long) = t - Math.floorMod(t, STEP_MS)

@@ -73,6 +73,7 @@ sealed interface PlaybackState {
 @HiltViewModel
 class PlaybackViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val playbackStore: io.github.petebutty.viewarr.data.settings.PlaybackStore,
     private val remoteStore: RemoteStore,
     private val xtream: XtreamClient,
     private val http: HttpJson,
@@ -100,6 +101,12 @@ class PlaybackViewModel @Inject constructor(
     private var onBuffer = false
     private var followJob: Job? = null
     init { serverTs.attach(viewModelScope) { timeshiftWant() } }
+    /**
+     * Settings → Playback → Surround passthrough, as the live player uses it (2026-12-04: live TV sent Dolby on to the TV
+     * whenever the TV took it, whatever the setting said; films followed it). Off, to start with: the box decodes the sound.
+     */
+    @Volatile private var passthroughOn = false
+    init { viewModelScope.launch { playbackStore.settings.collect { passthroughOn = it.passthrough == io.github.petebutty.viewarr.data.settings.Passthrough.On } } }
 
     /** Whether Left / Pause can go back in time on [channel] (catch-up, or the server's buffer). */
     fun canRewind(channel: ChannelListItem) = canTimeshift(channel)
@@ -1362,10 +1369,10 @@ class PlaybackViewModel @Inject constructor(
      */
     fun tilePlayer(channel: ChannelListItem): ExoPlayer? {
         val s = session ?: return null
-        return buildPlayer(s).apply {
-            // No audio until its window is selected (multi-view switches it on).
+        // Its sound decoded to plain stereo in the box, silent until its window is selected (see MultiView): plain stereo can
+        // be silenced and shared with the other windows; Dolby sent on to a receiver can't, and holds the box's one output.
+        return buildPlayer(s, stereoOnly = true).apply {
             volume = 0f
-            trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
             playWhenReady = true
             setMediaItem(MediaItem.fromUri(liveUrl(s, channel)))
             prepare()
@@ -1378,7 +1385,8 @@ class PlaybackViewModel @Inject constructor(
     private val lowMemoryBox by lazy {
         (context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice == true
     }
-    private fun buildPlayer(session: Session): ExoPlayer {
+    /** [stereoOnly]: the sound always decoded to plain stereo in the box (Multi-view's extra windows, see tilePlayer). */
+    private fun buildPlayer(session: Session, stereoOnly: Boolean = false): ExoPlayer {
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent("Viewarr/0.7")
             .setAllowCrossProtocolRedirects(true)
@@ -1408,7 +1416,14 @@ class PlaybackViewModel @Inject constructor(
                 // (The audio sink with the info bar's Audio sync on its clock.)
                 object : DefaultRenderersFactory(context) {
                     override fun buildAudioSink(ctx: Context, floatOutput: Boolean, audioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink? =
-                        super.buildAudioSink(ctx, floatOutput, audioTrackPlaybackParams)?.let(AvSync::wrap)
+                        // Passthrough off (or a Multi-view window): decoded in the box, as films are. (Dolby sent on can't be
+                        // silenced and holds the box's one output: Multi-view's first window came back silent.)
+                        if (stereoOnly || !passthroughOn) androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(ctx)
+                            .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+                            .setEnableFloatOutput(floatOutput)
+                            .setEnableAudioTrackPlaybackParams(audioTrackPlaybackParams)
+                            .build().let(AvSync::wrap)
+                        else super.buildAudioSink(ctx, floatOutput, audioTrackPlaybackParams)?.let(AvSync::wrap)
 
                     // (The picture's shape from the stream when the decoder says square pixels wrongly: SarFix.kt.)
                     override fun buildVideoRenderers(

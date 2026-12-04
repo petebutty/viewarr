@@ -343,7 +343,9 @@ class GuideRepository @Inject constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun hideEventChannels() {
         val on = snapshotFlow { AppColors.palette.opt(UiOpts.EVENT_ONLY_LISTED) == 0 }
-        val tick = flow { while (true) { emit(Unit); delay(EVENT_TICK_MS) } }
+        // (Looked at again every few minutes and after each guide update, not on every programme written: see
+        // GuideDao.listedOrClub.)
+        val tick = combine(flow { while (true) { emit(Unit); delay(EVENT_TICK_MS) } }, _generation) { _, g -> g }
         // The TV's own rule's groups while the plugin isn't running (looked at every 30 s, a cheap check); null: the plugin's list.
         val ownRule = combine(
             flow { while (true) { emit(io.github.petebutty.viewarr.data.sync.ServerSports.tvDoesJobs); delay(30_000) } }.distinctUntilChanged(),
@@ -355,7 +357,8 @@ class GuideRepository @Inject constructor(
                     own != null && !isOn -> flowOf(db to emptySet<Int>())
                     own != null -> {
                         val now = System.currentTimeMillis()
-                        combine(db.guideDao().observeAllChannels(), db.guideDao().observeListedOrClub(now, now + EVENT_AHEAD_MS)) { chans, keep ->
+                        db.guideDao().observeAllChannels().map { chans ->
+                            val keep = db.guideDao().listedOrClub(now, now + EVENT_AHEAD_MS)
                             db to (EventChannelRule.eventChannelIds(chans, own) - keep.toSet())
                         }
                     }
@@ -363,7 +366,7 @@ class GuideRepository @Inject constructor(
                     !isOn || quiet.isEmpty() -> flowOf(db to emptySet<Int>())
                     else -> {
                         val now = System.currentTimeMillis()
-                        db.guideDao().observeListedOrClub(now, now + EVENT_AHEAD_MS).map { keep -> db to (quiet - keep.toSet()) }
+                        flow { emit(db to (quiet - db.guideDao().listedOrClub(now, now + EVENT_AHEAD_MS).toSet())) }
                     }
                 }
             }

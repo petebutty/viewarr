@@ -175,7 +175,7 @@ internal fun LauncherHome() {
     val musicOn by hiltViewModel<io.github.petebutty.viewarr.ui.music.MusicViewModel>().enabled.collectAsStateWithLifecycle()
     val naturalTiles = buildList {
         // Live TV: the TV guide (2026-11-25: it went straight into the last channel full screen; pick one there).
-        if (Access.liveTv) add(Tile("Tv", "Live TV", "The TV guide: what's on now and next on every channel.") { Launcher.open(Page.Tv) })
+        if (Access.liveTv) add(Tile("Tv", "Live TV", "The TV guide: what's on now and next on every channel.") { Launcher.openLive() })
         add(Tile("Movies", "Movies", "Every film from your servers, IPTV and addons.") {
             movies.closeTitlePages(); movies.openLibrary(null, MediaType.Movie); movies.jumpTo(null); Launcher.open(Page.Movies)
         })

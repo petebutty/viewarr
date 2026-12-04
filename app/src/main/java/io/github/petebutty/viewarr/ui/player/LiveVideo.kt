@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -64,18 +65,6 @@ object LiveVideo {
     /** The view's own layout, run again at once when the slot has moved (see liveVideoSlot). */
     internal var remeasure: androidx.compose.ui.layout.Remeasurement? = null
     internal var owner: Any? by mutableStateOf(null)
-
-    /** Bumped when something else had the player's picture for a while (Multi-view): the view takes it back. */
-    internal var reclaims by mutableIntStateOf(0)
-
-    /**
-     * Lent out (Multi-view open): this view lets go of the player entirely. Holding on, its hidden picture area took
-     * the video back from Multi-view's first window whenever it was laid out again, and the box's decoder flipped
-     * between the two (a green window, stutter: 2026-11-29).
-     */
-    var lent by mutableStateOf(false)
-
-    fun reclaim() { reclaims++ }
 }
 
 /**
@@ -86,15 +75,34 @@ fun Modifier.liveVideoSlot(corner: Dp = 0.dp): Modifier = composed {
     val me = remember { Any() }
     DisposableEffect(Unit) {
         LiveVideo.owner = me
-        onDispose { if (LiveVideo.owner === me) { LiveVideo.owner = null; LiveVideo.slot = null; LiveVideo.seen = null; LiveVideo.moved++ } }
+        android.util.Log.i("LiveVideo", "slot ${System.identityHashCode(me)} appears and takes the picture")
+        onDispose {
+            android.util.Log.i("LiveVideo", "slot ${System.identityHashCode(me)} goes${if (LiveVideo.owner === me) " (it had the picture)" else ""}")
+            if (LiveVideo.owner === me) { LiveVideo.owner = null; LiveVideo.slot = null; LiveVideo.seen = null; LiveVideo.moved++ }
+        }
     }
     val view = androidx.compose.ui.platform.LocalView.current
+    // Where this space was last seen, whether or not it had the picture: for taking the picture over at once when the
+    // slot that had it goes. (Multi-view's window over full-screen live TV, 2026-12-04: closing it left the full-screen
+    // slot, which hadn't moved, without the picture and the screen black.)
+    val lastCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    if (LiveVideo.owner == null) androidx.compose.runtime.SideEffect {
+        if (LiveVideo.owner != null) return@SideEffect
+        LiveVideo.owner = me
+        android.util.Log.i("LiveVideo", "slot ${System.identityHashCode(me)} takes the picture over (no slot had it)")
+        lastCoords[0]?.takeIf { it.isAttached }?.let { c ->
+            LiveVideo.slot = LiveVideo.Slot(c, corner)
+            LiveVideo.seen = androidx.compose.ui.geometry.Rect(c.positionInRoot(), c.size.toSize()); LiveVideo.seenCorner = corner
+        }
+        LiveVideo.moved++
+    }
     this
         // The view is told only when this space has really moved or changed size, and then laid out again at once,
         // in the same frame, before anything is drawn: so the picture never trails behind its space (black showed
         // ahead of it as it grew to full screen), and nothing is laid out again while it stays put (telling it on
         // every pass made the two lay each other out for ever, 60 times a second. 2026-11-28).
         .onGloballyPositioned { c ->
+            lastCoords[0] = c
             if (LiveVideo.owner == null) LiveVideo.owner = me
             if (LiveVideo.owner !== me) return@onGloballyPositioned
             val at = androidx.compose.ui.geometry.Rect(c.positionInRoot(), c.size.toSize())
@@ -132,8 +140,6 @@ fun LiveVideoHost(vm: PlaybackViewModel) {
     if (channel == null) return
     val playerVersion by vm.playerVersion.collectAsStateWithLifecycle()
     val aspect by vm.aspect.collectAsStateWithLifecycle()
-    val reclaims = LiveVideo.reclaims
-    val lent = LiveVideo.lent
     var here by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // (The last size used, kept while parked off the screen: no resizing the decoder's picture when it comes back.)
     val last = remember { intArrayOf(1, 1) }
@@ -157,10 +163,6 @@ fun LiveVideoHost(vm: PlaybackViewModel) {
             },
             update = { view ->
                 @Suppress("UNUSED_EXPRESSION") playerVersion
-                // Lent to Multi-view: hands off (taken back with reclaim when it closes).
-                if (lent) { if (view.player != null) view.player = null; return@AndroidView }
-                // Taken back after Multi-view had it: set again even when it's the same player.
-                if (reclaims != (view.tag as? Int)) { view.tag = reclaims; view.player = null }
                 if (view.player !== vm.player) view.player = vm.player
                 view.resizeMode = when (aspect) {
                     AspectMode.Fit -> AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -170,7 +172,8 @@ fun LiveVideoHost(vm: PlaybackViewModel) {
             },
             onRelease = { view -> view.player = null },
             // Placed in the layout step only (read there), so following a slot as it glides doesn't rebuild anything.
-            modifier = Modifier.then(RemeasureHook).layout { measurable, constraints ->
+            // (Never takes the highlight: sitting in Multi-view's first window, it took presses meant for the windows.)
+            modifier = Modifier.focusProperties { canFocus = false }.then(RemeasureHook).layout { measurable, constraints ->
                 @Suppress("UNUSED_EXPRESSION") LiveVideo.moved
                 val host = here
                 val slot = LiveVideo.slot?.coords?.takeIf { it.isAttached }

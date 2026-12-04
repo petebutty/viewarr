@@ -57,6 +57,15 @@ internal object Launcher {
             2 -> { lastChannelStart = true; open(Page.Tv) }
         }
     }
+    /**
+     * The home screen's Live TV tile: the TV guide, or with Settings → Live TV → Live TV opens on "Last channel, full
+     * screen" the channel watched last (the guide when there isn't one yet). The home screen stays covered till it's up.
+     */
+    fun openLive() {
+        if (io.github.petebutty.viewarr.ui.theme.AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.LIVE_TV_OPENS) != 1) return open(Page.Tv)
+        var none = false
+        open(Page.Tv, { hs -> none = !hs.goLive() }, readyWhen = { hs -> none || hs.fullscreen })
+    }
     /** The last channel asked for at start (HomeScreen plays it, as Viewarr's own start page does); taken once. */
     fun takeLastChannelStart(): Boolean = lastChannelStart.also { lastChannelStart = false }
 

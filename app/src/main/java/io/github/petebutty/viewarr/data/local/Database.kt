@@ -356,8 +356,11 @@ interface GuideDao {
 
     /**
      * The channels that stay listed whatever the plugin calls them: in a "Club TV" group, or with a programme on now
-     * or starting before [until] (the guide's own emptiness is what hides an event channel). Re-read as the guide,
-     * channels and groups change.
+     * or starting before [until] (the guide's own emptiness is what hides an event channel). Asked for once, not
+     * watched (2026-12-04): a watched query re-ran on every programme written, and the guide writes earlier programmes
+     * as it's browsed: about 70 ms over every channel, 38 times in 2½ s of holding Down, and presses queued up behind it
+     * (a list that kept scrolling after the button was let go). Earlier programmes never change the answer: it's
+     * asked again on a timer and after each guide update (GuideRepository.hideEventChannels).
      */
     @Query(
         """
@@ -366,7 +369,7 @@ interface GuideDao {
            OR EXISTS (SELECT 1 FROM programs p WHERE p.tvgId = c.guideKey AND p.endTime > :now AND p.startTime < :until)
         """
     )
-    fun observeListedOrClub(now: Long, until: Long): Flow<List<Int>>
+    suspend fun listedOrClub(now: Long, until: Long): List<Int>
 
     @Query("DELETE FROM hidden_channels")
     suspend fun clearHidden()
