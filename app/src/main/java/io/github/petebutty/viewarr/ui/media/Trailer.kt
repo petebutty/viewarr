@@ -281,22 +281,43 @@ object HeroTrailer {
     /** The preview started or stopped (TrailerPreview's onShowing). */
     fun shown(on: Boolean) { showing = on; picked = if (on) WATCH else 0 }
 
-    /** A key while a preview plays: [full] shows the trailer full screen, [watch] plays the title. True: used here. */
+    /** OK is being held (it repeats): the hold belongs to the card under the buttons (its hold-OK menu), not to a button. */
+    private var held = false
+
+    /**
+     * A key while a preview plays: [full] shows the trailer full screen, [watch] plays the title. True: used here.
+     * The buttons sit above the card you're on (2026-12-03): Down from them goes back to that card, not on to the row
+     * below, and Up from the card goes to them. OK held is the card's own hold (its menu: Remove from Continue
+     * watching, Drop show…): only a short OK presses a button.
+     */
     fun key(e: androidx.compose.ui.input.key.KeyEvent, full: () -> Unit, watch: () -> Unit): Boolean {
         if (!showing) return false
         val down = e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown
         val up = e.type == androidx.compose.ui.input.key.KeyEventType.KeyUp
         val K = androidx.compose.ui.input.key.Key
         val k = e.key
+        val fresh = e.nativeKeyEvent.repeatCount == 0
         if (k == K.MediaPlayPause || k == K.MediaPlay) { if (down) { picked = 0; full() }; return true }
-        if (picked == 0) return false
+        if (picked == 0) {
+            // On the card: Up goes to the buttons above it (a fresh press; held Up carries on up the page).
+            if (k == K.DirectionUp && down && fresh) { picked = WATCH; return true }
+            return false
+        }
         return when (k) {
-            // (On the release: the press that started it can't open the title page too, nor a hold its menu.)
-            K.DirectionCenter, K.Enter, K.NumPadEnter -> { if (up) { val p = picked; picked = 0; if (p == WATCH) watch() else full() }; true }
+            K.DirectionCenter, K.Enter, K.NumPadEnter -> when {
+                // (The press goes on to the card, so a hold opens its menu; the release is the button's only when it
+                // wasn't held. The card's own click never comes: its release is used here.)
+                down -> { if (!fresh) held = true; false }
+                up && held -> { held = false; picked = 0; false }
+                up -> { val p = picked; picked = 0; if (p == WATCH) watch() else full(); true }
+                else -> false
+            }
             K.DirectionLeft -> { if (down) picked = WATCH; true }
             K.DirectionRight -> { if (down) picked = FULL; true }
             K.Back -> { if (up) picked = 0; true }
-            K.DirectionUp, K.DirectionDown -> { picked = 0; false }
+            // Down: back to the card (not the row below). Up: off the buttons and up the page as usual.
+            K.DirectionDown -> { if (down) picked = 0; true }
+            K.DirectionUp -> if (down) { picked = 0; false } else true
             else -> false
         }
     }

@@ -30,6 +30,7 @@ import javax.inject.Inject
 class GuideRefreshJob : JobService() {
     @Inject lateinit var guide: GuideRepository
     @Inject lateinit var sessions: SessionStore
+    @Inject lateinit var accounts: io.github.petebutty.viewarr.data.accounts.AccountStore
     @Inject lateinit var settings: io.github.petebutty.viewarr.data.settings.ThemeStore
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var running: Job? = null
@@ -39,6 +40,9 @@ class GuideRefreshJob : JobService() {
         running = scope.launch {
             runCatching {
                 val session = sessions.session.first() ?: return@runCatching
+                // (A box set up away from home reaches the server by its away address: only the app's screens loaded
+                // that, so here every request went to the home address and timed out. 2026-12-03.)
+                io.github.petebutty.viewarr.data.net.Reach.setPairs(accounts.current().away)
                 // (TV guide refresh set to Only when I ask: left alone.)
                 if (settings.palette.first().guideRefreshMs == null) return@runCatching
                 val hour = java.time.LocalTime.now().hour

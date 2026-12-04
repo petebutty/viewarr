@@ -370,7 +370,7 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
                     val where = when (id) { in BarLayout.liveOnly -> " (live TV)"; in BarLayout.filmOnly -> " (films)"; else -> "" }
                     onOffItem(
                         // (A Home Assistant button that's set up: by its own name. Settings → Home Assistant → Info bar buttons.)
-                        (if (id.startsWith("ha") && id.length == 3) io.github.petebutty.viewarr.data.homeassistant.HaQuickSwitch.button(id.last().digitToInt())?.name?.let { "$it (Home Assistant)" } else null
+                        ((if (id.startsWith("ha") && id.length == 3) io.github.petebutty.viewarr.data.homeassistant.HaQuickSwitch.button(id.last().digitToInt())?.name?.let { "$it (Home Assistant)" } else null)
                             ?: BarLayout.labels.getValue(id)) + where,
                         "${i + 1} of ${ids.size}  ·  Hold OK: move" + (BarLayout.lockNote(id)?.let { "  ·  $it" } ?: ""),
                         BarLayout.shown(id),

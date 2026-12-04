@@ -3391,10 +3391,11 @@ class CatalogRepository @Inject constructor(
 
     /** [item]'s copy on your Jellyfin / Emby server (the first): the server, whether it's Emby, and its id there. */
     private suspend fun serverCopy(item: MediaItem): Triple<MediaServerAuth, Boolean, String>? {
-        ownRefs[item.key]?.takeIf { it.first != "Plex" }?.let { (source, id) -> serverFor(source)?.let { (srv, emby) -> return Triple(srv, emby, id) } }
-        val c = runCatching { copiesOf(item) }.getOrDefault(emptyList()).firstOrNull { (it.source == "Jellyfin" || it.source == "Emby") && it.ref != null } ?: return null
-        val (srv, emby) = serverFor(c.source) ?: return null
-        return Triple(srv, emby, c.ref!!)
+        // (Known from a library list or its copies; else from the copies already found, never a new search from here.)
+        val known = ownRefs[item.key] ?: copyCache[item.key]?.takeIf { it.fresh }?.value?.also { noteCopies(item, it) }?.let { ownRefs[item.key] } ?: return null
+        if (known.first == "Plex") return null
+        val (srv, emby) = serverFor(known.first) ?: return null
+        return Triple(srv, emby, known.second)
     }
 
     /** One season's episodes from your Jellyfin / Emby server: names, synopses, each episode's own picture. */
@@ -3414,12 +3415,12 @@ class CatalogRepository @Inject constructor(
     }
 
     /** A title's details from your own server: its Plex copy, else its Jellyfin / Emby one. Null when it isn't on one. */
-    private suspend fun ownDetail(item: MediaItem): MediaDetail? {
+    suspend fun ownDetail(item: MediaItem): MediaDetail? {
         val a = store.current()
-        // (Known from a library list: asked of that server at once. Else found among your servers as usual.)
-        val known = ownRefs[item.key]
-        val plex = (if (known != null) known.second.takeIf { known.first == "Plex" }
-            else runCatching { copiesOf(item) }.getOrDefault(emptyList()).firstOrNull { it.source.startsWith("Plex") && it.ref != null }?.ref)?.let { plexResolve(a, it) }
+        // (Only where it's known to be: from a library list, or its copies once found (noteCopies). Never a search of
+        // every server from here.)
+        val known = ownRefs[item.key] ?: return null
+        val plex = known.second.takeIf { known.first == "Plex" }?.let { plexResolve(a, it) }
         if (plex != null) {
             val (p, rk) = plex
             val j = plexGet(a, p, "/library/metadata/$rk")?.array("Metadata")?.firstOrNull()
@@ -3623,30 +3624,50 @@ class CatalogRepository @Inject constructor(
     suspend fun detail(item: MediaItem): MediaDetail {
         if (isAddonOwnTitle(item)) addonDetail(item)?.let { return it }
         return coroutineScope {
-            val ownA = async { runCatching { ownDetail(item) }.getOrNull() }
+            // (Your server only when the title's known to be there: never a search of every server before TMDB's
+            // details can show. 2026-12-03: a title from Trending waited up to 20 s on a slow server.)
+            val ownA = async { if (knowsOwn(item)) runCatching { ownDetail(item) }.getOrNull() else null }
             val tmdbA = async { runCatching { tmdbDetail(item) }.getOrNull() }
-            val own = ownA.await(); val tm = tmdbA.await()
-            when {
-                own == null -> tm ?: MediaDetail(item)
-                tm == null -> own
-                else -> tm.copy(
-                    item = tm.item.copy(overview = own.item.overview ?: tm.item.overview),
-                    tagline = own.tagline ?: tm.tagline,
-                    genres = own.genres.ifEmpty { tm.genres },
-                    runtimeMin = own.runtimeMin ?: tm.runtimeMin,
-                    // (Your server's cast, each with TMDB's id (their own page) and photo where the server has none.)
-                    cast = if (own.cast.isEmpty()) tm.cast else own.cast.map { c ->
-                        val t = tm.cast.firstOrNull { it.name.equals(c.name, ignoreCase = true) }
-                        c.copy(photo = c.photo ?: t?.photo, id = t?.id, character = c.character ?: t?.character)
-                    },
-                    directors = own.directors.ifEmpty { tm.directors },
-                    writers = own.writers.ifEmpty { tm.writers },
-                    studio = own.studio ?: tm.studio,
-                    released = own.released ?: tm.released,
-                    certification = tm.certification ?: own.certification,
-                )
-            }
+            mergeDetail(ownA.await(), tmdbA.await())
+                // (Neither: found among your servers after all, e.g. no TMDB key and not yet seen in a library list.)
+                ?: run { noteCopies(item, runCatching { copiesOf(item) }.getOrDefault(emptyList())); runCatching { ownDetail(item) }.getOrNull() }
+                ?: MediaDetail(item)
         }
+    }
+
+    /** [item] is known to be on one of your own servers (seen in a library list, or among its copies: [noteCopies]). */
+    fun knowsOwn(item: MediaItem): Boolean = ownRefs.containsKey(item.key)
+
+    /** A title's copies, once found: where it lives on your own server is remembered, so its details can be asked there. */
+    fun noteCopies(item: MediaItem, copies: List<LibraryCopy>) {
+        val c = copies.firstOrNull { it.source.startsWith("Plex") && it.ref != null }
+            ?: copies.firstOrNull { (it.source == "Jellyfin" || it.source == "Emby") && it.ref != null } ?: return
+        ownRefs.putIfAbsent(item.key, (if (c.source.startsWith("Plex")) "Plex" else c.source) to c.ref!!)
+    }
+
+    /**
+     * Your server's details ([own]) over TMDB's ([tm]): the server's wherever it has something, TMDB's for the rest and
+     * for what a server doesn't have. Either alone when the other is missing; null with neither.
+     */
+    fun mergeDetail(own: MediaDetail?, tm: MediaDetail?): MediaDetail? = when {
+        own == null -> tm
+        tm == null -> own
+        else -> tm.copy(
+            item = tm.item.copy(overview = own.item.overview ?: tm.item.overview),
+            tagline = own.tagline ?: tm.tagline,
+            genres = own.genres.ifEmpty { tm.genres },
+            runtimeMin = own.runtimeMin ?: tm.runtimeMin,
+            // (Your server's cast, each with TMDB's id (their own page) and photo where the server has none.)
+            cast = if (own.cast.isEmpty()) tm.cast else own.cast.map { c ->
+                val t = tm.cast.firstOrNull { it.name.equals(c.name, ignoreCase = true) }
+                c.copy(photo = c.photo ?: t?.photo, id = c.id ?: t?.id, character = c.character ?: t?.character)
+            },
+            directors = own.directors.ifEmpty { tm.directors },
+            writers = own.writers.ifEmpty { tm.writers },
+            studio = own.studio ?: tm.studio,
+            released = own.released ?: tm.released,
+            certification = tm.certification ?: own.certification,
+        )
     }
 
     /**
@@ -3657,7 +3678,7 @@ class CatalogRepository @Inject constructor(
         (if (ownRefs.containsKey(item.key)) runCatching { ownDetail(item) }.getOrNull() else null) ?: detail(item)
 
     /** A title's details from TMDB; null without a key, when TMDB doesn't know it, or it didn't answer. */
-    private suspend fun tmdbDetail(item: MediaItem): MediaDetail? {
+    suspend fun tmdbDetail(item: MediaItem): MediaDetail? {
         val key = store.current().tmdbKey ?: return null
         // No id (many IPTV providers send none): found on TMDB by its name and year, so the page isn't bare.
         val tmdbId = item.tmdbId ?: item.imdbId?.let { findByImdb(key, it, item.type) } ?: titleMatch(key, item) ?: return null

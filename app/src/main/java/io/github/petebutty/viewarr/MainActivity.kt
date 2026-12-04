@@ -25,8 +25,13 @@ class MainActivity : ComponentActivity() {
     private var okHoldEndedAt = 0L
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        // What the remote sent, in the log (a report shows it): before anything here drops or changes a press.
+        io.github.petebutty.viewarr.ui.common.KeyLog.note(event)
         // A stuttering remote's extra presses (KeyBounce), when that's switched on: dropped before anything sees them.
         if (io.github.petebutty.viewarr.ui.common.KeyBounce.drop(event)) return true
+        // A held arrow's repeats that waited while the app was busy: dropped, so a list stops when the button's let go
+        // instead of working through the backlog (KeyLag).
+        if (io.github.petebutty.viewarr.ui.common.KeyLag.stale(event)) return true
         // Holding OK on some boxes (Ugoos: the remote repeats the hold over infrared, and the box's remote service turns
         // an infrared OK hold into a Search key) opened voice search over the hold-OK menu (2026-11-19). A Search /
         // Assist key that arrives while OK is down, or just after a hold, is the hold, not a search.

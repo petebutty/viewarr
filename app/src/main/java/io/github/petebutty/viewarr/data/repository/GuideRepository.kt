@@ -518,7 +518,36 @@ class GuideRepository @Inject constructor(
         val count = dao.programCount()
         // (No count of synopses here any more: it read every programme just for this line. 2026-11-29.)
         Log.i("Guide", "source ${activeSource.hashCode()}: guide ${age / 60_000} min old, $count programmes (${when { session.isXc -> "IPTV login"; session.isM3u -> "playlist"; else -> "Dispatcharr" }})")
-        if ((maxAgeMs != null && age > maxAgeMs) || count == 0) sync(session)
+        if (!((maxAgeMs != null && age > maxAgeMs) || count == 0)) return
+        // An update that failed isn't tried again straight away (2026-12-03: with the last guide kept, a provider whose
+        // guide wouldn't download was asked for its channels and whole guide every 15 minutes, ~96 times a day).
+        // It waits 30 minutes, then 1, 2 and 4 hours, then every 6; a fresh guide resets it. Refresh in Settings
+        // asks at once whatever this says.
+        val fails = prefs.getInt(k(KEY_FAILS), 0)
+        val now = System.currentTimeMillis()
+        if (fails > 0) {
+            tellFailedOnce(::k)
+            val wait = minOf(30 * 60_000L shl (fails - 1).coerceAtMost(4), 6 * 3_600_000L)
+            val since = now - prefs.getLong(k(KEY_FAILED_AT), 0)
+            if (since in 0 until wait) { Log.i("Guide", "last update failed ${since / 60_000} min ago ($fails in a row): waiting ${wait / 60_000} min before trying again"); return }
+        }
+        sync(session)
+        if (_sync.value is SyncState.Failed) {
+            prefs.edit().putInt(k(KEY_FAILS), fails + 1).putLong(k(KEY_FAILED_AT), System.currentTimeMillis()).apply()
+            tellFailedOnce(::k)
+        } else if (fails > 0 && prefs.getLong(k(KEY_LAST_SYNC), 0) >= now) {
+            prefs.edit().remove(k(KEY_FAILS)).remove(k(KEY_FAILED_AT)).remove(k(KEY_FAIL_TOLD)).apply()
+        }
+    }
+
+    /** A note on screen, once for each run of failed updates (when the app's on screen; else the next time it is). */
+    private fun tellFailedOnce(k: (String) -> String) {
+        if (prefs.getBoolean(k(KEY_FAIL_TOLD), false) || !io.github.petebutty.viewarr.AppVisible.onScreen) return
+        prefs.edit().putBoolean(k(KEY_FAIL_TOLD), true).apply()
+        val had = (_sync.value as? SyncState.Failed)?.message
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(context, (had ?: "Couldn't update the TV guide.") + " It'll try again later; Settings → Refresh channels & guide tries now.", android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun sourceId(s: Session) = "${s.serverUrl}|${s.username}|${s.isXc}|${s.isM3u}|${s.m3uEpg}"
@@ -1196,6 +1225,9 @@ class GuideRepository @Inject constructor(
 
     private companion object {
         const val KEY_LAST_SYNC = "last_sync"
+        const val KEY_FAILS = "sync_fails"
+        const val KEY_FAILED_AT = "sync_failed_at"
+        const val KEY_FAIL_TOLD = "sync_fail_told"
         /** Guide top-ups: how far the saved guide reaches, the last full update, and what the server looked like then. */
         const val KEY_SYNCED_TO = "synced_to"
         const val KEY_FULL_SYNC = "full_sync"

@@ -22,7 +22,8 @@ object HaQuickSwitch {
     fun press(n: Int, context: android.content.Context? = HaStore.appContext) {
         val cfg = HaStore.config.value
         val b = button(n) ?: return
-        val service = when (b.id.substringBefore('.')) { "scene", "script" -> "turn_on"; else -> "toggle" }
+        // (A scene or script runs; an automation runs too ("trigger": toggle would switch it off); the rest switch.)
+        val service = when (b.id.substringBefore('.')) { "scene", "script" -> "turn_on"; "automation" -> "trigger"; else -> "toggle" }
         HaStore.scope.launch {
             val ok = HaClient.act(cfg, b.id, service)
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {

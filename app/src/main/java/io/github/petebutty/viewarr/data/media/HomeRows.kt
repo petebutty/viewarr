@@ -228,7 +228,8 @@ class HomeRows @Inject constructor(
     /** A channel's card for the programme on it now (drawn once per programme); null: no picture for it. */
     private suspend fun programmeCardFor(uuid: String, p: io.github.petebutty.viewarr.data.local.GuideProgram, logo: String?): Uri? {
         val file = "p_" + uuid.filter { it.isLetterOrDigit() || it == '-' }.take(40) + "_" + p.rowId + ".jpg"
-        if (java.io.File(HomeRowArt.dir(context), file).isFile) return HomeRowArt.uriFor(file)
+        // (Used again: the newest in the store, so it isn't the next to go. StorageBudget.trimOldest.)
+        java.io.File(HomeRowArt.dir(context), file).takeIf { it.isFile }?.let { it.setLastModified(System.currentTimeMillis()); return HomeRowArt.uriFor(file) }
         val picture = DeepLink.publicImage(p.image) ?: runCatching { programArt.imageFor(p.title) }.getOrNull()?.let { DeepLink.publicImage(it) } ?: return null
         return HomeRowArt.programmeCard(context, file, picture, logo, p.title)
     }

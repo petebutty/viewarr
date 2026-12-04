@@ -103,11 +103,15 @@ class ProgramArt @Inject constructor(
                     ?.let(::m)?.copy(logoMatch = logoPick?.let(::m))
             }.getOrNull()
         }
-        if (found != null || answered) { cache.put(title, found ?: None); lastAnswered = true } else lastAnswered = false
+        if (found != null || answered) cache.put(title, found ?: None)
         return found
     }
-    /** The last [match] got an answer from TMDB (a miss worth remembering). */
-    @Volatile private var lastAnswered = true
+    /**
+     * [rawTitle]'s lookup got an answer from TMDB (so "no picture" is worth remembering): the answer itself is in the
+     * cache then. A timeout or an error leaves nothing there. (It was one flag shared by every lookup, 2026-12-03: two
+     * at once, and one's timeout could be kept as the other's "no picture" for days.)
+     */
+    private fun answered(rawTitle: String): Boolean = clean(rawTitle).let { it.length < 2 || cache.get(it) != null }
 
     /**
      * A recording's (or any programme's) show or film on TMDB, by the same close name match as the guide's pictures:
@@ -132,7 +136,7 @@ class ProgramArt @Inject constructor(
         val k = "p|" + norm(clean(rawTitle))
         keptGet(k)?.let { return it.ifEmpty { null } }
         val m = match(rawTitle)
-        return m?.backdrop?.let { "https://image.tmdb.org/t/p/w780$it" }.also { if (it != null || (m != null || lastAnswered) && store.current().tmdbKey != null) keptPut(k, it) }
+        return m?.backdrop?.let { "https://image.tmdb.org/t/p/w780$it" }.also { if (it != null || (m != null || answered(rawTitle)) && store.current().tmdbKey != null) keptPut(k, it) }
     }
 
     /** A guide programme matched to one film (or TV film / mini-series) on TMDB. */

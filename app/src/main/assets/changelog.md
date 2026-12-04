@@ -1,5 +1,29 @@
 # Viewarr changelog (built by tools/changelog.py from the GitHub releases; don't edit by hand)
 
+## 0.30.7 · 4 Dec 2026
+
+Viewarr 0.30.7 and Previewarr 0.30.7: lists stop when you let go, and fixes.
+
+### Viewarr
+- **Lists stop when you let go**: holding an arrow in a big TV guide could keep scrolling for seconds after the button was let go, as the box handed over presses it had held back while the app was busy. Those late presses are now dropped, so it stops where you stop. Holding still scrolls
+- **Reports show the remote's presses**: a report's log now records each press of the remote's own buttons (how long it was held, how many repeats the box sent, and how late it reached the app), so a list that keeps scrolling or presses that go missing can be traced. Letters and numbers are never recorded
+- **Ignore doubled presses** (Remote buttons → Other buttons, off to start with): a press made straight after the same button is let go now counts once and can't turn into a held press, which is what kept a list scrolling on some remotes
+- **Title pages open sooner**: a film or show's page shows whichever answers first, your own server or TMDB, and fills in the rest as it arrives
+- **Trailer buttons**: Down goes back to the poster you were on (it jumped to the row below), Up picks the buttons again, and holding OK still opens the poster's menu
+- **Continue watching** with Trakt linked but "Send plays to Trakt" off: things paused in the app stay in the list
+- **A TV guide update that fails** is tried again after a growing wait (30 minutes, then longer, up to 6 hours) and you're told once, not every time
+- **The background guide refresh** works on a box set up away from home (it only tried the home address)
+- **Guide pictures**: a look-up that timed out is tried again later; it could be remembered as "no picture" for days
+- **Saved pictures**: when the store is full the oldest go first, a little at a time, and pictures still in use are kept
+- **Home Assistant**: an info bar button can run an automation, and the buttons show their own names in Appearance → Info bar
+
+### Previewarr (preview)
+- Everything above, and:
+- **Home** asks Home Assistant for news every 30 seconds and after a press (it was every 4 seconds), and opens faster on a big Home Assistant
+
+Viewarr: Downloader code **7623981**, or download `viewarr.apk` below.
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+
 ## 0.30.6 · 3 Dec 2026
 
 Viewarr 0.30.6 and Previewarr 0.30.6: one Continue watching list, a new glow and splash, faster starts, and Home Assistant from the remote.

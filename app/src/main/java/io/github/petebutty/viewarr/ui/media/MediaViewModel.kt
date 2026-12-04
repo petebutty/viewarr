@@ -1496,11 +1496,37 @@ class MediaViewModel @Inject constructor(
                 _detail.update { if (it?.detail?.item?.key == item.key && it.copies == null) it.copy(copies = found, copiesPartial = true) else it }
             }
             val earlyCopies = if (item.tmdbId != null) async { runCatching { repo.copiesOf(item, homeFirst) }.getOrNull() } else null
-            val full = safely { repo.detail(item) } ?: run {
-                _detail.update { if (it?.detail?.item?.key == item.key) it.copy(loading = false, message = "Couldn't load this title's details. Try again.") else it }
-                return@launch
+            // Whichever answers first shows first (2026-12-03): TMDB's details, or your own server's when the title is
+            // there; the other is folded in when it comes (your server's wherever it has something, TMDB's for the
+            // rest). Neither waits for the other, and nothing here waits on a search of every server.
+            val addonOwn = repo.isAddonOwnTitle(item)
+            val tmdbA = async { if (addonOwn) safely { repo.detail(item) } else safely { repo.tmdbDetail(item) } }
+            val ownA = async {
+                if (addonOwn) null
+                else safely {
+                    if (!repo.knowsOwn(item)) earlyCopies?.await()?.let { repo.noteCopies(item, it) }
+                    if (repo.knowsOwn(item)) repo.ownDetail(item) else null
+                }
             }
+            val first = kotlinx.coroutines.selects.select<MediaDetail?> { tmdbA.onAwait { it }; ownA.onAwait { it } }
+            if (first != null) {
+                took("first details")
+                _detail.update {
+                    if (it?.detail?.item?.key != item.key) it
+                    else it.copy(detail = first, loading = false, seasons = if (first.item.type == MediaType.Show && first.seasons.isNotEmpty()) first.seasons else it.seasons)
+                }
+            }
+            // The rest of the page goes by TMDB's (its ids, seasons, ratings…) as soon as that's in, with your server's
+            // folded in if it has answered; your server's alone only when TMDB has nothing.
+            val tm = tmdbA.await()
+            val ownNow = if (ownA.isCompleted) ownA.await() else null
+            val full = repo.mergeDetail(ownNow, tm) ?: ownA.await() ?: MediaDetail(item)
             took("details")
+            // (Your server still to answer: folded in when it does.)
+            if (tm != null && !ownA.isCompleted) launch {
+                val o = ownA.await() ?: return@launch
+                _detail.update { u -> if (u?.detail?.item?.key != item.key) u else u.copy(detail = repo.mergeDetail(o, u.detail) ?: u.detail) }
+            }
             val show = full.item.type == MediaType.Show
             _detail.update {
                 it?.copy(detail = full, loading = false, hasTrakt = hasTrakt && full.item.tmdbId != null,
@@ -1518,6 +1544,12 @@ class MediaViewModel @Inject constructor(
             }
             took("copies (${copies.size})")
             _detail.update { it?.copy(copies = copies, copiesPartial = false) }
+            // (On your own server after all, found only now (no TMDB id to look by before): its details folded in.)
+            if (!addonOwn && !repo.knowsOwn(full.item)) launch {
+                repo.noteCopies(full.item, copies)
+                val o = (if (repo.knowsOwn(full.item)) safely { repo.ownDetail(full.item) } else null) ?: return@launch
+                _detail.update { u -> if (u?.detail?.item?.key != full.item.key) u else u.copy(detail = repo.mergeDetail(o, u.detail) ?: u.detail) }
+            }
             if (full.item.type == MediaType.Movie) launch {
                 val w = filmWatchedNow(full.item, copies)
                 _detail.update { if (it?.detail?.item?.key == full.item.key) it.copy(watched = w) else it }

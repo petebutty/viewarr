@@ -16,8 +16,17 @@ object KeyBounce {
     val on get() = io.github.petebutty.viewarr.ui.theme.AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.KEY_BOUNCE) == 1
 
     private const val GAP_MS = 90L
+    /**
+     * A press this soon after the same button was let go can't turn into a held press (2026-12-03: a tester's guide
+     * still "did the infinite scrolling" with this on). Such a remote's stray second press can come later than
+     * [GAP_MS], and it never sends that press's release, so the box takes the button as held and repeats it for ever.
+     * The press itself counts, once (a real quick double press still works); its repeats are ignored until the button's
+     * next release. Holding a button straight after tapping it is the only thing lost.
+     */
+    private const val NO_HOLD_MS = 500L
     private val lastUp = HashMap<Int, Long>()
     private val swallowing = HashSet<Int>()
+    private val noRepeat = HashSet<Int>()
 
     /** True: ignore [e]. */
     @Synchronized fun drop(e: KeyEvent): Boolean {
@@ -26,18 +35,25 @@ object KeyBounce {
         if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_UNKNOWN) return false
         return when (e.action) {
             KeyEvent.ACTION_DOWN -> {
-                if (e.repeatCount > 0) code in swallowing
-                else {
+                if (e.repeatCount > 0) {
+                    if (code in noRepeat && e.repeatCount == 1) android.util.Log.i("KeyBounce", "ignoring the repeats of ${KeyEvent.keyCodeToString(code)}: pressed straight after its release, and not let go")
+                    code in swallowing || code in noRepeat
+                } else {
                     val up = lastUp[code]
-                    val bounce = up != null && e.eventTime - up in 0 until GAP_MS
+                    val gap = if (up != null) e.eventTime - up else Long.MAX_VALUE
+                    val bounce = gap in 0 until GAP_MS
                     if (bounce) swallowing += code else swallowing -= code
-                    if (bounce) android.util.Log.i("KeyBounce", "dropped a repeat of ${KeyEvent.keyCodeToString(code)} ${e.eventTime - up!!} ms after release")
+                    if (!bounce && gap in GAP_MS until NO_HOLD_MS) noRepeat += code else noRepeat -= code
+                    // (In a report's log: what the remote really sent, to set these by.)
+                    if (bounce) android.util.Log.i("KeyBounce", "dropped a repeat of ${KeyEvent.keyCodeToString(code)} $gap ms after release")
+                    else if (gap < NO_HOLD_MS) android.util.Log.i("KeyBounce", "${KeyEvent.keyCodeToString(code)} pressed again $gap ms after release: counted once, can't repeat")
                     bounce
                 }
             }
             KeyEvent.ACTION_UP -> {
                 // (A dropped press's release counts too: a stutter of three, each 60 ms after the last, is caught whole.)
                 lastUp[code] = e.eventTime
+                noRepeat.remove(code)
                 swallowing.remove(code)
             }
             else -> false

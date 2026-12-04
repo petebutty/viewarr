@@ -1,9 +1,11 @@
 # Shown once, the first time a new version opens (not on a fresh install). Written by tools/changelog.py
 # from the release notes. Lines starting with "- " are the points; the first other line is the heading.
-# hand-written for 0.30.6
-Viewarr 0.30.6: one Continue watching list, a new look, faster starts and Home Assistant from the remote.
-- Continue watching is one list: next episodes and anything part-watched, newest first
-- A new soft glow on whatever you are on, and Highlight zoom as a slider (Appearance → Posters)
-- Trailers: Play movie / Play show and Trailer fullscreen buttons
-- A shorter splash, quicker starts, and the TV guide kept up to date while the app is closed
-- Home Assistant: "Christmas lights on" by voice, your home in search, and info bar buttons
+# hand-written for 0.30.7
+Viewarr 0.30.7: lists stop when you let go, and fixes.
+- Holding an arrow in a big TV guide no longer keeps scrolling after you let go
+- Reports now show the remote's presses, so a list that keeps scrolling can be traced
+- Ignore doubled presses also stops a quick second press turning into a hold (Remote buttons → Other buttons)
+- Title pages open sooner: your server or TMDB, whichever answers first
+- Trailer buttons: Down goes back to the poster you were on
+- Continue watching keeps things paused in the app when plays aren't sent to Trakt
+- A TV guide update that fails is tried again later, and you're told once

@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
  * The Home page (2026-12-03): your home from the sofa, read from Home Assistant. Rows: your pinned things first, then
  * scenes and scripts, each robot vacuum (its status, Vacuum / Vacuum & mop / Stop / Home, and each of its rooms), then
  * each area (all its lights at once, and each thing on its own), and anything not in an area. OK switches; hold OK:
- * pin to the top, hide, and brightness for a light. Kept up to date every few seconds while it's open.
+ * pin to the top, hide, and brightness for a light. Brought up to date every 30 s while it's open, and after a press.
  * Off to start with: Settings → Home Assistant → Home page puts its tile on Previewarr's home screen.
  */
 object HaHomeScreen {
@@ -81,11 +81,13 @@ fun HaHomePage() {
     var everything by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     LaunchedEffect(cfg.address, tick, everything) {
-        // (Fresh every 4 s while open, and straight after anything's pressed.)
+        // (Home Assistant isn't asked more than it needs to be, 2026-12-03: once as the page opens, then every 30 s
+        // while it stays open, and after something's pressed (a moment later, and once more for things that take a
+        // few seconds to change). It was every 4 s.)
         while (true) {
             val m = HaHome.load(cfg, everything)
             if (m != null) { model = m; failed = false } else if (model == null) failed = true
-            delay(4_000)
+            delay(30_000)
         }
     }
     BackHandler { if (menuFor != null) menuFor = null else HaHomeScreen.close() }
@@ -94,6 +96,7 @@ fun HaHomePage() {
     fun act(block: suspend () -> Boolean) = scope.launch {
         if (!block()) android.widget.Toast.makeText(context, "Home Assistant didn't answer", android.widget.Toast.LENGTH_SHORT).show()
         delay(700); tick++
+        delay(3_000); tick++
     }
     Box(Modifier.fillMaxSize().background(AppColors.Background)) {
         Column(Modifier.fillMaxSize().padding(start = Tokens.Gutter, top = 26.dp)) {

@@ -199,7 +199,7 @@ Optional. Your Home Assistant's **Address** and an **Access token**, **Test conn
 - **Use someone's settings**: type a code, then **Replace**. Your sign-ins, sources, home rows and libraries stay as they are, and so do this box's own settings.
 - **Undo the last settings code**: shows after you've used a code, and puts back the settings you had before.
 
-A report sent with **Send a report** lists every setting you've changed from its default, and adds a settings code, so the developer can try your exact setup. **Send a note** sends a message without a log.
+A report sent with **Send a report** lists every setting you've changed from its default, and adds a settings code, so the developer can try your exact setup. Its log also shows the remote's button presses (the arrows, OK, Back, Menu and the channel and media buttons: how long each was held and how late it reached the app; never letters or numbers), so a remote problem can be seen. **Send a note** sends a message without a log.
 
 ### Advanced
 

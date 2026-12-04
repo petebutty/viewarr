@@ -96,7 +96,7 @@ The **Other buttons** section has:
 - **Skip size**: how far each skip goes (catch-up, paused live TV, films and recordings).
 - **Channel change delay**: how long a channel has to stay chosen before Viewarr asks for its stream, so zapping quickly doesn't use up your provider's connections. No wait, up to 2 seconds.
 - **Search button**: the remote's search button or hold Menu (≡), a colour button, the Info button, **A button you choose** (press it next), or off (search from the menu only).
-- **Ignore doubled presses** (off to start with): for remotes that send one press twice, so Left or Right jumps two places or a list keeps scrolling after you let go. A press of the same button straight after letting it go is ignored. Leave it off otherwise: on some remotes it ignores real quick presses.
+- **Ignore doubled presses** (off to start with): for remotes that send one press twice, so Left or Right jumps two places or a list keeps scrolling after you let go. A press of the same button straight after letting it go is ignored, and one within half a second counts once but can't turn into a held press (that's what kept a list scrolling). Leave it off otherwise: on some remotes it ignores real quick presses.
 - **Extra buttons**: give one of these an extra button, such as a colour button or one your remote has spare: **Play / pause**, **Skip back**, **Skip forward**, **Stop**, **Info**, **Audio & subtitles**, **Channel up**, **Channel down**, **TV guide** and **Record**. Press OK on one, then press the button you want. OK, Back, the arrows and the number keys can't be used.
 
 ### Button hints

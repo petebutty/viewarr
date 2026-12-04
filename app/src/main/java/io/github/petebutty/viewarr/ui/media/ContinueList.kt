@@ -34,7 +34,11 @@ object ContinueList {
         newEps: List<MediaItem>, finished: (MediaItem) -> Boolean, now: Long = System.currentTimeMillis(),
     ): List<MediaItem> {
         val base = when {
-            WatchSource.hasTrakt -> paused + trakt
+            // Trakt alone only while every play is sent there. With Trakt linked but Send plays to Trakt off, what's
+            // watched in the app never reaches it: Trakt's list with your servers' and this box's own (2026-12-03: a
+            // film paused in the app went missing from the list).
+            WatchSource.sendToTrakt -> paused + trakt
+            WatchSource.hasTrakt -> paused + trakt + servers + local
             WatchSource.hasServer -> servers + local
             else -> local
         }.filter { it.type == type && !finished(it) }

@@ -33,12 +33,18 @@ object StorageBudget {
     /** The Android TV home-screen rows' card pictures' most (HomeRowArt). */
     fun rowPicturesMax(context: Context): Long = when { tight(context) -> 10 * MB; small(context) -> 25 * MB; else -> 60 * MB }
 
-    /** The oldest files in [dir] (those [which] picks) deleted until they come to [max] bytes or less. */
-    fun trimOldest(dir: File, max: Long, which: (File) -> Boolean = { true }) {
-        val files = dir.listFiles()?.filter { it.isFile && which(it) }?.sortedBy { it.lastModified() } ?: return
+    /**
+     * A rolling store: once the files in [dir] (those [which] picks) pass [max] bytes, the oldest go, a batch at a time
+     * (down to [batch] under the limit, 5 MB), so it isn't trimming a file or two on every run. A file that's used
+     * again is made the newest by whoever uses it; one that went and is wanted again is simply made again.
+     */
+    fun trimOldest(dir: File, max: Long, batch: Long = 5 * MB, which: (File) -> Boolean = { true }) {
+        val files = dir.listFiles()?.filter { it.isFile && which(it) } ?: return
         var total = files.sumOf { it.length() }
-        for (f in files) {
-            if (total <= max) break
+        if (total <= max) return
+        val target = (max - batch).coerceAtLeast(max / 2)
+        for (f in files.sortedBy { it.lastModified() }) {
+            if (total <= target) break
             val n = f.length()
             if (f.delete()) total -= n
         }

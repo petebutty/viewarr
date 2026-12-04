@@ -56,6 +56,20 @@ object HaHome {
      */
     suspend fun load(cfg: HaConfig, everything: Boolean = false): Model? {
         val states = HaClient.get(cfg, "/api/states") ?: return null
+        // Which rooms things are in changes rarely: asked for once in ten minutes, not with every refresh.
+        val areasText = areasFor(cfg)
+        // (Read and sorted off the main thread: a big Home Assistant sends a megabyte or two.)
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { build(states, areasText, everything) }
+    }
+
+    @Volatile private var areasKept: Triple<String, Long, String>? = null
+    private suspend fun areasFor(cfg: HaConfig): String? {
+        val now = System.currentTimeMillis()
+        areasKept?.let { (addr, at, text) -> if (addr == cfg.address && now - at < 600_000L) return text }
+        return HaClient.template(cfg, AREAS)?.also { areasKept = Triple(cfg.address, now, it) } ?: areasKept?.third
+    }
+
+    private fun build(states: String, areasText: String?, everything: Boolean): Model? {
         val all = runCatching { Json.parseToJsonElement(states).jsonArray }.getOrNull() ?: return null
         val things = all.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
@@ -65,7 +79,7 @@ object HaHome {
         }
         val byId = things.associateBy { it.id }
         // Each area and what's in it, in one go (a template: Home Assistant's REST API has no area list of its own).
-        val areas = HaClient.template(cfg, AREAS)?.let { runCatching { Json.parseToJsonElement(it).jsonArray }.getOrNull() } ?: JsonArray(emptyList())
+        val areas = areasText?.let { runCatching { Json.parseToJsonElement(it).jsonArray }.getOrNull() } ?: JsonArray(emptyList())
         val placed = HashSet<String>()
         fun wanted(t: Thing): Boolean {
             if (t.domain !in ROOM_KINDS || t.attrs["restored"] != null) return false
