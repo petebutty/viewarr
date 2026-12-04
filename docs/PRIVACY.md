@@ -24,13 +24,14 @@ Viewarr talks to the servers you set up, with the sign-ins you give it:
 - **Navidrome** for music. Plays are counted there (and Navidrome passes them on to ListenBrainz or Last.fm if you've set that up).
 - **Seerr**, when you make a request.
 - **Addons you add** (for example your own AIOStreams or AIOMetadata) for their rows, title details and streams.
+- **Home Assistant**, if you link it: voice commands, the things you search for, and the buttons and Home page you set up.
 
 ## Outside services, and when they're used
 
 | Service | When | What's sent |
 |---|---|---|
 | **TMDB** | When you add a TMDB key: Movies & Shows rows, title pages, search, and finding a picture for a programme in the guide when Dispatcharr has none. Images come from TMDB's image server. | Your TMDB key, the titles or programme names being looked up, and title ids. |
-| **Trakt** | Only if you sign in to Trakt. | Your watch progress, watched marks, watchlist changes, and requests for your history, recommendations and calendar. |
+| **Trakt** | Only if you sign in to Trakt. viewarr/previewarr uses Trakt but is not endorsed or certified by Trakt. | Your watch progress, watched marks, watchlist changes, and requests for your history, recommendations and calendar. |
 | **MDBList** | Only if you add an MDBList key. | Your key and the title's id, for its ratings. |
 | **ESPN** | Only for **Sports**: when you search in **Settings → Sports**, to fetch the games of the teams and leagues you follow, and (without the Viewarr plugin) to check live scores for score alerts and the **Live scores** ticker while your games are on. | What you type in the search, and the teams and leagues you follow. |
 | **JustWatch** | For the streaming services' **Just added** rows, once a day, when your Dispatcharr has no Viewarr plugin to do it for the house. | The country (UK), the services and the dates being looked up. Nothing about you. |
@@ -39,6 +40,8 @@ Viewarr talks to the servers you set up, with the sign-ins you give it:
 | **TheIntroDB / IntroDB** | For **Skip intro** and **Next episode**, when Plex, Jellyfin or Emby haven't marked the intro (addons, IPTV…). Off if **Skip intros** and **Skip credits** are off. | Only the title's id and the episode. |
 | **LRCLIB** | Only if you turn on **Settings → Playback → Music → Lyrics from LRCLIB**, for songs your server has no lyrics for. | The song's artist, title, album and length. |
 | **YouTube** | For trailers (trailer previews on posters, and the Trailer button). Turn previews off in **Settings → Playback → Trailers**. | Requests for the trailer video. |
+| **News feeds** (BBC, Sky News, The Guardian, Sky Sports, ESPN) | Only for the **news ticker**, if you turn on one of its feeds. | Requests for that feed's headlines. Nothing about you. |
+| **Cloudflare** | Once, before you've played a film from a server outside your home: a short speed test (a few MB), to pick the right copy for your connection. The result stays on the TV. | A request for test data. Nothing about you. |
 | **GitHub** | When Viewarr checks for updates (**Settings → Updates**; automatic checks are at most every 30 minutes and can be turned off). | A request for the list of Viewarr releases. |
 
 Title pages only fetch what you've switched on: anything off in **Settings → Appearance → Title pages** or **Ratings** isn't fetched. Low-memory mode also stops programme pictures and the extra ratings.

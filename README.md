@@ -140,12 +140,18 @@ cd viewarr
 
 Optional private files in the project root (they're git-ignored):
 
-- `secrets.properties`: `traktClientId=…` from your own app at [trakt.tv/oauth/applications](https://trakt.tv/oauth/applications). Use `urn:ietf:wg:oauth:2.0:oob` as the redirect URI. Without this file, Trakt isn't offered. Optional: `reportNotify=<ntfy topic>` for Send a report's notices to you (left out, reports still work, no notice is sent).
+- `secrets.properties`: `traktClientId=…` from your own app at [developer.trakt.tv](https://developer.trakt.tv) (it signs users in with a device code, so there's no client secret). Without this file, Trakt isn't offered. Optional: `reportNotify=<ntfy topic>` for Send a report's notices to you (left out, reports still work, no notice is sent).
 - `keystore.properties`: `storeFile`, `storePassword`, `keyAlias` and `keyPassword` for your release signing key. Without it, builds are signed with the debug key.
 
 ## Privacy
 
 Viewarr has no analytics, no ads and no servers of its own: it talks only to the services you connect. Details are in **[Privacy](docs/PRIVACY.md)**.
+
+## Trakt
+
+viewarr/previewarr uses Trakt but is not endorsed or certified by Trakt.
+
+Viewarr and Previewarr link to [Trakt](https://trakt.tv) (with a code on the TV) for watch history, Continue watching and scrobbling.
 
 ## Licence
 
