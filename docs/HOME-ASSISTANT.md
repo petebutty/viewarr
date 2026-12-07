@@ -107,6 +107,7 @@ the remote:
 |---|---|---|
 | `channel` | `number` or `uuid` | Plays that channel full screen |
 | `channel_up`, `channel_down` | | Next / previous channel |
+| `multiview` | `uuid` or `number`: up to 4, comma-separated; or `add`: one channel | Multi-view with those channels, or one more window on the multi-view showing *(0.30.10 and later)* |
 | `pause`, `play`, `play_pause` | | As the remote's media buttons |
 | `stop` | | Stops whatever's playing |
 | `guide` | | Opens the TV guide |

@@ -74,6 +74,21 @@ import kotlinx.coroutines.android.awaitFrame
 
 /** Most windows at once: four is what TV boxes can usually decode together. */
 const val MULTI_VIEW_MAX = 4
+
+/** Channels for more windows, from a viewarr://multiview link (HomeMultiViewLink): taken by the multi-view showing. */
+object MultiViewLink {
+    val pending = kotlinx.coroutines.flow.MutableStateFlow<List<ChannelListItem>?>(null)
+    /** Windows on the multi-view showing (0: none open), so a link knows how many more fit. */
+    @Volatile var windows = 0
+    /** How many windows the multi-view showing allows (its Dispatcharr user's stream limit, else MULTI_VIEW_MAX). */
+    @Volatile var cap = MULTI_VIEW_MAX
+}
+
+/**
+ * How many windows a Dispatcharr user's stream limit allows, the main window included: [limit] 0 = no limit, null =
+ * not known (not read yet, or couldn't be): as before, up to MULTI_VIEW_MAX, and a window the server closes says so.
+ */
+fun streamCap(limit: Int?): Int = limit?.takeIf { it > 0 }?.coerceAtMost(MULTI_VIEW_MAX) ?: MULTI_VIEW_MAX
 /** How long the windows' channel and programme lines stay up after a press. */
 private const val LABEL_MS = 4_000L
 
@@ -92,6 +107,8 @@ private class Tile(channel: ChannelListItem, player: ExoPlayer?, val main: Boole
     var player by mutableStateOf(player)
     /** "Loading…", an error, or null while playing. Not used for the main window (the main player says). */
     var status by mutableStateOf<String?>("Loading…")
+    /** When the server last ended this window's stream (reconnects, as the main player's: at most 4 in 2 minutes). */
+    val ends = ArrayDeque<Long>()
 }
 
 /**
@@ -133,6 +150,12 @@ fun MultiView(
     /** The window shown large (hold OK → Enlarge); null: all the same size. */
     var bigTile by remember { mutableStateOf<Tile?>(null) }
     val focus = remember { List(MULTI_VIEW_MAX) { FocusRequester() } }
+    // The user's Dispatcharr stream limit (null until read, or for a playlist / IPTV login): more windows than it
+    // allows would end the oldest window's stream on the server, with the picture frozen and nothing said.
+    var limit by remember { mutableStateOf(vm.knownStreamLimit()) }
+    LaunchedEffect(Unit) { vm.streamLimit()?.let { limit = it } }
+    val cap = streamCap(limit)
+    LaunchedEffect(cap) { MultiViewLink.cap = cap }
 
     fun newTile(ch: ChannelListItem): Tile? {
         val p = vm.tilePlayer(ch) ?: return null
@@ -142,10 +165,32 @@ fun MultiView(
                 when (state) {
                     Player.STATE_READY -> t.status = null
                     Player.STATE_BUFFERING -> if (t.status == null) t.status = "Loading…"
+                    // (Live never ends by itself: the server closed it, its provider stopping or the user's limit. Connected
+                    // again as the main player is; before, the window froze on its last picture.)
+                    Player.STATE_ENDED -> again("stream ended by the server", 1_000L, null)
                     else -> Unit
                 }
             }
-            override fun onPlayerError(error: PlaybackException) { t.status = vm.describeError(error) }
+            // (A refusal or dropped connection is tried again too, more slowly: Dispatcharr refuses a channel for a while
+            // after its provider stops. Only after the tries does the window say why.)
+            override fun onPlayerError(error: PlaybackException) {
+                if (error.errorCode in 2000..2999) again("stream failed (${error.errorCodeName})", 5_000L, vm.describeError(error))
+                else t.status = vm.describeError(error)
+            }
+            // Up to 6 tries in 3 minutes, each waiting longer (Dispatcharr can refuse a channel for about a minute
+            // while it restarts it).
+            fun again(why: String, stepMs: Long, finalText: String?) {
+                val now = android.os.SystemClock.uptimeMillis()
+                while (t.ends.isNotEmpty() && now - t.ends.first() > 180_000) t.ends.removeFirst()
+                if (t.ends.size >= 6) { t.status = finalText ?: "Stream closed by the server"; return }
+                t.ends.addLast(now)
+                t.status = "Reconnecting…"
+                android.util.Log.i("MultiView", "window ${ch.id}: $why, connecting again (${t.ends.size})")
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    val item = p.currentMediaItem
+                    if (t.player === p && item != null) { p.setMediaItem(item); p.prepare() }
+                }, stepMs * t.ends.size)
+            }
         })
         return t
     }
@@ -163,6 +208,7 @@ fun MultiView(
     LaunchedEffect(selected, tiles.size, tiles.map { it.player }, passthrough) {
         tiles.forEachIndexed { i, t -> if (i != selected) { if (passthrough) t.player?.setAudio(false) else t.player?.volume = 0f } }
         tiles.getOrNull(selected)?.player?.let { p -> if (passthrough) p.setAudio(true) else p.volume = 1f }
+        android.util.Log.i("MultiView", "sound: window $selected of ${tiles.size} (passthrough $passthrough)")
     }
     // Leaving: the extra players stop and the main one has its sound back.
     DisposableEffect(Unit) {
@@ -196,12 +242,40 @@ fun MultiView(
         kotlinx.coroutines.delay(LABEL_MS)
         labelsOn = false
     }
+    // Channels from a viewarr://multiview link: a window each (not one already showing), as many as fit. The sound
+    // stays where it is (the first window, on a fresh open).
+    LaunchedEffect(tiles.size) { MultiViewLink.windows = tiles.size }
+    DisposableEffect(Unit) { onDispose { MultiViewLink.windows = 0; MultiViewLink.cap = MULTI_VIEW_MAX } }
+    // (Collected here, not keyed on the value: clearing it would restart the effect and cancel the wait below.)
+    LaunchedEffect(Unit) {
+        MultiViewLink.pending.collect { list ->
+            if (list == null) return@collect
+            MultiViewLink.pending.value = null
+            picking = null; options = null
+            val keep = selected
+            focusTo = keep
+            for (ch in list) {
+                if (tiles.size >= streamCap(limit)) break
+                if (tiles.any { it.channel.id == ch.id }) continue
+                newTile(ch)?.let { tiles.add(it) } ?: android.util.Log.w("MultiView", "link: no player for channel ${ch.id}")
+            }
+            android.util.Log.i("MultiView", "link: ${list.size} asked, ${tiles.size} windows now (cap ${streamCap(limit)})")
+        }
+    }
+    // Focus moves between windows only by the remote: when it moves by itself (the main window's video view settling
+    // into its window took focus from it, and the second window got it, with the sound), it goes back.
+    val lastKey = remember { longArrayOf(0L) }
+    LaunchedEffect(selected) {
+        if (picking != null || options != null) return@LaunchedEffect
+        if (android.os.SystemClock.uptimeMillis() - lastKey[0] < 1500) focusTo = selected
+        else if (selected != focusTo && focusTo < tiles.size) runCatching { focus[focusTo].requestFocus() }
+    }
     // Opened with only the channel you were watching: the channel list for the second window, a moment after the
     // picture has settled in its window (opened at once, the list's loading landed on the picture moving).
     LaunchedEffect(Unit) {
         if (tiles.size != 1) return@LaunchedEffect
         kotlinx.coroutines.delay(400)
-        if (tiles.size == 1 && picking == null && options == null) picking = tiles.size
+        if (tiles.size == 1 && picking == null && options == null && cap > 1) picking = tiles.size
     }
 
     val slots = tiles.size
@@ -212,7 +286,7 @@ fun MultiView(
             // Opened by OK on the player menu: that press's release mustn't make a window full screen at once.
             .ignoreHeldOk()
             // (Any press brings the windows' lines back for a while; the press itself carries on as usual.)
-            .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown) labelPoke++; false }
+            .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown) { labelPoke++; lastKey[0] = android.os.SystemClock.uptimeMillis() }; false }
             // The guide is underneath: the remote stays in multi-view.
             .trapFocus(),
     ) {
@@ -283,7 +357,12 @@ fun MultiView(
                         bigTile === t -> PopupOption("Back to equal size") { bigTile = null }
                         else -> PopupOption("Enlarge") { bigTile = t }
                     },
-                    if (tiles.size >= MULTI_VIEW_MAX) null else PopupOption("Add a channel") { focusTo = tiles.size; picking = tiles.size },
+                    when {
+                        tiles.size >= MULTI_VIEW_MAX -> null
+                        // (At the user's stream limit: says so, adds nothing.)
+                        tiles.size >= cap -> PopupOption("Stream limit reached ($limit)") { }
+                        else -> PopupOption("Add a channel") { focusTo = tiles.size; picking = tiles.size }
+                    },
                     if (t.main) null else PopupOption("Remove this window") {
                         tiles.removeAt(i).player?.release()
                         selected = (i - 1).coerceAtLeast(0)
@@ -304,9 +383,13 @@ fun MultiView(
                         picking = null
                         val t = tiles.getOrNull(i)
                         when {
-                            t == null -> newTile(ch)?.let { tiles.add(it); selected = tiles.size - 1; focusTo = tiles.size - 1 }
+                            t == null -> if (tiles.size < cap) newTile(ch)?.let { tiles.add(it); selected = tiles.size - 1; focusTo = tiles.size - 1 }
                             t.main -> if (ch.id != t.channel.id) vm.play(ch)
-                            ch.id != t.channel.id -> newTile(ch)?.let { nt -> tiles[i].player?.release(); if (bigTile === t) bigTile = nt; tiles[i] = nt }
+                            // (The old stream let go first: opened before it, the window held one stream too many for a moment.)
+                            ch.id != t.channel.id -> {
+                                t.player?.release(); t.player = null
+                                newTile(ch)?.let { nt -> if (bigTile === t) bigTile = nt; tiles[i] = nt } ?: run { t.status = "Couldn't start ${ch.name}" }
+                            }
                         }
                     },
                     // (Closed without picking the second channel, just opened: back to the one channel.)

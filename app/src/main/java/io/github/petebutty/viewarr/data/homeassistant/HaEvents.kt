@@ -112,7 +112,7 @@ object HaEvents {
 
     /**
      * A "viewarr_command" event: run as the matching viewarr:// link (docs/AUTOMATION.md), so it does exactly what that
-     * link does. Data: command = channel (number / uuid), channel_up, channel_down, stop, guide, page (name), record
+     * link does. Data: command = channel (number / uuid), multiview (uuid / number lists, or add), channel_up, channel_down, stop, guide, page (name), record
      * (number / uuid), search (query), pause, play, play_pause, refresh, or link (any viewarr:// link); tv = only that TV.
      */
     private fun command(tv: String, d: JsonObject) {
@@ -122,6 +122,9 @@ object HaEvents {
             "channel", "tune" -> d.str("uuid")?.let { "viewarr://channel?uuid=${q("uuid")}" } ?: d.str("number")?.let { "viewarr://channel?number=${q("number")}" }
             "channel_up" -> "viewarr://channel?step=up"
             "channel_down" -> "viewarr://channel?step=down"
+            // (uuid / number: a comma list, up to four; add: one more window on the multi-view showing.)
+            "multiview", "multi_view" -> d.str("add")?.let { "viewarr://multiview?add=${q("add")}" } ?: d.str("uuid")?.let { "viewarr://multiview?uuid=${q("uuid")}" }
+                ?: d.str("number")?.let { "viewarr://multiview?number=${q("number")}" }
             "stop" -> "viewarr://stop"
             "guide" -> "viewarr://guide"
             "page" -> d.str("name")?.let { "viewarr://page?name=${q("name")}" }

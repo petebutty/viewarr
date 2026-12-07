@@ -147,7 +147,8 @@ internal fun LauncherHome() {
         Launcher.openTitle(if (show) Page.Shows else Page.Movies)
     }
     // (Not a search: LauncherVoice opens that over the home screen, so closing it comes back here.)
-    LaunchedEffect(linkChannel, linkCommand) { if (linkChannel != null || (linkCommand != null && linkCommand?.kind != "search" && linkCommand?.kind != "voice")) Launcher.open(Page.Tv) }
+    val linkMultiView by io.github.petebutty.viewarr.data.media.DeepLink.pendingMultiView.collectAsStateWithLifecycle()
+    LaunchedEffect(linkChannel, linkCommand, linkMultiView) { if (linkChannel != null || linkMultiView != null || (linkCommand != null && linkCommand?.kind != "search" && linkCommand?.kind != "voice")) Launcher.open(Page.Tv) }
 
     // ---- What's on it ----
     // (The rows worked out once per change of what's loaded, not on every press: they were rebuilt as the highlight moved.)

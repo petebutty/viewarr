@@ -1611,6 +1611,8 @@ private fun HomeLinkEffects(hs: HomeState) {
             hs.watchChannel(ch, endMultiView = true)
         }
     }
+    // viewarr://multiview?uuid=…,… / ?add=…: multi-view with those channels (HomeMultiViewLink.kt).
+    HomeMultiViewLink(hs)
     val deepLink by DeepLink.pending.collectAsStateWithLifecycle()
     LaunchedEffect(deepLink) {
         val item = deepLink ?: return@LaunchedEffect

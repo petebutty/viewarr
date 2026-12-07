@@ -258,8 +258,15 @@ internal fun LauncherEffects(hs: HomeState) {
     // The guide's channel groups open as usual.
     LaunchedEffect(hs.menuOpen, hs.menuOnSettings, hs.menuOnMain) {
         if (!hs.menuOpen) return@LaunchedEffect
-        if (hs.menuOnSettings) { hs.menuOpen = false; hs.menuOnSettings = false; Launcher.openSettings(); return@LaunchedEffect }
-        if (hs.menuOnMain || hs.page != Page.Tv) hs.menuOpen = false
+        if (hs.menuOnSettings) {
+            hs.menuOpen = false; hs.menuOnSettings = false; Launcher.openSettings()
+            // (The Sports page's ＋ Follow a team: straight to Teams and leagues, not the settings' first page.)
+            val s = io.github.petebutty.viewarr.ui.settings.SettingsJump
+            if (s.sports) { s.sports = false; s.from = "Sport" to "Teams and leagues"; s.open = "sports" }
+            return@LaunchedEffect
+        }
+        // (The Sports page sits on the TV page: Left there must not bring up the side menu either.)
+        if (hs.menuOnMain || hs.page != Page.Tv || hs.sportsOpen) hs.menuOpen = false
     }
 }
 

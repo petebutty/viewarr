@@ -288,6 +288,16 @@ class PlaybackViewModel @Inject constructor(
     private var providers: Map<Int, String>? = null
 
     private fun api(s: Session, path: String) = "${s.serverUrl.trimEnd('/')}/$path"
+
+    /**
+     * Dispatcharr's live status for the whole server, or one channel / stream [id] (proxy/ts/status). It answers admin
+     * users only: for anyone else it isn't asked (it refused every couple of seconds and filled the server's log), and
+     * this answers as Dispatcharr would, a 403, so each caller does what it already does then. Unknown level: asked.
+     */
+    private suspend fun liveStatus(s: Session, id: String? = null): io.github.petebutty.viewarr.data.remote.services.JsonResponse {
+        if (DispatcharrUser.get(s, http)?.admin == false) return io.github.petebutty.viewarr.data.remote.services.JsonResponse(403, null)
+        return http.get(api(s, if (id == null) "proxy/ts/status" else "proxy/ts/status/$id"), apiHeaders(s))
+    }
     private fun apiHeaders(s: Session) = mapOf("X-API-Key" to s.apiKey)
 
     /** A Dispatcharr list answer: a plain list, or paged ({"results": […]}). */
@@ -310,7 +320,7 @@ class PlaybackViewModel @Inject constructor(
         // (Not the channel this TV has just left, with nobody else on it: Dispatcharr still lists it for a moment, and its
         // line then counted as taken on every channel change, so a provider with one or two lines always looked full.)
         val left = justLeft?.takeIf { System.currentTimeMillis() - it.second < 20_000 }?.first
-        val running = runCatching { http.get(api(s, "proxy/ts/status"), apiHeaders(s)).body.array("channels") }.getOrDefault(emptyList())
+        val running = runCatching { liveStatus(s).body.array("channels") }.getOrDefault(emptyList())
             .filterNot { c -> left != null && (c.str("channel_id") == left || c.str("channel_uuid") == left) && (c.int("client_count") ?: 0) <= 1 }
         val inUse = running.mapNotNull { it.int("m3u_profile_id") }.groupingBy { it }.eachCount()
         val live = JsonArray(list.map { a ->
@@ -380,7 +390,7 @@ class PlaybackViewModel @Inject constructor(
                 val ids = streamIds(detail.body)
                 val names = providerNames(s)
                 // Which stream is feeding the channel: the live status says (admin users only); otherwise the stream with viewers.
-                val status = http.get(api(s, "proxy/ts/status/${ch.uuid}"), h) // (the channel's own current stream)
+                val status = liveStatus(s, "${ch.uuid}") // (the channel's own current stream)
                 val statusCurrent = status.body.int("stream_id").takeIf { status.code in 200..299 }
                 val streams = ids.map { id -> id to http.get(api(s, "api/channels/streams/$id/"), h).body }
                 val current = statusCurrent ?: streams.firstOrNull { (_, st) -> (st.int("current_viewers") ?: 0) > 0 }?.first
@@ -466,7 +476,7 @@ class PlaybackViewModel @Inject constructor(
             try {
                 livePausedAt = null
                 val playingId = playingStatusId(ch)
-                val viewers = runCatching { http.get(api(s, "proxy/ts/status/$playingId"), apiHeaders(s)) }.getOrNull()
+                val viewers = runCatching { liveStatus(s, "$playingId") }.getOrNull()
                     ?.takeIf { it.code in 200..299 }?.body?.str("client_count")?.toIntOrNull() ?: 1
                 // (Dispatcharr's count leaves out a source played directly, so the connection this TV holds on the same
                 // provider is counted here: TRex to TRex tried gap-free and waited 6 s for nothing.)
@@ -571,7 +581,7 @@ class PlaybackViewModel @Inject constructor(
             delay(250)
             while (true) {
                 // (Not stopped, being another provider's: only the new source's line is waited for.)
-                val gone = !freesLine || runCatching { http.get(api(s, "proxy/ts/status/$playingId"), apiHeaders(s)) }.getOrNull()
+                val gone = !freesLine || runCatching { liveStatus(s, "$playingId") }.getOrNull()
                     ?.let { it.code == 404 || it.body.str("state") in setOf(null, "unknown", "stopped", "stopping", "error") } ?: true
                 if (gone && (linesFree(s, src.provider) ?: 1) >= 1) break
                 delay(250)
@@ -639,7 +649,7 @@ class PlaybackViewModel @Inject constructor(
     private fun reconnectAfterEnd() {
         val t = System.currentTimeMillis()
         while (endedAt.isNotEmpty() && t - endedAt.first() > 120_000) endedAt.removeFirst()
-        if (endedAt.size >= 4) { _state.value = PlaybackState.Error("The stream keeps ending. Try another source (hold OK → Sources)."); return }
+        if (endedAt.size >= 4) { _state.value = PlaybackState.Error("The stream keeps ending. Try another source (Source on the info bar)."); return }
         endedAt.addLast(t)
         Log.i("Playback", "live stream ended by the server: connecting again (${endedAt.size})")
         _state.value = PlaybackState.Buffering
@@ -744,7 +754,7 @@ class PlaybackViewModel @Inject constructor(
         if (detail.code !in 200..299) return emptyList()
         val ids = streamIds(detail.body)
         val names = providerNames(s)
-        val status = http.get(api(s, "proxy/ts/status/${ch.uuid}"), h)
+        val status = liveStatus(s, "${ch.uuid}")
         val playing = direct?.takeIf { it.first == ch.id }?.third ?: status.body.int("stream_id").takeIf { status.code in 200..299 }
         return ids.map { id ->
             val st = http.get(api(s, "api/channels/streams/$id/"), h).body
@@ -792,7 +802,7 @@ class PlaybackViewModel @Inject constructor(
         // it), so its provider's line is free for this channel rather than held for a grace period.
         leaving?.let { d -> viewModelScope.launch {
             val hash = d.second.substringAfterLast('/')
-            val viewers = runCatching { http.get(api(s, "proxy/ts/status/$hash"), apiHeaders(s)) }.getOrNull()?.takeIf { it.code in 200..299 }?.body?.str("client_count")?.toIntOrNull() ?: 1
+            val viewers = runCatching { liveStatus(s, "$hash") }.getOrNull()?.takeIf { it.code in 200..299 }?.body?.str("client_count")?.toIntOrNull() ?: 1
             if (viewers <= 1) stopInDispatcharr(s, hash)
         } }
         showLoading(channel)
@@ -858,7 +868,7 @@ class PlaybackViewModel @Inject constructor(
             if (_channel.value?.id != ch.id || _catchup.value != null || _state.value != PlaybackState.Playing) return@launch
             // The source played directly, else the stream Dispatcharr is feeding the channel from (admin users see it).
             val id = direct?.takeIf { it.first == ch.id }?.third
-                ?: runCatching { http.get(api(s, "proxy/ts/status/${ch.uuid}"), apiHeaders(s)) }.getOrNull()
+                ?: runCatching { liveStatus(s, "${ch.uuid}") }.getOrNull()
                     ?.takeIf { it.code in 200..299 }?.body?.int("stream_id") ?: return@launch
             sourceRank.recordOk(sourceKey(s, ch), id)
         }
@@ -888,7 +898,7 @@ class PlaybackViewModel @Inject constructor(
     fun mpvFailed() {
         if (_mpvLive.value == null) return
         _mpvLive.value = null
-        _state.value = PlaybackState.Error("This channel won't play here, in either player. Try another source (hold OK → Sources).")
+        _state.value = PlaybackState.Error("This channel won't play here, in either player. Try another source (Source on the info bar).")
     }
     private val CONTAINER_ERRORS = setOf(
         PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED, PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
@@ -1000,7 +1010,7 @@ class PlaybackViewModel @Inject constructor(
                 when (frozenAt.size) {
                     1 -> restart()
                     2 -> { player?.release(); player = null; restart() }
-                    else -> { frozenAt.clear(); _state.value = PlaybackState.Error("The picture keeps freezing. Try another source (hold OK → Sources).") }
+                    else -> { frozenAt.clear(); _state.value = PlaybackState.Error("The picture keeps freezing. Try another source (Source on the info bar).") }
                 }
                 return@launch
             }
@@ -1039,7 +1049,7 @@ class PlaybackViewModel @Inject constructor(
                 delay(10_000)
                 if (_catchup.value != null || livePausedAt != null || switching) { lastIdx = null; bad = 0; continue }
                 val id = playingStatusId(ch)
-                val st = runCatching { http.get(api(s, "proxy/ts/status/$id"), apiHeaders(s)) }.getOrNull()?.takeIf { it.code in 200..299 } ?: continue
+                val st = runCatching { liveStatus(s, "$id") }.getOrNull()?.takeIf { it.code in 200..299 } ?: continue
                 val idx = st.body.str("buffer_index")?.toLongOrNull()
                 val unhealthy = st.body.child("local_manager")?.str("healthy") == "false" || (idx != null && lastIdx != null && idx <= lastIdx)
                 lastIdx = idx
@@ -1047,7 +1057,7 @@ class PlaybackViewModel @Inject constructor(
                 if (bad == 2) {
                     Log.i("Playback", "source struggling on channel ${ch.id} (no new data)")
                     val from = directProvider ?: _streamSource.value
-                    _connectionNote.value = "This source is struggling" + (from?.let { " ($it)" } ?: "") + ": no new picture coming in. Hold OK → Sources to try another."
+                    _connectionNote.value = "This source is struggling" + (from?.let { " ($it)" } ?: "") + ": no new picture coming in. Source on the info bar to try another."
                 }
             }
         }
@@ -1055,6 +1065,8 @@ class PlaybackViewModel @Inject constructor(
 
     private suspend fun stopInDispatcharr(s: Session, id: String) {
         if (id.isEmpty()) return
+        // (Stopping a channel on the server is for admins: anyone else's was refused on every switch.)
+        if (DispatcharrUser.get(s, http)?.admin == false) return
         runCatching { http.post(api(s, "proxy/ts/stop/$id"), buildJsonObject { }, apiHeaders(s)) }
     }
 
@@ -1127,7 +1139,7 @@ class PlaybackViewModel @Inject constructor(
             while (true) {
                 if (_channel.value?.id != ch.id) return@launch
                 val account = if (s.isDirect) null else {
-                    val st = runCatching { http.get(api(s, "proxy/ts/status/${ch.uuid}"), apiHeaders(s)) }.getOrNull()?.takeIf { it.code in 200..299 }
+                    val st = runCatching { liveStatus(s, "${ch.uuid}") }.getOrNull()?.takeIf { it.code in 200..299 }
                     fun str(k: String) = (st?.body?.child(k) as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() && it != "null" }
                     str("m3u_profile_name")?.removeSuffix(" Default")?.trim() ?: str("stream_name")
                 }
@@ -1156,7 +1168,7 @@ class PlaybackViewModel @Inject constructor(
     suspend fun sourceFps(): Float? {
         val s = session?.takeIf { !it.isDirect } ?: return null
         val ch = _channel.value ?: return null
-        val r = runCatching { http.get(api(s, "proxy/ts/status/${playingStatusId(ch)}"), apiHeaders(s)) }.getOrNull()?.takeIf { it.code in 200..299 } ?: return null
+        val r = runCatching { liveStatus(s, "${playingStatusId(ch)}") }.getOrNull()?.takeIf { it.code in 200..299 } ?: return null
         return (r.body.child("source_fps") as? JsonPrimitive)?.content?.toFloatOrNull()?.takeIf { it > 0 }
     }
 
@@ -1188,7 +1200,7 @@ class PlaybackViewModel @Inject constructor(
     suspend fun streamInfo(): List<Pair<String, String>> {
         val s = session ?: return emptyList()
         val ch = _channel.value ?: return emptyList()
-        val r = runCatching { http.get(api(s, "proxy/ts/status/${playingStatusId(ch)}"), apiHeaders(s)) }.getOrNull()
+        val r = runCatching { liveStatus(s, "${playingStatusId(ch)}") }.getOrNull()
             ?: return listOf("Status" to "No answer from Dispatcharr")
         if (r.code == 401 || r.code == 403) return listOf("Status" to ADMIN_ONLY)
         if (r.code !in 200..299) return listOf("Status" to "Not running on the server")
@@ -1379,6 +1391,11 @@ class PlaybackViewModel @Inject constructor(
         }
     }
 
+    /** The Dispatcharr user's stream limit (0 = none), as read from users/me/; null: not known, or not Dispatcharr. */
+    suspend fun streamLimit(s: Session? = session): Int? = DispatcharrUser.get(s, http)?.streamLimit
+    /** [streamLimit] if it's been read already (no waiting). */
+    fun knownStreamLimit(): Int? = DispatcharrUser.cached(session)?.streamLimit
+
     /** Multi-view: what to say on a window whose channel failed. */
     fun describeError(e: PlaybackException): String = describe(e)
 
@@ -1418,7 +1435,10 @@ class PlaybackViewModel @Inject constructor(
                     override fun buildAudioSink(ctx: Context, floatOutput: Boolean, audioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink? =
                         // Passthrough off (or a Multi-view window): decoded in the box, as films are. (Dolby sent on can't be
                         // silenced and holds the box's one output: Multi-view's first window came back silent.)
-                        if (stereoOnly || !passthroughOn) androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(ctx)
+                        // (Built without the context: given one, Media3 reads the box's own capabilities and ignores the
+                        // plain-PCM list, so Dolby still went to the TV undecoded and couldn't be silenced. Seen 2026-12-07.)
+                        @Suppress("DEPRECATION")
+                        if (stereoOnly || !passthroughOn) androidx.media3.exoplayer.audio.DefaultAudioSink.Builder()
                             .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
                             .setEnableFloatOutput(floatOutput)
                             .setEnableAudioTrackPlaybackParams(audioTrackPlaybackParams)
@@ -1709,7 +1729,7 @@ class PlaybackViewModel @Inject constructor(
                 val free = mine.any { id -> usage[id]?.let { (_, max, cur) -> max == 0 || cur < max } ?: true }
                 if (free) return@launch
                 // Full: what's running on the server right now (the same channel shares its stream, so that's fine).
-                val status = http.get(api(s, "proxy/ts/status"), h).body.array("channels")
+                val status = liveStatus(s).body.array("channels")
                 if (status.any { it.str("channel_id") == channel.uuid || it.str("channel_uuid") == channel.uuid }) return@launch
                 val running = status.mapNotNull { c -> c.str("channel_name") ?: c.str("stream_name") }.distinct().take(3)
                 val names = mine.mapNotNull { usage[it] }.joinToString(" and ") { (name, max, _) -> "$name's $max" }

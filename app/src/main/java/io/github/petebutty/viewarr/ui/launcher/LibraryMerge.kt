@@ -520,7 +520,7 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
                 }
             }
             Row(Modifier.fillMaxWidth().weight(1f)) {
-                val rowTop = with(density) { 4.dp.toPx() }
+                val rowTop = with(density) { 18.dp.toPx() } // (room above the highlighted row for its glow, cut off at 4 dp)
                 val spec = remember(rowTop) { rowSpec(rowTop) }
                 val glide = remember { mutableFloatStateOf(0f) }
                 val glideJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }

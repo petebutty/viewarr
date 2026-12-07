@@ -148,9 +148,12 @@ fun VodPlayer(
                         SarFixVideoRenderer.replaceIn(out, ctx, codecAdapterFactory, selector, fallback, handler, listener, joiningMs)
                     }
                     override fun buildAudioSink(ctx: android.content.Context, floatOutput: Boolean, audioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink? =
-                        androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(ctx)
-                            // Passthrough off: always decode to PCM in the box (no Dolby/DTS bitstream to a receiver).
-                            .apply { if (pb.passthrough == Passthrough.Off) setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES) }
+                        // Passthrough off: always decode to PCM in the box (no Dolby/DTS bitstream to a receiver). (Built without
+                        // the context then: given one, Media3 reads the box's own capabilities and ignores the PCM-only list.)
+                        @Suppress("DEPRECATION")
+                        (if (pb.passthrough == Passthrough.Off) androidx.media3.exoplayer.audio.DefaultAudioSink.Builder()
+                            .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+                        else androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(ctx))
                             .setEnableFloatOutput(floatOutput)
                             .setEnableAudioTrackPlaybackParams(audioTrackPlaybackParams)
                             .build()

@@ -74,7 +74,11 @@ fun GlowClockHost() {
  * The rotating glow ring over this card while [on], following [shape]. [grow]: how much the card grows when
  * highlighted (drawn here before the card's own growing, so the ring is grown to match).
  */
-fun Modifier.glowHighlight(on: Boolean, shape: Shape, grow: Float = 1f): Modifier = composed {
+fun Modifier.glowHighlight(on: Boolean, shape: Shape, grow: Float = 1f,
+                           /** The trailer's own buttons: lit while one of them has the highlight (the card under them isn't). */
+                           keep: Boolean = false): Modifier = composed {
+    // (One highlight at a time: while a trailer button is picked, the card it sits above loses its glow.)
+    val on = on && (keep || io.github.petebutty.viewarr.ui.media.HeroTrailer.picked == 0)
     // Settings → Appearance → Highlight glow off: no glow at all (and nothing kept moving for it). 2026-12-04.
     if (AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.HIGHLIGHT_GLOW) == 1) return@composed Modifier
     // (Low-memory mode: the ring stands still, no redraw every frame, as Viewarr's other heavy extras are off there.)

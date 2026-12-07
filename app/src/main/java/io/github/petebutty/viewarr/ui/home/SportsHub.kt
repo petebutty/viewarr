@@ -116,6 +116,29 @@ internal class SportsHub(
      * Fetches every followed team's / league's games and where they're on. The games show as soon as they arrive;
      * their channels (a guide search each, and the UK listings) fill in one by one after.
      */
+    /** A guide sport's programmes, on now and coming up (the next week's guide), soonest first, one per showing. */
+    private suspend fun guideGames(f: SportFollow, gs: io.github.petebutty.viewarr.data.sports.GuideSports.GuideSport, now: Long):
+        List<Pair<SportGame, Pair<ChannelListItem, GuideProgram>?>> =
+        gs.words.flatMap { w -> runCatching { guide.searchPrograms(w) }.getOrDefault(emptyList()) }
+            .filter { (c, p) ->
+                val t = p.title.trim()
+                p.endTime > now && p.startTime < now + 7 * DAY &&
+                    // Whole words ("Unboxing" isn't boxing), not a feed's empty slot ("MATCHROOM 11:"), on a sports
+                    // channel (its group or name), not a cartoon called "Cereal Boxing". 2026-12-07.
+                    gs.match.containsMatchIn(t) && !GUIDE_SLOT.matches(t) && !gs.not.containsMatchIn(t) &&
+                    (SPORT_CHANNEL.containsMatchIn(c.groupName.orEmpty()) || SPORT_CHANNEL.containsMatchIn(c.name))
+            }
+            .distinctBy { (c, p) -> Triple(c.name.lowercase(), p.title, p.startTime) }
+            .sortedBy { it.second.startTime }
+            .take(30)
+            .map { (c, p) ->
+                SportGame("guide:${c.id}:${p.startTime}", f.league, gs.label, p.title, "", null, null, p.startTime,
+                    if (p.startTime <= now) "in" else "pre", null, c.name) to (c to p)
+            }
+
+    private val GUIDE_SLOT = Regex("^[\\p{L}][\\p{L} .&+-]*\\d+\\s*:?\\s*$")
+    private val SPORT_CHANNEL = Regex("\\b(sports?|events?|ppv|pay per view|box office|boxing|fight|ufc|wwe|wrestling|darts|snooker|racing|cycling|eurosport|dazn|tnt|premier|matchroom|motogp|bikes?)\\b", RegexOption.IGNORE_CASE)
+
     suspend fun load(follows: List<SportFollow>) {
         if (running) return
         running = true
@@ -126,6 +149,12 @@ internal class SportsHub(
                 follows.map { f ->
                     async {
                         if (t0 - (loadedAt[f.shortcutId] ?: 0L) < 5 * 60_000L && games.containsKey(f.shortcutId)) return@async
+                        // A sport ESPN doesn't cover (boxing, darts…): its programmes in the TV guide, each with its channel.
+                        io.github.petebutty.viewarr.data.sports.GuideSports.of(f)?.let { gs ->
+                            setGames(f.shortcutId, guideGames(f, gs, t0))
+                            loadedAt[f.shortcutId] = t0
+                            return@async
+                        }
                         val all = runCatching { sportsVm.games(f) }.getOrDefault(emptyList())
                         // On now, the next few (two months), the last few results; one of each game. (20 coming up, not 10: a league's
                         // next 10 were mostly one Saturday's 3pm games, not on UK TV, and the televised ones fell off the row.)

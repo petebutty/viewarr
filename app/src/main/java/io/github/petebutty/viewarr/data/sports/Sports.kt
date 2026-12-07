@@ -71,8 +71,9 @@ data class SportFollow(
     /** In search results only (not saved): which league / that it's a women's side, to tell same-named ones apart. */
     val detail: String? = null,
 ) {
-    enum class Kind { Team, League }
-    /** Its shortcut id ("sport:team:soccer/sco.1:256", "sport:league:soccer/sco.1"). */
+    /** [Guide]: a sport ESPN doesn't cover, its events found in the TV guide (GuideSports). */
+    enum class Kind { Team, League, Guide }
+    /** Its shortcut id ("sport:team:soccer/sco.1:256", "sport:league:soccer/sco.1", "sport:league:guide/boxing"). */
     val shortcutId get() = if (kind == Kind.Team) "sport:team:$league:$id" else "sport:league:$league"
 }
 
@@ -151,7 +152,9 @@ class SportsRepository @Inject constructor(
 
     /** A league by its path: one offered, one found by a search, else just its sport's look. */
     fun league(path: String): SportLeague =
-        leagues.firstOrNull { it.path == path } ?: found[path] ?: SportLeague(path, path.substringAfter('/'), path.substringAfter('/'), Sport.of(path).emoji, hasTeams(path))
+        leagues.firstOrNull { it.path == path } ?: found[path]
+            ?: GuideSports.byId(path.removePrefix(GuideSports.PREFIX)).takeIf { path.startsWith(GuideSports.PREFIX) }?.let { SportLeague(path, it.label, it.label, it.emoji, teams = false) }
+            ?: SportLeague(path, path.substringAfter('/'), path.substringAfter('/'), Sport.of(path).emoji, hasTeams(path))
 
     /** Whether a sport has clubs to pick (not golf, tennis, racing or fights: players and drivers, not teams). */
     private fun hasTeams(path: String) = Sport.of(path) !in NO_TEAMS
@@ -207,6 +210,8 @@ class SportsRepository @Inject constructor(
         val t = q.trim().lowercase()
         if (t.length < 2) return@coroutineScope emptyList()
         val sportLeagues = Sport.named(t)?.let { sp -> leaguesOf(sp).map(::asFollow) }.orEmpty()
+        // (Sports ESPN doesn't have, boxing, darts…: followed from the TV guide, first.)
+        val guide = GuideSports.named(t).map(GuideSports::follow)
         val espn = espnSearch(t)
         val rest = espn ?: run {
             val gate = Semaphore(6)
@@ -217,7 +222,7 @@ class SportsRepository @Inject constructor(
             leagues.filter { it.name.lowercase().contains(t) || it.short.lowercase().contains(t) }.map(::asFollow) +
                 teams.sortedBy { if (it.name.lowercase().startsWith(t)) 0 else 1 }
         }
-        (sportLeagues + rest).distinctBy { it.shortcutId }.take(60)
+        (guide + sportLeagues + rest).distinctBy { it.shortcutId }.take(60)
     }
 
     /** ESPN's search (teams and leagues, best match first). Null: it couldn't be reached. */
@@ -227,6 +232,8 @@ class SportsRepository @Inject constructor(
         return res.body.array("items").mapNotNull { i ->
             val sport = i.str("sport") ?: return@mapNotNull null
             val slug = i.str("league") ?: i.str("defaultLeagueSlug") ?: return@mapNotNull null
+            // (The Olympics' sports have nothing on between Games: "boxing" found only Olympic Boxing, an empty page.)
+            if (sport.startsWith("olympics") || slug.startsWith("olympics")) return@mapNotNull null
             val path = "$sport/$slug"
             val name = i.str("displayName") ?: return@mapNotNull null
             val logo = i.array("logos").firstOrNull().str("href")
@@ -300,6 +307,8 @@ class SportsRepository @Inject constructor(
     suspend fun games(f: SportFollow): List<SportGame> {
         val key = f.shortcutId
         gamesCache[key]?.takeIf { System.currentTimeMillis() - it.first < 10 * 60_000L }?.let { return it.second }
+        // (A guide sport's events come from the TV guide, SportsHub; nothing to ask ESPN.)
+        if (f.kind == SportFollow.Kind.Guide) return emptyList()
         val games = if (f.kind == SportFollow.Kind.Team) teamGames(f) else leagueGames(f.league)
         if (games.isNotEmpty()) gamesCache[key] = System.currentTimeMillis() to games
         return games

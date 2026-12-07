@@ -434,6 +434,16 @@ fun MediaScreen(
                 }
                 true
             }
+            // The jump from a key press, then a check: if the highlight didn't follow (something else used the key, or
+            // nothing to move to), the list goes back to the highlighted row. 2026-12-07: the rows moved on their own
+            // and the highlighted poster was left off the screen.
+            val jumpChecked: (Int) -> Unit = { target ->
+                jumpToRow(target)
+                glideScope.launch {
+                    kotlinx.coroutines.delay(200)
+                    if (focusedRow != target && !jumpToRow(focusedRow)) runCatching { listState.scrollToItem(focusedRow, 0) }
+                }
+            }
             val rowHeightsPx = remember { mutableStateMapOf<Int, Int>() }
             val gapPx = with(LocalDensity.current) { RowGap.roundToPx() }
             // The highlighted row always in the first row's place (2026-11-19: "the focus poster should always be
@@ -471,15 +481,17 @@ fun MediaScreen(
                         .clipToBounds()
                         // Play / Pause on the remote while the corner trailer plays: that trailer full screen.
                         .onPreviewKeyEvent { e ->
+                            // The window trailer's buttons first: Watch (the title) and Full screen (the trailer). A key
+                            // they use (Up onto them, Up / Down back to the card) mustn't move the rows too. 2026-12-07.
+                            if (focused?.let { f -> HeroTrailer.key(e, full = { quickTrailer = f }, watch = { watchNow(vm, f) }) } == true) return@onPreviewKeyEvent true
                             // Down / Up: the list moved to the next row from the key press (see jumpToRow; done from the
                             // focus change it crashed the app, Compose being mid-way through applying that change).
                             if (e.type == KeyEventType.KeyDown && (cinemaRows || pairRows) && !PosterTrailer.panel) when (e.key) {
-                                Key.DirectionDown -> if (focusedRow < rows.lastIndex) jumpToRow(focusedRow + 1)
-                                Key.DirectionUp -> if (focusedRow > 0) jumpToRow(focusedRow - 1)
+                                Key.DirectionDown -> if (focusedRow < rows.lastIndex) jumpChecked(focusedRow + 1)
+                                Key.DirectionUp -> if (focusedRow > 0) jumpChecked(focusedRow - 1)
                                 else -> Unit
                             }
-                            // The window trailer's buttons: Watch (the title) and Full screen (the trailer).
-                            focused?.let { f -> HeroTrailer.key(e, full = { quickTrailer = f }, watch = { watchNow(vm, f) }) } ?: false
+                            false
                         },
                     // Room below the last row so it can also scroll up to the top (no half row left above it). Pairs
                     // with an odd row count: enough under the lone last row for its page to line up like the others.

@@ -1,5 +1,30 @@
 # Viewarr changelog (built by tools/changelog.py from the GitHub releases; don't edit by hand)
 
+## 0.30.10 · 7 Dec 2026
+
+Viewarr 0.30.10 and Previewarr 0.30.10: multi-view links, multi-view keeps to your stream limit and reconnects by itself, and boxing, darts and more in Sports.
+
+### Viewarr
+- **Multi-view links**: `viewarr://multiview?uuid=<uuid1>,<uuid2>` (up to 4, or `number=101,102`) opens multi-view with those channels, the first one with the sound. `viewarr://multiview?add=<uuid or number>` adds a window to the multi-view on screen. They work from ADB, a web page or Home Assistant (`viewarr_command` with `command: multiview`), and from a cold start. See docs/AUTOMATION.md
+- **Multi-view keeps to your stream limit**: if your Dispatcharr user has a stream limit, multi-view won't open more windows than it allows, and says "Stream limit reached". Before, Dispatcharr ended your oldest window's stream to make room and its picture just froze
+- **Multi-view windows reconnect by themselves** when the server closes or refuses their stream (up to 6 tries in 3 minutes), instead of freezing on the last picture. Only after that does a window say why
+- **Sound fix**: with passthrough off, and in multi-view's extra windows, the sound is now really decoded in the box. Dolby could still be sent on undecoded, so in multi-view the wrong window's sound could play and a window could come back silent after a reconnect. Films with passthrough off had the same fault
+- Changing a multi-view window's channel lets go of the old stream first
+- **Sports: boxing, wrestling, darts, snooker, horse racing, cycling and MotoGP**: sports the sports results service doesn't cover can now be followed in Settings → Sport → Teams and leagues. Their programmes come from your own TV guide, each with its channel. Olympic sports with nothing on are no longer offered in the search
+- **Trailer buttons**: while a trailer plays, only the card is highlighted; Up goes to Play / Trailer fullscreen, and Up or Down goes back to the card. Trailer fullscreen carries on with the same trailer, with sound, from where it was
+- The Movies and Shows pages no longer leave the highlighted poster off the screen when a key press doesn't move the highlight
+- **Standard (non-admin) Dispatcharr users**: Viewarr no longer asks for admin-only information (the live stream status every couple of seconds, stopping a stream, the recordings list), so the server's log no longer fills with refused requests. Stream info says it's shown to admin users only
+- The "try another source" hints now point to **Source on the info bar**
+- Thanks to @TheJimmerJammer123 for the clear reports behind the stream-limit and admin-only fixes (#1, #2)
+
+### Previewarr (preview)
+- The same changes (its links are `viewarrl://multiview…`)
+- Sports: **＋ Follow a team** opens Teams and leagues, and Left on the Sports page no longer brings up the side menu
+- Library pages: the highlighted poster's glow is no longer cut off at the top
+
+Viewarr: Downloader code **7623981**, or download `viewarr.apk` below.
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+
 ## 0.30.9 · 4 Dec 2026
 
 Viewarr 0.30.9 and Previewarr 0.30.9: the highlight glow can be turned off.

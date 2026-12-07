@@ -690,7 +690,7 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
                 // Down / Up move the wall a whole row from the key press, in the same instant as the highlight; the
                 // posters are then drawn where they were and eased into place (one layer moved, nothing laid out again
                 // per frame), as Viewarr's own library grid.
-                val rowTop = with(density) { 4.dp.toPx() }
+                val rowTop = with(density) { 18.dp.toPx() } // (room above the highlighted row for its glow, cut off at 4 dp)
                 val spec = remember(rowTop) { rowSpec(rowTop) }
                 val glide = remember { mutableFloatStateOf(0f) }
                 val glideJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }

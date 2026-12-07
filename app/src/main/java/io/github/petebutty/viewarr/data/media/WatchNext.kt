@@ -143,6 +143,14 @@ object DeepLink {
     val pendingChannel = MutableStateFlow<ChannelRequest?>(null)
 
     /**
+     * Multi-view asked for from outside: viewarr://multiview?uuid=<uuid1>,<uuid2>… (or number=101,102…), up to four,
+     * the first one with the sound; [add]: viewarr://multiview?add=<uuid or number>, one more window on the multi-view
+     * showing (opened with the channel playing if it isn't).
+     */
+    data class MultiViewRequest(val uuids: List<String>, val numbers: List<Double>, val add: Boolean, val at: Long = System.nanoTime())
+    val pendingMultiView = MutableStateFlow<MultiViewRequest?>(null)
+
+    /**
      * The other controls from outside, each run as the remote's own button would (a profile's limits apply):
      * step (channel up / down), stop, guide, page, record, search.
      */
@@ -171,6 +179,15 @@ object DeepLink {
                 val step = uri.getQueryParameter("step")?.trim()?.lowercase()
                 if (uuid != null || number != null) pendingChannel.value = ChannelRequest(uuid, number)
                 else if (step == "up" || step == "down") pendingCommand.value = Command("step", step)
+            }
+            "multiview" -> {
+                // (Each a comma list; add= takes UUIDs or numbers alike.)
+                fun list(k: String) = uri.getQueryParameters(k).flatMap { it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }
+                val add = list("add")
+                val words = if (add.isNotEmpty()) add else list("uuid") + list("number")
+                val numbers = words.mapNotNull { it.toDoubleOrNull() }
+                val uuids = words.filter { it.toDoubleOrNull() == null }
+                if (uuids.isNotEmpty() || numbers.isNotEmpty()) pendingMultiView.value = MultiViewRequest(uuids, numbers, add.isNotEmpty())
             }
             "stop", "guide" -> pendingCommand.value = Command(uri.host!!)
             "page" -> uri.getQueryParameter("name")?.trim()?.lowercase()?.takeIf { it in setOf("movies", "shows", "music", "recordings", "guide", "sports") }

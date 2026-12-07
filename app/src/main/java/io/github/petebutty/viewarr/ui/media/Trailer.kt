@@ -133,7 +133,7 @@ fun TrailerPreview(item: MediaItem?, active: Boolean, trailers: TrailerRepositor
     // Made for the first trailer that plays, not before: the hero is on several pages at once, and each held an idle
     // ExoPlayer (its threads, buffers and picture) whether a trailer ever played or not.
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
-    DisposableEffect(Unit) { onDispose { player?.let { it.removeListener(listener); it.release() } } }
+    DisposableEffect(Unit) { onDispose { player?.let { if (TrailerHandoff.player === it) TrailerHandoff.player = null; it.removeListener(listener); it.release() } } }
     val sound = if (audio != null) true else pb.trailerSound == TrailerSound.On
     // (Its volume follows [audio] as it changes; the trailer carries on.)
     SideEffect { player?.volume = if (audio ?: sound) 1f else 0f }
@@ -160,6 +160,7 @@ fun TrailerPreview(item: MediaItem?, active: Boolean, trailers: TrailerRepositor
         val source = trailers.mediaSource(streams, withAudio = sound) ?: return@LaunchedEffect
         currentId = id
         val p = player ?: trailerPlayer(context, small = true).also { it.addListener(listener); player = it }
+        TrailerHandoff.key = item.key; TrailerHandoff.id = id; TrailerHandoff.player = p
         p.volume = if (audio ?: sound) 1f else 0f
         p.setMediaSource(source)
         p.prepare()
@@ -214,11 +215,25 @@ fun TrailerPlayer(item: MediaItem, trailers: TrailerRepository, onClose: () -> U
     LaunchedEffect(item.key) {
         awaitFrame()
         runCatching { focus.requestFocus() }
-        val id = trailers.youtubeId(item) ?: run { message = "No trailer found for this title."; return@LaunchedEffect }
         val maxHeight = (pb.maxResolution.height ?: 1080).coerceAtMost(1080)
-        val streams = trailers.resolve(id, maxHeight) ?: run { message = "YouTube didn't return this trailer."; return@LaunchedEffect }
-        val source = trailers.mediaSource(streams, withAudio = true) ?: run { message = "The trailer couldn't be played."; return@LaunchedEffect }
-        player.setMediaSource(source)
+        // (The one playing in the window, on from where it is; else the first of the title's trailers with sound.
+        // 2026-12-07: it took the first trailer from the start, which could be one with no sound.)
+        val h = TrailerHandoff.takeIf { it.key == item.key && it.id != null }
+        val startMs = h?.startMs ?: 0L
+        var streams: io.github.petebutty.viewarr.data.trailers.TrailerStreams? = h?.id?.let { trailers.resolve(it, maxHeight) }?.takeIf { it.audio != null }
+        val fromWindow = streams != null
+        if (streams == null) {
+            var silent: io.github.petebutty.viewarr.data.trailers.TrailerStreams? = null
+            for (tid in trailers.youtubeIds(item).take(3)) {
+                val st = trailers.resolve(tid, maxHeight) ?: continue
+                if (st.audio == null) { if (silent == null) silent = st; continue }
+                streams = st; break
+            }
+            streams = streams ?: silent
+        }
+        val chosen = streams ?: run { message = "No trailer found for this title."; return@LaunchedEffect }
+        val source = trailers.mediaSource(chosen, withAudio = true) ?: run { message = "The trailer couldn't be played."; return@LaunchedEffect }
+        player.setMediaSource(source, if (fromWindow) startMs else 0L)
         player.prepare()
         player.playWhenReady = true
     }
@@ -269,6 +284,16 @@ fun TrailerPlayer(item: MediaItem, trailers: TrailerRepository, onClose: () -> U
  * opens the trailer full screen. (2026-12-02: it replaced the poster that grew into a big panel, "gimmicky and overly
  * complicated", and works on remotes without Play / Pause.)
  */
+/** The trailer playing in the window now, so Trailer fullscreen plays the same one on from where it is (with sound). */
+object TrailerHandoff {
+    var key: String? = null
+    var id: String? = null
+    var player: ExoPlayer? = null
+    /** Where it was when Trailer fullscreen was pressed (the window's player stops, and forgets, as the full one opens). */
+    var startMs = 0L
+    fun snap() { startMs = player?.currentPosition ?: 0L }
+}
+
 object HeroTrailer {
     var showing by mutableStateOf(false)
         private set
@@ -279,7 +304,9 @@ object HeroTrailer {
     const val FULL = 2
 
     /** The preview started or stopped (TrailerPreview's onShowing). */
-    fun shown(on: Boolean) { showing = on; picked = if (on) WATCH else 0 }
+    // (The highlight stays on the card when a preview starts; Up takes it to the buttons. 2026-12-07: Play was lit as well,
+    // two highlights at once, and Up then left both for the row above.)
+    fun shown(on: Boolean) { showing = on; picked = 0 }
 
     /** OK is being held (it repeats): the hold belongs to the card under the buttons (its hold-OK menu), not to a button. */
     private var held = false
@@ -297,7 +324,7 @@ object HeroTrailer {
         val K = androidx.compose.ui.input.key.Key
         val k = e.key
         val fresh = e.nativeKeyEvent.repeatCount == 0
-        if (k == K.MediaPlayPause || k == K.MediaPlay) { if (down) { picked = 0; full() }; return true }
+        if (k == K.MediaPlayPause || k == K.MediaPlay) { if (down) { picked = 0; TrailerHandoff.snap(); full() }; return true }
         if (picked == 0) {
             // On the card: Up goes to the buttons above it (a fresh press; held Up carries on up the page).
             if (k == K.DirectionUp && down && fresh) { picked = WATCH; return true }
@@ -309,15 +336,14 @@ object HeroTrailer {
                 // wasn't held. The card's own click never comes: its release is used here.)
                 down -> { if (!fresh) held = true; false }
                 up && held -> { held = false; picked = 0; false }
-                up -> { val p = picked; picked = 0; if (p == WATCH) watch() else full(); true }
+                up -> { val p = picked; picked = 0; if (p == WATCH) watch() else { TrailerHandoff.snap(); full() }; true }
                 else -> false
             }
             K.DirectionLeft -> { if (down) picked = WATCH; true }
             K.DirectionRight -> { if (down) picked = FULL; true }
             K.Back -> { if (up) picked = 0; true }
-            // Down: back to the card (not the row below). Up: off the buttons and up the page as usual.
-            K.DirectionDown -> { if (down) picked = 0; true }
-            K.DirectionUp -> if (down) { picked = 0; false } else true
+            // Up or Down: back to the card the buttons belong to (not the row above or below). 2026-12-07.
+            K.DirectionDown, K.DirectionUp -> { if (down) picked = 0; true }
             else -> false
         }
     }
@@ -339,7 +365,7 @@ fun TrailerButtons(item: MediaItem?, modifier: Modifier = Modifier) {
 private fun TrailerButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, on: Boolean) {
     val fg = if (on) io.github.petebutty.viewarr.ui.theme.AppColors.OnAccent else Color.White
     androidx.compose.foundation.layout.Row(Modifier
-        .glowHighlight(on, io.github.petebutty.viewarr.ui.theme.Tokens.PillShape)
+        .glowHighlight(on, io.github.petebutty.viewarr.ui.theme.Tokens.PillShape, keep = true)
         .background(if (on) io.github.petebutty.viewarr.ui.theme.AppColors.Accent else Color.Black.copy(alpha = 0.55f), io.github.petebutty.viewarr.ui.theme.Tokens.PillShape)
         .padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) androidx.compose.material3.Icon(icon, null, modifier = Modifier.padding(end = 6.dp).size(14.dp), tint = fg)

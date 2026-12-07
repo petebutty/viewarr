@@ -35,6 +35,8 @@ Quote the link, as shown, so the shell doesn't split it at `?` or `&`.
 | `viewarr://channel?step=up` | Next channel (from the one playing, or the first channel if nothing is). |
 | `viewarr://channel?step=down` | Previous channel. |
 | `viewarr://record?uuid=<UUID>` | Records what's on now on that channel (or `?number=<number>`; with neither, the channel playing). |
+| `viewarr://multiview?uuid=<UUID>,<UUID>` | Opens multi-view with those channels (up to 4, comma-separated). The first one has the sound. `?number=101,102` works too. *(0.30.10 and later.)* |
+| `viewarr://multiview?add=<UUID>` | Adds that channel (UUID or number) to the multi-view on screen. If multi-view isn't open, it opens with the channel playing plus this one. *(0.30.10 and later.)* |
 | `viewarr://guide` | Opens the TV guide (the channel playing carries on in the top-left window). |
 
 - **Cold start:** if Viewarr isn't running yet, it waits until the guide has its channels, then tunes. Nothing

@@ -157,6 +157,8 @@ class ServerSports @Inject constructor(
             io.github.petebutty.viewarr.data.sports.SportFollow.Kind.League -> lp != null && lp == f.league
             io.github.petebutty.viewarr.data.sports.SportFollow.Kind.Team ->
                 listOfNotNull(home, away).any { it.equals(f.name, ignoreCase = true) || it.contains(f.name, ignoreCase = true) || f.name.contains(it, ignoreCase = true) }
+            // (Found in the TV guide by this TV itself, SportsHub.)
+            io.github.petebutty.viewarr.data.sports.SportFollow.Kind.Guide -> false
         }
         const val KEY = "viewarr_server"
 

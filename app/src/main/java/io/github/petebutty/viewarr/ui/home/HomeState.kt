@@ -465,7 +465,9 @@ class HomeState(
                 else vm.cursor.value.let { cur -> vm.channels.value.getOrNull(cur.row)?.let { c -> GuideViewModel.programAt(programsOf(c), cur.focusTime)?.let { c to it } } }
                 if (target != null) { hs.osdVisible = false; hs.channelListOpen = false; hs.infoTarget = target }
             }
-            BtnAction.MultiView -> if (ch != null && AppColors.palette.heavyExtras) {
+            // (A Dispatcharr user allowed one stream can't have a second window: said, not opened.)
+            BtnAction.MultiView -> if (ch != null && AppColors.palette.heavyExtras && playback.knownStreamLimit() == 1) toast("Stream limit reached (1)")
+            else if (ch != null && AppColors.palette.heavyExtras) {
                 hs.osdVisible = false; hs.channelListOpen = false
                 if (catchup != null) playback.goLive()
                 hs.fullscreen = true; hs.multiView = true

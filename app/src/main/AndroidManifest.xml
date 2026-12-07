@@ -54,7 +54,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="${linkScheme}" android:host="title" />
             </intent-filter>
-            <!-- Home automation / ADB: viewarr://channel (uuid / number / step), stop, guide, page, record, search, refresh. -->
+            <!-- Home automation / ADB: viewarr://channel (uuid / number / step), multiview, stop, guide, page, record, search, refresh. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -67,6 +67,7 @@
                 <data android:scheme="${linkScheme}" android:host="refresh" />
                 <data android:scheme="${linkScheme}" android:host="homerows" />
                 <data android:scheme="${linkScheme}" android:host="rows" />
+                <data android:scheme="${linkScheme}" android:host="multiview" />
             </intent-filter>
             <!-- The remote's mic / search button: Android sends a voice-search or assist request to the app set to take
                  it. With Viewarr chosen for these, the button opens Viewarr's voice search from anywhere (2026-11-20). -->
