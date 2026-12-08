@@ -116,6 +116,7 @@ import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import io.github.petebutty.viewarr.data.media.CastMember
+import io.github.petebutty.viewarr.data.media.oneEach
 import io.github.petebutty.viewarr.data.media.EpisodeInfo
 import io.github.petebutty.viewarr.data.media.MediaDetail
 import io.github.petebutty.viewarr.data.media.PROVIDER
@@ -2511,7 +2512,7 @@ private fun DetailTabs(
         when (t) {
             // (Right past a row's last card stays put, as on the tabs: it jumped up to the buttons.)
             DetailTab.Cast -> androidx.compose.foundation.lazy.LazyRow(modifier = Modifier.stopAtRight().then(leftOpensMenu), contentPadding = rowPadding, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(d.cast, key = { "${it.id}-${it.name}" }) { c -> CastCard(c, free) { onPerson(c) } }
+                items(d.cast.oneEach(), key = { "${it.id}-${it.name}" }) { c -> CastCard(c, free) { onPerson(c) } }
             }
             DetailTab.Reviews -> androidx.compose.foundation.lazy.LazyRow(modifier = Modifier.stopAtRight().then(leftOpensMenu), contentPadding = rowPadding, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(d.reviews.size) { i -> ReviewCard(d.reviews[i], free) { onReview(d.reviews[i]) } }

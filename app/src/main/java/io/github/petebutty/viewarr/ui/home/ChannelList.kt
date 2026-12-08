@@ -271,7 +271,7 @@ internal fun ChannelListOverlay(
                                     2 -> Color(0xFF9AA0A6)
                                     3 -> AppColors.Accent
                                     4 -> androidx.compose.ui.graphics.lerp(AppColors.Accent, Color.Black, 0.55f)
-                                    else -> Color.White
+                                    else -> io.github.petebutty.viewarr.ui.theme.LiveColours.extraColours.getOrNull(AppColors.palette.opt(UiOpts.CHLIST_PROGRESS_COLOUR) - 5)?.second ?: Color.White
                                 }
                                 val track = if (highlighted) (if (fill == Color.Black) Color.White.copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.3f)) else AppColors.TextPrimary.copy(alpha = 0.25f)
                                 Box(Modifier.padding(top = 4.dp).fillMaxWidth(0.85f).height(3.dp).background(track, RoundedCornerShape(2.dp))) {

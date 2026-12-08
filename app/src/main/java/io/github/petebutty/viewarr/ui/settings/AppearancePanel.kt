@@ -93,6 +93,13 @@ private class SwatchChoice(override val label: String, val index: Int, override 
     override fun hashCode() = index
 }
 
+/** Shown in the one colour order (ColourOrder), the first [fixed] ("Plain", "As the background"…) staying first. */
+private fun List<SwatchChoice>.inOrder(fixed: Int = 1): List<SwatchChoice> =
+    take(fixed) + drop(fixed).sortedWith(compareBy(io.github.petebutty.viewarr.ui.theme.ColourOrder.comparator) { it.swatch })
+
+/** The choice saved as [index] (its place in the original list), whatever order it's shown in. */
+private fun List<SwatchChoice>.saved(index: Int): SwatchChoice = firstOrNull { it.index == index } ?: first()
+
 /**
  * Customise guide → Colours: a colour of its own for each part of the guide (ui/theme GuideColours), "as now" first.
  * Surfaces list every background and highlight colour; lines the highlight colours; names a few whites.
@@ -100,19 +107,19 @@ private class SwatchChoice(override val label: String, val index: Int, override 
 private fun guideColourItems(opts: UiOptsViewModel, palette: io.github.petebutty.viewarr.ui.theme.Palette): List<SettingItem> {
     val lc = io.github.petebutty.viewarr.ui.theme.LiveColours; val gc = io.github.petebutty.viewarr.ui.theme.GuideColours
     fun item(title: String, about: String, name: String, all: List<SwatchChoice>): SettingItem {
-        val at = palette.opt(name).coerceIn(0, all.lastIndex)
-        return SettingItem(title, about, all, all[at]) { c -> opts.set(name, (c as SwatchChoice).index) }.also { it.changed = at != 0; it.default = all[0] }
+        val at = palette.opt(name)
+        return SettingItem(title, about, all, all.saved(at)) { c -> opts.set(name, (c as SwatchChoice).index) }.also { it.changed = at != 0; it.default = all.saved(0) }
     }
-    fun surfaces(first: String) = lc.boxes.mapIndexed { i, (n, _) -> SwatchChoice(if (i == 0) first else n, i, gc.surface(i) ?: AppColors.CellFuture) }
-    fun lines() = lc.selections.mapIndexed { i, (n, c) -> SwatchChoice(n, i, c ?: AppColors.Accent) }
+    fun surfaces(first: String) = lc.boxes.mapIndexed { i, (n, _) -> SwatchChoice(if (i == 0) first else n, i, gc.surface(i) ?: AppColors.CellFuture) }.inOrder()
+    fun lines() = lc.selections.mapIndexed { i, (n, c) -> SwatchChoice(n, i, c ?: AppColors.Accent) }.inOrder()
     return listOf(
         item("Programme colour", "The colour of the programmes in the guide: a shade of your background colour, or a colour of its own. What's on now is drawn a little lighter, what's over a little fainter.", UiOpts.GUIDE_CELL_COLOUR, surfaces("As the background")),
         item("Channel column colour", "The colour of the channel column down the left of the guide: the same as the programmes' usual shade, or a colour of its own.", UiOpts.GUIDE_CHANNEL_COLOUR, surfaces("As the background")),
         item("Time line colour", "The line down the guide at the time now, and its arrow at the top: your highlight colour, or a colour of its own.", UiOpts.GUIDE_LINE_COLOUR, lines()),
         item("Progress bar colour", "The bars showing how far through a programme is, in the guide and at the top: your highlight colour, or a colour of its own.", UiOpts.GUIDE_PROGRESS_COLOUR, lines()),
-        item("Guide text colour", "The colour of programme and channel names in the guide.", UiOpts.GUIDE_TEXT_COLOUR, gc.texts.mapIndexed { i, (n, c) -> SwatchChoice(n, i, c) }),
+        item("Guide text colour", "The colour of programme and channel names in the guide.", UiOpts.GUIDE_TEXT_COLOUR, gc.texts.mapIndexed { i, (n, c) -> SwatchChoice(n, i, c) }.inOrder(0)),
         item("Details box colour", "The colour of the details box and its border: the same shade as the guide's programmes, or any of the background and highlight colours.", UiOpts.GUIDE_DETAILS_COLOUR,
-            lc.boxes.mapIndexed { i, (n, c) -> SwatchChoice(n, i, if (c == null) AppColors.CellFuture else if (i <= lc.backgrounds.size) lc.backgroundDot(c) else c) }),
+            lc.boxes.mapIndexed { i, (n, c) -> SwatchChoice(n, i, if (c == null) AppColors.CellFuture else if (i <= lc.backgrounds.size) lc.backgroundDot(c) else c) }.inOrder()),
     )
 }
 
@@ -121,31 +128,33 @@ private fun menuTintItem(opts: UiOptsViewModel, title: String, about: String, ow
     val lc = io.github.petebutty.viewarr.ui.theme.LiveColours
     val all = listOf(SwatchChoice("Off", 0, AppColors.CellFuture), SwatchChoice(own, 1, AppColors.Accent)) +
         lc.boxes.drop(1).mapIndexed { i, (n, c) -> SwatchChoice(n, i + 2, if (i < lc.backgrounds.size) lc.backgroundDot(c!!) else c!!) }
-    val at = AppColors.palette.opt(UiOpts.MENU_TINT).coerceIn(0, all.lastIndex)
-    return SettingItem(title, about, all, all[at]) { c -> opts.set(UiOpts.MENU_TINT, (c as SwatchChoice).index) }.also { it.changed = at != 0; it.default = all[0] }
+    val shown = all.inOrder(2)
+    val at = AppColors.palette.opt(UiOpts.MENU_TINT)
+    return SettingItem(title, about, shown, shown.saved(at)) { c -> opts.set(UiOpts.MENU_TINT, (c as SwatchChoice).index) }.also { it.changed = at != 0; it.default = shown.saved(0) }
 }
 
 /** A Customise panel's own colour (the row beside its transparency slider): the background, or any background or highlight colour. */
 internal fun panelColourItem(opts: UiOptsViewModel): SettingItem {
     val lc = io.github.petebutty.viewarr.ui.theme.LiveColours; val gc = io.github.petebutty.viewarr.ui.theme.GuideColours
-    val all = lc.boxes.mapIndexed { i, (n, _) -> SwatchChoice(if (i == 0) "As the background" else n, i, gc.surface(i) ?: AppColors.tinted(AppColors.Background)) }
-    val at = AppColors.palette.opt(UiOpts.PANEL_COLOUR).coerceIn(0, all.lastIndex)
-    return SettingItem("Panel colour", "The colour of this panel: the same as the background, or a colour of its own. The same for every Customise panel.", all, all[at]) { c -> opts.set(UiOpts.PANEL_COLOUR, (c as SwatchChoice).index) }
-        .also { it.changed = at != 0; it.default = all[0] }
+    val all = lc.boxes.mapIndexed { i, (n, _) -> SwatchChoice(if (i == 0) "As the background" else n, i, gc.surface(i) ?: AppColors.tinted(AppColors.Background)) }.inOrder()
+    val at = AppColors.palette.opt(UiOpts.PANEL_COLOUR)
+    return SettingItem("Panel colour", "The colour of this panel: the same as the background, or a colour of its own. The same for every Customise panel.", all, all.saved(at)) { c -> opts.set(UiOpts.PANEL_COLOUR, (c as SwatchChoice).index) }
+        .also { it.changed = at != 0; it.default = all.saved(0) }
 }
 
 /** Settings → Appearance → Colours (Previewarr): its colours, used everywhere. */
 private fun liveColourItems(opts: UiOptsViewModel, palette: io.github.petebutty.viewarr.ui.theme.Palette): List<SettingItem> {
     val lc = io.github.petebutty.viewarr.ui.theme.LiveColours
     fun item(title: String, about: String, name: String, list: List<Pair<String, Color?>>, fallback: Color, dot: (Color) -> Color = { it }): SettingItem {
-        val all = list.mapIndexed { i, (n, c) -> SwatchChoice(n, i, dot(c ?: fallback)) }
-        val now = palette.opt(name).coerceIn(0, all.lastIndex)
-        return SettingItem(title, about, all, all[now]) { c -> opts.set(name, (c as SwatchChoice).index) }.also { it.changed = now != 0; it.default = all[0] }
+        // (Selection colour's "Same as highlight" stays first; the rest in the one colour order.)
+        val all = list.mapIndexed { i, (n, c) -> SwatchChoice(n, i, dot(c ?: fallback)) }.inOrder(if (list.firstOrNull()?.second == null) 1 else 0)
+        val now = palette.opt(name)
+        return SettingItem(title, about, all, all.saved(now)) { c -> opts.set(name, (c as SwatchChoice).index) }.also { it.changed = now != 0; it.default = all.saved(0) }
     }
-    val accent = lc.accents.getOrNull(palette.opt(UiOpts.LIVE_ACCENT))?.second ?: lc.accents[0].second
+    val accent = lc.accentChoices.getOrNull(palette.opt(UiOpts.LIVE_ACCENT))?.second ?: lc.accents[0].second
     return listOf(
-        item("Background colour", "The colour behind everything: the TV guide (its programme boxes and channel list are shades of it), pages and pop-ups. Dark is the usual look.", UiOpts.LIVE_BG, lc.backgrounds, lc.backgrounds[0].second, lc::backgroundDot),
-        item("Highlight colour", "What's selected, progress bars, buttons, times and touches of colour: the home screen, pages, the guide, the info bar, channel list and pop-ups.", UiOpts.LIVE_ACCENT, lc.accents, lc.accents[0].second),
+        item("Background colour", "The colour behind everything: the TV guide (its programme boxes and channel list are shades of it), pages and pop-ups. Dark is the usual look.", UiOpts.LIVE_BG, lc.backgroundChoices, lc.backgrounds[0].second, lc::backgroundDot),
+        item("Highlight colour", "What's selected, progress bars, buttons, times and touches of colour: the home screen, pages, the guide, the info bar, channel list and pop-ups.", UiOpts.LIVE_ACCENT, lc.accentChoices, lc.accents[0].second),
         item("Selection colour", "The guide's highlighted programme and channel: the same as the highlight colour, or a colour of its own.", UiOpts.LIVE_SELECT, lc.selections, accent),
         // (Previewarr hides the Main menu settings, it has no side menu, but the channel groups list beside the guide
         // uses these two: they were stuck as they were. 2026-11-30.)
@@ -199,7 +208,10 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
             vm.setTitlePart(id, on)
             if (on) alsoOn()
         }
+    val looks = lookItems()
     val categories = listOfNotNull(
+        // (Saved, built-in, community and night looks: LooksUi.)
+        SettingCategory("Looks", "The whole look in one go: save yours, use a built-in or community one, share it, and a night look.", looks),
         SettingCategory(
             "Colours & text", "Colours, text size, the clock and how dates and times show. Changes show straight away.",
             listOf(
@@ -223,7 +235,12 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
             buildList {
                 add(SettingItem("Menu and channel list transparency", "The menu and channel lists (the channel list over live TV, the channel groups beside the guide), on every page and over video.", transparencies,
                     transparencies.first { it.value == currentT }, slider = true) { c -> vm.setTransparency(((c as Choice).value as Int) / 100f) })
-                add(optItem(opts, "Glass colour", "A colour through the glass: the menu, the channel list, the info bar and every pop-up. Plain is the Viewarr look.", UiOpts.GLASS_TINT))
+                // (Every colour, each with its dot: the 13 tints, then the guide's background and highlight colours.)
+                add(io.github.petebutty.viewarr.ui.theme.GlassTints.mapIndexed { i, (n, c) -> SwatchChoice(n, i, c ?: io.github.petebutty.viewarr.ui.theme.AppColors.palette.main) }.inOrder().let { all ->
+                    val now = io.github.petebutty.viewarr.ui.theme.AppColors.palette.opt(UiOpts.GLASS_TINT)
+                    SettingItem("Glass colour", "A colour through the glass: the menu, the channel list, the info bar and every pop-up. Plain is the Viewarr look; then every colour, in the same order as everywhere else.", all, all.saved(now)) { c -> opts.set(UiOpts.GLASS_TINT, (c as SwatchChoice).index) }
+                        .also { it.changed = now != 0; it.default = all.saved(0) }
+                })
                 add(SettingItem("Guide transparency", "The guide's channel names and programmes (the one you're on stays solid). Shows more of what's behind it.", transparencies,
                     transparencies.first { it.value == currentG }, slider = true) { c -> vm.setGuideTransparency(((c as Choice).value as Int) / 100f) })
             },
@@ -240,7 +257,15 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
                     progressChoices[palette.progressBars.coerceIn(0, 2)]) { c -> vm.setProgressBars((c as Choice).value as Int) },
                 optItem(opts, "Channel list width", "How wide the channel list is over live TV (Left while watching): Medium, Narrow or Wide.", UiOpts.CHLIST_WIDTH),
                 optItem(opts, "Channel list progress", "A bar under the programme in the channel list, showing how far through it is: on every channel, on the highlighted channel only, or off.", UiOpts.CHLIST_PROGRESS),
-                optItem(opts, "Highlighted progress colour", "The progress bar's colour on the highlighted channel in the channel list (on your highlight colour, so it shows up).", UiOpts.CHLIST_PROGRESS_COLOUR),
+                run {
+                    // (White, Black, Grey, your highlight, dark highlight first; then every colour, in the one colour order.)
+                    val firsts = listOf(Color.White, Color.Black, Color(0xFF9AA0A6), AppColors.Accent, androidx.compose.ui.graphics.lerp(AppColors.Accent, Color.Black, 0.55f))
+                    val names = UiOpts.choices[UiOpts.CHLIST_PROGRESS_COLOUR].orEmpty()
+                    val all = names.mapIndexed { i, n -> SwatchChoice(n, i, firsts.getOrNull(i) ?: io.github.petebutty.viewarr.ui.theme.LiveColours.extraColours.getOrNull(i - 5)?.second ?: Color.White) }.inOrder(5)
+                    val now = palette.opt(UiOpts.CHLIST_PROGRESS_COLOUR)
+                    SettingItem("Highlighted progress colour", "The progress bar's colour on the highlighted channel in the channel list (on your highlight colour, so it shows up).", all, all.saved(now)) { c -> opts.set(UiOpts.CHLIST_PROGRESS_COLOUR, (c as SwatchChoice).index) }
+                        .also { it.changed = now != 0; it.default = all.saved(0) }
+                },
                 optItem(opts, "Channel logos", "Logos beside the channel names.", UiOpts.CHANNEL_LOGOS),
                 optItem(opts, "Info bar style", "How the info bar looks over live TV and films. Each style shows as you move through them.", UiOpts.INFOBAR_STYLE),
                 optItem(opts, "Info bar corners", "How rounded the info bar's corners are (Glass).", UiOpts.INFOBAR_CORNERS),
@@ -271,7 +296,15 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
                 // The info bar over live TV.
                 // The glass: the info bar and controls, and every pop-up (next episode, skip intro, reminders, notes).
                 optSlider(opts, "Pop-up transparency", "Left / Right: how see-through the info bar, the player's controls and every pop-up and notice are (record options, next episode, skip intro, reminders, notes), from solid (0%) to clear (100%).", UiOpts.POPUP_SEE, AppColors.palette.popupSee),
-                optItem(opts, "Glass border", "The thin edge round the info bar and every pop-up, on or off. (Outline's edge is in your highlight colour. Full-width bar, Slim strip and the fading styles have no edge to switch.)", UiOpts.BANNER_BORDER),
+                optItem(opts, "Glass border", "The edge round every floating panel: the info bar, pop-ups, menus over video and the Customise panels: thin, thick, extra thick or off. (The guide's details box takes its thickness, but keeps its edge when this is off.) (Outline's edge is in your highlight colour. Full-width bar, Slim strip and the fading styles have no edge to switch.)", UiOpts.BANNER_BORDER),
+                run {
+                    // (Every floating panel's edge: as each had it, your highlight colour, or any colour, in the one colour order.)
+                    val bc = io.github.petebutty.viewarr.ui.theme.LiveColours.borderColours
+                    val all = bc.mapIndexed { i, (n, c) -> SwatchChoice(n, i, c ?: if (i == 1) AppColors.Accent else Color.White.copy(alpha = 0.5f)) }.inOrder(2)
+                    val now = palette.opt(UiOpts.BORDER_COLOUR)
+                    SettingItem("Border colour", "The colour of the edge round every floating panel: the info bar, pop-ups, menus over video and the Customise panels. As now is a faint white (Outline's edge your highlight colour).", all, all.saved(now)) { c -> opts.set(UiOpts.BORDER_COLOUR, (c as SwatchChoice).index) }
+                        .also { it.changed = now != 0; it.default = all.saved(0) }
+                },
                 optItem(opts, "Info bar: channel number", "The channel's number at the left of the info bar.", UiOpts.BANNER_NUMBER),
                 optItem(opts, "Info bar: episode numbers", "Series and episode numbers after programme names (\"S2026E180\") in the info bar.", UiOpts.BANNER_EPISODE),
                 optItem(opts, "Info bar: picture quality", "Badges for the channel's picture (HD, FHD, 4K, or 720p, 1080p, 2160p) and 5.1 sound, from the stream itself.", UiOpts.BANNER_BADGES),
@@ -412,7 +445,7 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
 private val AppearanceOpts = UiOpts.run {
     listOf(
         PICTURE_SIZE, TEXT_SIZE_V2, FONT, CLOCK, DATE_ORDER, TIME_FORMAT, // Theme
-        GLASS_TINT, POPUP_SEE, POPUP_GLASS, BANNER_BORDER, // Glass & transparency (Pop-up glass's older form too)
+        GLASS_TINT, POPUP_SEE, POPUP_GLASS, BANNER_BORDER, BORDER_COLOUR, // Glass & transparency (Pop-up glass's older form too)
         CHANNEL_LOGOS, GUIDE_ROWS, GUIDE_EPISODE, CHLIST_WIDTH, CHLIST_PROGRESS, CHLIST_PROGRESS_COLOUR, GUIDE_SPAN, CATCHUP_ICONS, GUIDE_SHADE, GUIDE_ART, GUIDE_ART_PLACE, WALL_SHADE, GUIDE_NEXT, GUIDE_EPISODE_BADGE, GUIDE_CATCHUP_BADGE, TITLE_BG, GUIDE_WALL, // TV guide
         INFOBAR_STYLE, INFOBAR_CORNERS, INFOBAR_SIZE, INFOBAR_CLOCK, INFOBAR_WIDTH, CARD_SIZE,
         BANNER_NUMBER, BANNER_EPISODE, BANNER_BADGES, BANNER_SOURCE, BANNER_FPS, CONTROLS_SIZE, // Info bar & controls

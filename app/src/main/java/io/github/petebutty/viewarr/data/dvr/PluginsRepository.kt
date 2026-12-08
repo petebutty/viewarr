@@ -157,6 +157,24 @@ class PluginsRepository @Inject constructor(private val http: HttpJson, private 
     }
 
     /** Saves the whole settings object (Dispatcharr replaces it), with [id] changed to [value]. */
+    /** The provider (M3U account) names on the server, as Dispatcharr shows them (admins; empty otherwise). */
+    suspend fun providerNames(): List<String> {
+        val s = session() ?: return emptyList()
+        val r = runCatching { http.get("${s.serverUrl.trimEnd('/')}/api/m3u/accounts/", h(s)) }.getOrNull() ?: return emptyList()
+        if (r.code !in 200..299) return emptyList()
+        val list = (r.body as? kotlinx.serialization.json.JsonArray) ?: r.body.array("results")
+        return list.mapNotNull { it.str("name")?.trim()?.takeIf { n -> n.isNotEmpty() } }.distinct()
+    }
+
+    /** The server's channel group names (for plugin settings that list groups). */
+    suspend fun groupNames(): List<String> {
+        val s = session() ?: return emptyList()
+        val r = runCatching { http.get("${s.serverUrl.trimEnd('/')}/api/channels/groups/", h(s)) }.getOrNull() ?: return emptyList()
+        if (r.code !in 200..299) return emptyList()
+        val list = (r.body as? kotlinx.serialization.json.JsonArray) ?: r.body.array("results")
+        return list.mapNotNull { it.str("name")?.trim()?.takeIf { n -> n.isNotEmpty() } }.distinct().sortedBy { it.lowercase() }
+    }
+
     suspend fun saveSetting(p: InstalledPlugin, id: String, value: JsonElement): PluginResult =
         post("plugins/${p.key}/settings/", buildJsonObject { put("settings", JsonObject(p.settings + (id to value))) })
 

@@ -219,7 +219,13 @@ class CatalogRepository @Inject constructor(
         plexEpisodeCache.clear()
         traktWatchlist.clear()
         _traktWatched.value = null
+        // (Which of your servers' items is which title: a bare Plex key would open another title on the new server.)
+        ownRefs.clear()
+        _personChanged.tryEmit(Unit)
     }
+    /** Another person or sign-in: what shows outside the app (the TV home screen's Watch next) is made again. */
+    private val _personChanged = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val personChanged: kotlinx.coroutines.flow.SharedFlow<Unit> = _personChanged
 
     init {
         appScope.launch {
@@ -4125,7 +4131,7 @@ class CatalogRepository @Inject constructor(
         val s = xcSession() ?: return null
         val parts = ref.split(':')
         val id = parts.getOrNull(1)?.toIntOrNull() ?: return null
-        return VodStream(url = xtream.movieUrl(s, id, parts.getOrNull(2) ?: "mp4"), title = title, watch = watch, boxPreviews = false, from = "IPTV")
+        return VodStream(url = xtream.movieUrl(s, id, parts.getOrNull(2) ?: "mp4"), title = title, watch = watch, from = "IPTV")
     }
 
     /** A provider series' episodes as (season, episode) → stream address, from its library copy ("series:<id>"). */
@@ -4201,6 +4207,27 @@ class CatalogRepository @Inject constructor(
         saveLogosSoon()
         return url
     }
+
+    /**
+     * A wide picture with the title's name on it (a TMDB backdrop marked English, which carries the title) for the
+     * home screen's Watch next cards, which show only a picture (2026-12-08: "the cards don't say what they are").
+     * Null without a TMDB key or when TMDB has none; asked once per title while the app runs.
+     */
+    suspend fun titledBackdrop(item: MediaItem): String? {
+        val id = item.tmdbId ?: runCatching { tmdbIdFor(item) }.getOrNull() ?: return null
+        val cacheKey = "${item.type}:$id"
+        titledCache[cacheKey]?.let { return it.ifEmpty { null } }
+        val key = store.current().tmdbKey ?: return null
+        val path = if (item.type == MediaType.Movie) "/movie/$id/images" else "/tv/$id/images"
+        val r = runCatching { http.get(tmdb.url(path, key, mapOf("include_image_language" to "en")), tmdb.headers(key)) }.getOrNull()
+            ?.takeIf { it.ok } ?: return null
+        val best = r.body.array("backdrops").filter { it.str("iso_639_1") == "en" }
+            .maxByOrNull { ((it.child("vote_average") as? JsonPrimitive)?.doubleOrNull) ?: 0.0 }?.str("file_path")
+        val url = best?.let { "${TMDB_IMG}w780$it" }
+        titledCache[cacheKey] = url.orEmpty()
+        return url
+    }
+    private val titledCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /**
      * The film or show a guide programme is, on TMDB: by title (without "New: " / "Live"), a series number meaning

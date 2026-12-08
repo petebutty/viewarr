@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.home
 
+import io.github.petebutty.viewarr.data.media.oneEach
 import io.github.petebutty.viewarr.ui.theme.appBackground
 
 import android.app.Activity
@@ -920,8 +921,9 @@ private fun BoxScope.LiveTvLayer(
                             remote.zap == ZapDirection.UpNext -> hs.zap(if (action == RemoteAction.Up) 1 else -1)
                             else -> hs.zap(if (action == RemoteAction.Up) -1 else 1)
                         }
-                        RemoteAction.ChannelDown -> hs.upDown(-1)
-                        RemoteAction.ChannelUp -> hs.upDown(1)
+                        // Channel + / − always change channel (Up / Down can be set to browse instead).
+                        RemoteAction.ChannelDown -> hs.channelKey(-1)
+                        RemoteAction.ChannelUp -> hs.channelKey(1)
                         RemoteAction.Ok -> when {
                             playState is PlaybackState.Error -> playback.retry()
                             remote.playerOk == PlayerOk.Banner -> hs.showBanner()
@@ -1795,7 +1797,7 @@ private fun rememberInfoBarRows(hs: HomeState): List<OsdRow> {
                 // (A film or show playing: its own cast, by its id. Live TV: the film on now, matched by name.)
                 val actors = if (film) playingWatch?.let { w -> w.tmdbId?.let { titleCasts[(if (w.type == MediaType.Show) "tv:" else "movie:") + it] } }.orEmpty()
                     else on?.let { liveCast[it.rowId] }.orEmpty()
-                OsdRow("Cast" + (on?.let { " of " + displayTitle(it) } ?: ""), actors.map { c ->
+                OsdRow("Cast" + (on?.let { " of " + displayTitle(it) } ?: ""), actors.oneEach().map { c ->
                     // (Resting on an actor loads their films and shows as the row below; Down, or OK, goes into it. The
                     // channel or film plays on. 2026-11-30: "just hovering on the cast member would load the filmography".)
                     OsdPoster(key = "cast-${c.id ?: c.name}", title = c.name, subtitle = c.character, image = c.photo, portrait = true, stays = true,
@@ -1831,7 +1833,8 @@ private fun rememberInfoBarRows(hs: HomeState): List<OsdRow> {
         // top panel does. A row of the channel's logo six times over said nothing. 2026-12-01.)
         // (Stopped part-way, the bar closing or the channel changing, isn't "no picture": that was kept for the whole run.)
         suspend fun look(p: GuideProgram) = runCatching { vm.pictureFor(p) ?: vm.artFor(p.title) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull().orEmpty()
-        if (liveKinds.contains(RowKind.COMING_UP)) {
+        // (Only once its full programmes are in: the guide's own copies carry no pictures, and every one would be looked up.)
+        if (liveKinds.contains(RowKind.COMING_UP) && hs.detailsKnown(c)) {
             val found = HashMap<Long, String>()
             for (p in hs.programsOf(c).filter { it.startTime > t && it.image == null }.sortedBy { it.startTime }.take(12)) {
                 if (p.rowId in upPictures) continue

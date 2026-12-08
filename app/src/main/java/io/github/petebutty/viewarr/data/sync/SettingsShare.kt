@@ -33,7 +33,8 @@ import java.net.URL
  * - sign-ins, Live TV sources and sessions (other stores, never read here);
  * - guide data: favourites, channel numbers, time offsets (GuideRepository's own prefs, never read here);
  * - the box-specific keys SettingsSync.LOCAL_ONLY keeps on each TV (passthrough, downmix, mpv_decoding, frame_rate,
- *   picture_size, deinterlace, buffer, max_res, audio_delay; the box's search key code; opt_zap_delay). The remote's
+ *   picture_size, deinterlace, buffer, max_res, audio_delay; the box's search key code; opt_zap_delay, opt_away_max_mbps,
+ *   opt_picture_size (Overscan correction)). The remote's
  *   button choices are shared (SHARED_BUTTONS);
  * - remote: last_channel and recent_channels (channel ids on your own Dispatcharr), sports_follow (followed teams,
  *   with logo addresses), live_now_picks and live_now_picks_v1 (your Live now list and its one-off marker);
@@ -194,7 +195,7 @@ object SettingsShare {
     private fun undoFile(context: Context) = File(context.filesDir, UNDO_FILE)
 
     /** A small text file's contents, or null (not there, or too big to be settings). */
-    private fun get(url: String, post: Boolean = false): String? = runCatching {
+    internal fun get(url: String, post: Boolean = false): String? = runCatching {
         val c = (URL(url).openConnection() as HttpURLConnection).apply {
             if (post) { requestMethod = "POST"; setFixedLengthStreamingMode(0); doOutput = true }
             connectTimeout = 15_000; readTimeout = 20_000

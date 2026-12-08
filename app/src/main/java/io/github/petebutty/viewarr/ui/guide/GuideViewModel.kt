@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -492,26 +493,41 @@ class GuideViewModel @Inject constructor(
     private val _cursor = MutableStateFlow(initialCursor(_now.value))
     val cursor = _cursor.asStateFlow()
 
+    /** The guide's day in memory (GuideRepository.observeGridDay), read while the guide's programmes are wanted. (Made before [programs], which reads it.) */
+    private val gridDay = repo.observeGridDay().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     val programs: StateFlow<Map<Int, List<GuideProgram>>> = combine(
         shownGroup,
         _cursor.map { it.row / BLOCK }.distinctUntilChanged(),
-        _cursor.map { it.windowStart }.distinctUntilChanged(),
+        // The time asked for, in whole steps of QUERY_STEP_MS round the screen's (2026-12-08): asked for again only
+        // every few pages along, not on every half-hour the timeline moves (measured on a slower box: holding Right
+        // started a new query on each page, and the database stayed busy for seconds after the button was let go).
         // (A longer timeline in Settings: the programmes for the whole of it.)
-        snapshotFlow { VISIBLE_MS }.distinctUntilChanged(),
-    ) { shown, block, ws, _ -> Triple(shown, block, ws) }
-        .flatMapLatest { (shown, block, ws) ->
+        combine(_cursor.map { it.windowStart }.distinctUntilChanged(), snapshotFlow { VISIBLE_MS }) { ws, visible -> queryRange(ws, visible) }
+            .distinctUntilChanged(),
+        gridDay,
+    ) { shown, block, range, day -> GridAsk(shown, block, range, day) }
+        .flatMapLatest { (shown, block, range, day) ->
+            // Inside the day kept in memory: straight from it, every channel at once (no database read as the guide
+            // moves). Outside it (catch-up, further ahead, or before it's read): the rows round the highlight, read.
+            if (day != null && range.first >= day.from && range.second <= day.to) return@flatMapLatest kotlinx.coroutines.flow.flowOf(day.byChannel)
             val g = shown.first; val inList = shown.second
-            (if (inList != null) repo.observeProgramBlockIn(inList, blockOffset(block), BLOCK * 3, ws - BUFFER_MS, ws + VISIBLE_MS + BUFFER_MS, ordered = g == LIVE_NOW, everyChannel = g == LIVE_NOW)
-            else repo.observeProgramBlock(
+            (if (inList != null) repo.observeGridBlockIn(inList, blockOffset(block), BLOCK * 3, range.first, range.second, ordered = g == LIVE_NOW, everyChannel = g == LIVE_NOW)
+            else repo.observeGridBlock(
                 groupId = g,
                 offset = blockOffset(block),
                 count = BLOCK * 3,
-                start = ws - BUFFER_MS,
-                end = ws + VISIBLE_MS + BUFFER_MS,
+                start = range.first,
+                end = range.second,
             )).map { rows -> rows.groupBy { it.channelId } }
         }
+        // (The day handed on again as the highlight moves: nothing new, nothing to do.)
+        .distinctUntilChanged { a, b -> a === b }
+        // A channel whose programmes came back the same keeps the same list (2026-12-08): its row is then left alone,
+        // not built and drawn again, when the database is asked again (another page, or a programme written elsewhere).
+        .runningFold(emptyMap<Int, List<GuideProgram>>()) { before, now -> now.mapValues { (id, list) -> before[id]?.takeIf { it == list } ?: list } }
         // A screenful's pictures fetched together, just behind it (Stage 4: they used to come one by one on highlight).
-        .onEach { block -> prefetchPictures(block) }
+        .onEach { block -> prefetchPictures(nearHighlight(block)) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     /**
@@ -538,6 +554,34 @@ class GuideViewModel @Inject constructor(
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** What [programs] reads from. */
+    private data class GridAsk(
+        val shown: Pair<Int?, List<String>?>, val block: Int, val range: Pair<Long, Long>, val day: io.github.petebutty.viewarr.data.repository.GridDay?,
+    )
+
+    /** [all]'s channels in the rows round the highlight (the day in memory has every channel: pictures only for these). */
+    private fun nearHighlight(all: Map<Int, List<GuideProgram>>): Map<Int, List<GuideProgram>> {
+        val list = channels.value
+        if (all.size <= BLOCK * 3 || list.isEmpty()) return all
+        val from = (_cursor.value.row - BLOCK).coerceIn(0, list.size)
+        val ids = list.subList(from, minOf(list.size, from + BLOCK * 3)).mapTo(HashSet()) { it.id }
+        return all.filterKeys { it in ids }
+    }
+
+    /** Synopses and pictures of the last few programmes landed on (the grid's own copies have none). */
+    private val detailsKept = object : LinkedHashMap<Long, io.github.petebutty.viewarr.data.local.ProgramDetails>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, io.github.petebutty.viewarr.data.local.ProgramDetails>?) = size > 200
+    }
+
+    /** [p] with its synopsis and picture address (read for the programme landed on; the grid's copy leaves them out). */
+    suspend fun withDetails(p: GuideProgram?): GuideProgram? {
+        if (p == null || p.noGuide) return p
+        val d = synchronized(detailsKept) { detailsKept[p.rowId] }
+            ?: runCatching { repo.programDetails(p.rowId) }.getOrNull()?.also { synchronized(detailsKept) { detailsKept[p.rowId] = it } }
+            ?: return p
+        return p.copy(packedDescription = d.packedDescription ?: p.packedDescription, image = d.image ?: p.image)
+    }
 
     private var pictureJob: kotlinx.coroutines.Job? = null
     private fun prefetchPictures(block: Map<Int, List<GuideProgram>>) {
@@ -819,6 +863,14 @@ class GuideViewModel @Inject constructor(
 
     /** A channel's programmes: back as far as its catch-up goes (else just earlier today), and the next day ahead. */
     /** [aheadMs]: how far ahead (the TV's panels: 30 hours; Previewarr Mobile's channel page: the whole guide). */
+    /** [ch]'s programmes as stored, synopses and pictures included, earlier today to [aheadMs] ahead: nothing fetched (see [programsFor]). */
+    suspend fun storedPrograms(ch: ChannelListItem, aheadMs: Long = 30 * 3_600_000L): List<GuideProgram> {
+        val now = System.currentTimeMillis()
+        val midnight = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val back = maxOf(now - midnight, 6 * 3_600_000L, ch.catchupDays.coerceAtMost(2) * 86_400_000L)
+        return repo.programsForChannels(listOf(ch.id), now - back, now + aheadMs)
+    }
+
     suspend fun programsFor(ch: ChannelListItem, aheadMs: Long = 30 * 3_600_000L): List<GuideProgram> {
         val now = System.currentTimeMillis()
         // Earlier today at least (from midnight, or 6 hours if that's longer), more for catch-up channels.
@@ -1089,6 +1141,13 @@ class GuideViewModel @Inject constructor(
             1 -> 90; 2 -> 120; 3 -> 180; 4 -> 240; 5 -> 360; else -> 150
         } * 60_000L
         private const val BUFFER_MS = 90 * 60_000L
+        /** The programmes asked for start and end on whole steps of this (see [programs]). */
+        private const val QUERY_STEP_MS = 2 * 3_600_000L
+
+        /** The time [programs] asks for: the screen's [visible] span from [ws] and BUFFER_MS either side, out to whole QUERY_STEP_MS. */
+        private fun queryRange(ws: Long, visible: Long): Pair<Long, Long> =
+            Math.floorDiv(ws - BUFFER_MS, QUERY_STEP_MS) * QUERY_STEP_MS to
+                (Math.floorDiv(ws + visible + BUFFER_MS - 1, QUERY_STEP_MS) + 1) * QUERY_STEP_MS
         /** A couple of hours short of what's fetched, so the last programmes aren't cut off. */
         private fun maxForwardMs() = AppColors.palette.guideForwardMs - 2 * 3_600_000L
         /** The ★ Favourites group's id (real groups are positive). */

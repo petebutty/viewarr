@@ -1049,7 +1049,7 @@ class MediaViewModel @Inject constructor(
      * shows, finished ones (80% through, or watched on Trakt) and finished films are left out.
      */
     val continueList: kotlinx.coroutines.flow.StateFlow<List<MediaItem>?> = kotlinx.coroutines.flow.combine(
-        kotlinx.coroutines.flow.combine(_continueItems, _traktContinue, _traktPaused, ::Triple),
+        kotlinx.coroutines.flow.combine(_continueItems, _traktContinue, _traktPaused, ContinueRemoved.state) { s, t, p, _ -> Triple(s, t, p) },
         droppedShows, localWatch.rowEntries, repo.traktWatchedState, finishedHere,
     ) { (servers, trakt, paused), dropped, local, _, _ ->
         val type = layoutType.value ?: (servers ?: trakt ?: paused).orEmpty().firstOrNull()?.type ?: return@combine null
@@ -1820,7 +1820,7 @@ class MediaViewModel @Inject constructor(
         _detail.update { it?.copy(message = null, episode = null) }
         _playing.value = VodStream(
             url = url, title = "${d.detail.item.title} · S$season · E$episode", watch = iptvTarget(d.detail.item, season, episode),
-            boxPreviews = false, from = "IPTV", resumeMs = otherResumeMs(d.detail.item, season, episode),
+            from = "IPTV", resumeMs = otherResumeMs(d.detail.item, season, episode),
         )
     }
 
@@ -1993,7 +1993,7 @@ class MediaViewModel @Inject constructor(
                     return true
                 }
                 _detail.update { it?.copy(message = null, episode = null) }
-                playIfCurrent(d.detail.item.key, autoStream(found) { opt -> VodStream(opt.url, title, opt.headers, watch = watch, boxPreviews = false, from = opt.addon, resumeMs = otherResumeMs(item, season, episode)) })
+                playIfCurrent(d.detail.item.key, autoStream(found) { opt -> VodStream(opt.url, title, opt.headers, watch = watch, from = opt.addon, resumeMs = otherResumeMs(item, season, episode)) })
                 return true
             }
             suspend fun iptv(): Boolean {
@@ -2270,7 +2270,6 @@ class MediaViewModel @Inject constructor(
             resumeMs = d?.detail?.item?.let { otherResumeMs(it, ep?.season, ep?.number) } ?: 0,
             // Addon links (debrid, AIOStreams) often allow one connection: a second one for seek previews can get the
             // stream refused mid-film.
-            boxPreviews = false,
         )
     }
 
@@ -2583,11 +2582,15 @@ class MediaViewModel @Inject constructor(
      * IPTV's record on this box). Played again, it comes back.
      */
     fun removeFromContinue(item: MediaItem) {
+        // (Kept off on this box until watched again: Trakt's next-episode list would bring a show straight back.)
+        ContinueRemoved.add(item)
         dropFromContinue(item)
         viewModelScope.launch {
             if (item.origin == "IPTV" || item.progress != null) safely { localWatch.hide(item) }
             val ok = safely { repo.removeFromContinueWatching(item) } == true
             _notice.value = if (ok) "Removed ${item.title} from Continue watching." else "Couldn't remove ${item.title} everywhere. Try again in a moment."
+            // (The TV home screen's Watch next row too.)
+            runCatching { watchNext.refresh() }
         }
     }
 

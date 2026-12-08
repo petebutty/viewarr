@@ -45,6 +45,15 @@ How the pages are split: **Appearance** is how things look, **Live TV** and **Pl
 
 ### Appearance
 
+**Looks** (0.30.11 and later): the whole look in one go: colours, glass, borders, corners, the info bar's style, the TV guide's colours and the font.
+- **Save this look**: saves how it looks now under a name. Pick one under **My looks** to use it; **Share or delete a look** has Share and Delete for each.
+- **Built-in looks**: 16 ready-made looks: Viewarr (as a fresh install), Night, High contrast, Midnight, Ocean, Forest, Wine bar, Lavender, Rose gold, Graphite, Cinema, Retro TV, Neon, Sunset, Arctic and Terminal.
+- **Community looks**: looks other people shared, kept for good. Picking one puts it on to try, then **Keep it**, **Keep it and save to my looks** or **Undo**. To add yours, **Share** it and post the code with the [Share a look](https://github.com/petebutty/viewarr/issues/new?template=look.yml) form.
+- **Use a look code**: a code like `VLT-aB12c` from Share, valid for at least 3 days.
+- **Undo the last look** puts back how it looked before.
+- **Night look**: a look used from **Night starts** to **Night ends** (22:00 to 07:00 to start); your own look comes back after. Changes made at night last until the morning.
+Looks never hold what shows, how things behave, servers or people.
+
 The page opens on **Look**: the few big choices. Everything finer is under **Customise** on the left, closed until you open it; it shows how many settings there you've changed. Any setting that isn't at its default is marked **Changed**. **Reset to defaults** at the bottom puts the page back.
 
 **Look**: **Browsing style**, **Text size** and **Clock**. The colours are under **Appearance → Live TV**, the same three in both apps: **Background colour**, **Highlight colour** and **Selection colour** (the TV guide's highlighted programme and channel), from one list with every colour both apps had.
@@ -113,8 +122,8 @@ The page opens on the main choices: **Up / Down while watching**, **Best stream 
 
 | Setting or section | What it covers |
 |---|---|
-| **Up / Down while watching** | Change channel, or browse in the info bar (see [Live TV](LIVE-TV.md#browsing-channels-in-the-info-bar)). |
-| **Best stream first** | Off to start with: Dispatcharr orders and switches the streams, and the app only plays what it is given. On: a Dispatcharr channel starts on its best-ranked stream (quality, then whether it has failed lately, then Dispatcharr's order), and a stream that fails is remembered and moved down.. See [Live TV](LIVE-TV.md#source-switching-and-stream-info). |
+| **Up / Down while watching** | Change channel, or browse in the info bar (see [Live TV](LIVE-TV.md#browsing-channels-in-the-info-bar)). Channel + / − always change channel. |
+| **Best stream first** | Done by the Viewarr plugin on your server, for everyone, with a points total per stream as with Sonarr's and Radarr's custom formats. Admins set the points: FHD, HD, SD, 4K, each provider, 50 / 60 fps, played well this week, failed lately and not measured yet (each a drop-down). Without the plugin it says *Needs the plugin*. See [Live TV](LIVE-TV.md#source-switching-and-stream-info). |
 | **"All channels" group** | Shown or hidden. |
 | **Reports** | Problems reported from the TVs (hold OK on a channel → **Report a problem…**): **Needs your pick** (channels whose right guide the plugin couldn't find: OK chooses one), **Changes made from reports** (what the Viewarr plugin changed, newest first; admins: OK → **Undo**) and **Your reports**. Without the plugin, reports are kept on the TV. See [Live TV](LIVE-TV.md#report-a-problem). |
 | **TV guide sources** *(admins only)* | Your Dispatcharr server's TV guide (EPG) sources: each one's type, how it last went and an On / Off switch. OK on one: **Switch on / off**, **Update now**, **Rename**, **Change address**, **Refresh interval** and **Delete**. **Add a guide source** (an XMLTV link or a Schedules Direct account) and **Update all now** are at the bottom. See [Live TV](LIVE-TV.md#tv-guide-sources). |
@@ -159,7 +168,9 @@ Which watchlist **Add / Remove** and the **Your watchlist** row use: Trakt, Plex
 
 ### Dispatcharr plugins
 
-*(Admins only.)* Switch your Dispatcharr server's plugins on and off, press their action buttons, change simple settings, and install or update plugins. See [Live TV](LIVE-TV.md#dispatcharr-plugins).
+*(Admins only.)* Switch your Dispatcharr server's plugins on and off, press their action buttons, change their settings, and install or update plugins. See [Live TV](LIVE-TV.md#dispatcharr-plugins).
+
+Every setting is a drop-down (0.30.11 and later): choices, numbers (points in fives and tens), time windows (or Never), channel groups ticked from your server's list, a provider from your server's list, and Best stream first's points for each provider. **Type it…** at the end of a list still lets you type any value.
 
 ### Refresh channels & guide
 

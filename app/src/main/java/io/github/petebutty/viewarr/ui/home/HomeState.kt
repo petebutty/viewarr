@@ -252,8 +252,21 @@ class HomeState(
     fun toast(text: String) { hs.digitsMessage = text; hs.digitsToken = System.nanoTime() }
 
     fun programsOf(ch: ChannelListItem): List<GuideProgram> {
-        programs[ch.id]?.let { return it }
         val cached = ownPrograms[ch.id]
+        val fresh = cached != null && System.currentTimeMillis() - cached.first <= 600_000
+        if (fresh) return cached!!.second
+        // In the guide's own programmes (2026-12-08: those carry no synopsis or picture): shown at once, and the full
+        // ones read from what's stored (nothing fetched: the guide already has this channel's programmes).
+        programs[ch.id]?.let { grid ->
+            if (ownLoading.add(ch.id)) ownScope.launch {
+                try {
+                    ownLimit.withPermit { runCatching { vm.storedPrograms(ch) }.getOrNull() }?.let { ownPrograms[ch.id] = System.currentTimeMillis() to it }
+                } finally {
+                    ownLoading.remove(ch.id)
+                }
+            }
+            return cached?.second ?: grid
+        }
         // Refreshed every 10 minutes, so what's on now moves on.
         if ((cached == null || System.currentTimeMillis() - cached.first > 600_000) && ownLoading.add(ch.id)) ownScope.launch {
             // (Removed in finally: a lookup cancelled part-way left the channel marked as loading, never asked again.)
@@ -270,6 +283,9 @@ class HomeState(
 
     /** Whether [ch]'s programmes have been looked up yet (until then the info bar waits instead of "No guide information"). */
     fun guideKnown(ch: ChannelListItem) = programs[ch.id] != null || ownPrograms.containsKey(ch.id)
+
+    /** Whether [ch]'s full programmes (synopses, pictures) are in yet, not only the guide's own copies. */
+    fun detailsKnown(ch: ChannelListItem) = ownPrograms.containsKey(ch.id)
 
     fun showBanner() {
         hs.bannerVisible = true
@@ -345,6 +361,15 @@ class HomeState(
         playback.play(target, session)
         vm.selectChannel(target.id)
         showBanner()
+        warmNeighbours(target)
+    }
+
+    /** The channels either side of [ch] have their sources looked up ahead, so the next change starts sooner. */
+    private fun warmNeighbours(ch: ChannelListItem) {
+        val list = vm.channels.value
+        val i = list.indexOfFirst { it.id == ch.id }
+        if (i < 0 || list.size < 2) return
+        playback.warmSources(listOfNotNull(list.getOrNull(stepIndex(i, 1, list.size)), list.getOrNull(stepIndex(i, -1, list.size))))
     }
 
     /**
@@ -356,7 +381,7 @@ class HomeState(
         hs.browseJob?.cancel()
         val target = hs.browseChannel ?: return
         hs.browseChannel = null
-        if (target.id != playing?.id) { playback.play(target, session); vm.selectChannel(target.id) }
+        if (target.id != playing?.id) { playback.play(target, session); vm.selectChannel(target.id); warmNeighbours(target) }
         showBanner()
     }
 
@@ -398,7 +423,18 @@ class HomeState(
         }
     }
 
-    /** Up / Down and Channel + / − while watching (Settings → Live TV → Up / Down while watching): change, or browse. */
+    /**
+     * Channel + / − while watching: straight to the next or previous channel, whatever Up / Down are set to (a channel
+     * being browsed in the info bar is dropped). 2026-12-07: they followed the Up / Down setting, so with browsing on
+     * there was no button left that changed channel in one press.
+     */
+    fun channelKey(delta: Int) {
+        hs.browseJob?.cancel()
+        hs.browseChannel = null
+        zap(delta)
+    }
+
+    /** Up / Down while watching (Settings → Live TV → Up / Down while watching): change, or browse. */
     fun upDown(delta: Int) { if (AppColors.palette.opt(UiOpts.LIVE_UPDOWN) != 0) browse(delta) else zap(delta) }
 
     /**

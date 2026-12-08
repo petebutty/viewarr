@@ -168,7 +168,7 @@ The TV guide button always stays. The arrangement is shared with the film and ep
 
 ### Browsing channels in the info bar
 
-The easy way: **Settings → Live TV → Up / Down while watching** → *Browse in the info bar, OK changes* (or *…changes when you stop*). Up / Down and Channel + / − then move the info bar through the channels while the picture stays put; **OK** changes to the one shown, **Back** stays where you were. *(0.28.0 and later.)*
+The easy way: **Settings → Live TV → Up / Down while watching** → *Browse in the info bar, OK changes* (or *…changes when you stop*). Up / Down then move the info bar through the channels while the picture stays put; **OK** changes to the one shown, **Back** stays where you were. *(0.28.0 and later.)* Channel + / − still change channel straight away, so you can browse with the arrows and change with the channel buttons. *(0.30.11 and later.)*
 
 You can look through channels without changing the picture:
 
@@ -272,7 +272,7 @@ Each window counts as a stream on your provider. Dispatcharr's failover to a bac
   - While you watch, Viewarr keeps an eye on the stream through Dispatcharr: if no new picture comes in for about 20 seconds, a note says the source is struggling and how to try another.
 
   While on a stream you picked, Dispatcharr's own automatic failover doesn't watch it; changing channel goes back to normal. *(0.28.9 and later.)*
-- **Best stream first** (Settings → Live TV → Watching, off to start with; off, Dispatcharr looks after the streams entirely). On: a channel with several streams behind it starts on the best one, not always Dispatcharr's first. Best means the highest quality (Dispatcharr's own check of each stream, or the FHD / HD / SD in its name; 4K last, as most lines can't carry it), with streams that failed lately after the rest and Dispatcharr's own order to break ties. A stream that doesn't start, can't be read, or keeps stopping is remembered as failed on the TV for a day (three fails in a week: all week), and the next best plays instead; one that plays for a minute is remembered as good. When the best is Dispatcharr's own first stream the channel plays as normal, so Dispatcharr's failover still watches it. The Sources list shows the same order, with **★ best** on the top one. *(0.29.1 and later.)*
+- **Best stream first** comes with the [Viewarr plugin](#viewarr-plugin-optional) and is done once, on your server, for everyone: the plugin puts each channel's best stream first on Dispatcharr, and every TV plays the channel as normal, so Dispatcharr switches stream itself when one fails. "Best" is a **points** total, as with custom formats in Sonarr and Radarr: each stream gets points for its resolution (FHD +30, HD +20, SD +10, 4K 0 to start, by Dispatcharr's own check of the stream or the tags in its name), its provider (none to start), 50 / 60 fps (none to start), playing well on a TV this week (+5), failing lately (−100) and not being measured yet while another of the channel's streams is (−25). Admins set the points in **Settings → Live TV** (each a drop-down, saved on the server; a change reorders every channel within five minutes), and the **Source** list shows each stream's total and why, e.g. *45 points (FHD +30 · Happy TV +15)*. Without the plugin, Dispatcharr plays each channel's streams in the order they're listed. *(0.30.11 and later; before, each TV had its own Best stream first switch.)*
 - **The provider on the info bar**: where the channel's stream is coming from (your provider, or a backup), always shown; Settings → Appearance → **Info bar: source** turns it off.
 - **Stalled streams**: live TV stuck loading for 8 seconds after it had been playing (Dispatcharr moving to a backup, a provider hiccup) reconnects by itself.
 - **Stream info**: Dispatcharr's live view of the channel: source, provider, resolution, codecs, bitrate and viewers.
@@ -286,7 +286,7 @@ Both are in the live TV controls (**OK** while watching).
 Found a stream that's better than the one a channel starts on? In the **Source** list, **hold OK** on it and choose **Make this the best stream**:
 
 - It goes first in the channel's streams in Dispatcharr, so the channel starts on it on every TV (and switches to it now, if it isn't already playing).
-- The [Viewarr plugin](#viewarr-plugin-optional)'s best-stream sorting, and each TV's **Best stream first**, leave it there.
+- The [Viewarr plugin](#viewarr-plugin-optional)'s **Best stream first** leaves it there.
 - 📌 marks it in the Source list.
 
 To hand the channel back, hold OK on the 📌 stream and choose **Let Viewarr choose again**. The plugin sorts the channel again on its next round.

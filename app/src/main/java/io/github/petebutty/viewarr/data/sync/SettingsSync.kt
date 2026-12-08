@@ -568,9 +568,11 @@ class SettingsSync @Inject constructor(
         stores.forEach { (name, store) ->
             val skip = LOCAL_ONLY[name].orEmpty()
             val p = store.data.first()
-            put(name, JsonObject(p.asMap().filterKeys { it.name !in skip }.entries.sortedBy { it.key.name }.mapNotNull { (k, v) ->
+            val out = JsonObject(p.asMap().filterKeys { it.name !in skip }.entries.sortedBy { it.key.name }.mapNotNull { (k, v) ->
                 encodeValue(v)?.let { k.name to it }
-            }.toMap()))
+            }.toMap())
+            // (The night look is this TV's alone: your own look goes in its place while the night is on here.)
+            put(name, if (name == "appearance") io.github.petebutty.viewarr.data.settings.Looks.forUpload(context, out, ::encodeValue) else out)
         }
     }
 
@@ -583,6 +585,8 @@ class SettingsSync @Inject constructor(
                 values.forEach { (key, v) -> if (key !in skip) setValue(p, key, v) }
             }
         }
+        // (In the night here: the look that came is kept for the morning, the night look stays on.)
+        runCatching { io.github.petebutty.viewarr.data.settings.Looks.afterImport(context) }
     }
 
     // ---------------------------------------------------------------- encryption
@@ -653,8 +657,9 @@ class SettingsSync @Inject constructor(
                 "guide_left_v2", "guide_back_v2", "channel_keys", "zap_v2", "seek", "player_ok", "row_left", "media_back_v2",
                 "menu_back", "preset_base", "live_sides", "search_button", "search_keycode", "buttons_v1", "bmap_v1",
             ),
-            // (Internet copies: each box's own connection. 2026-11-24.)
-            "appearance" to setOf("opt_zap_delay", "opt_away_max_mbps"),
+            // (Internet copies: each box's own connection. 2026-11-24. Overscan correction: each TV's own edges; copied
+            // from another TV, it left a border that showed through a wide film's bars. 2026-12-08.)
+            "appearance" to setOf("opt_zap_delay", "opt_away_max_mbps", "opt_picture_size"),
         )
 
         /** {"t": type, "v": value}: Preferences keep their type, which plain JSON would lose. */

@@ -63,6 +63,7 @@ object SettingsMap {
             // The screens whose look is changed on the screen itself: each row opens it with its Customise panel beside
             // it. All in one place, first (2026-12-01: they were four sections of one row each, down the list).
             Section(CUSTOMISE, "Change how a screen looks on the screen itself: each of these opens it with a panel beside it, so you see every change as you make it.", all(L, CUSTOMISE)),
+            Section("Looks", "The whole look in one go: save how it looks now, switch between your looks, try built-in and community ones, share yours with a code, and a different look at night.", all(A, "Looks")),
             Section("General", "Text, the highlight's glow, the clock, and how dates and times show.",
                 r(A, "Colours & text", "Text size", "Font", "Highlight glow", "Clock", "Date format", "Time format")),
             // The colours and the TV guide's look: changed on the guide itself, in its Customise panel (GuideCustomise), so
@@ -74,7 +75,7 @@ object SettingsMap {
                     r(A, "Live TV", "Channel numbers", "Channel logos", "Channel rows", "Hours shown", "Guide progress bars", "Episode numbers", "Programme pictures",
                         "Upcoming programmes", "Film ratings", "Catch-up icons", "Programme corners", "Shade time already passed", "Badges at the top")),
             Section("Transparency", "The glass: how much shows through the menus, the guide, the info bar and pop-ups (Left / Right on the sliders), and its colour.",
-                r(A, "Transparency", "Menu and channel list transparency", "Guide transparency") + r(A, "Live TV", "Pop-up transparency", "Glass border") + all(A, "Transparency")),
+                r(A, "Transparency", "Menu and channel list transparency", "Guide transparency") + r(A, "Live TV", "Pop-up transparency", "Glass border", "Border colour") + all(A, "Transparency")),
             Section("Home screen", "Which tiles the home screen shows. (Hold OK on a tile there to move or hide it.)", all(L, "Home screen")),
             // (Previewarr has no side menu: the settings for its channel groups list are under Channel list.)
             if (modern) null else Section("Menu", "How the menu on the left looks: headings, colours, hints and marks.",

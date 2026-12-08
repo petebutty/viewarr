@@ -42,6 +42,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -169,7 +171,9 @@ class PlaybackViewModel @Inject constructor(
     /** Plays catch-up from the moment [time] (in whichever programme was on then); live if that's now. */
     private fun playFrom(channel: ChannelListItem, time: Long) {
         val s = session ?: return
-        viewModelScope.launch {
+        // (As [seekJob]: a channel change meanwhile cancels it.)
+        seekJob?.cancel()
+        seekJob = viewModelScope.launch {
             val now = System.currentTimeMillis()
             // Providers' archives run a little behind: within ~45 s of now, just play live.
             if (time >= now - serverTs.liveGap(channel)) { Log.i("Playback", "rewind to ${(now - time) / 1000} s ago: that close is live"); play(channel, s); return@launch }
@@ -368,6 +372,17 @@ class PlaybackViewModel @Inject constructor(
         prefs.edit().putString("server", s.serverUrl).putLong("at", now).putString("body", slim.toString()).apply()
         return slim
     }
+    /** The plugin's points per stream id: (total, why) from its app data key viewarr_stream_scores (empty: none). */
+    private suspend fun streamScores(s: Session): Map<Int, Pair<Int, String>> = runCatching {
+        val r = http.get(s.serverUrl.trimEnd('/') + "/api/accounts/users/me/app-data/viewarr_stream_scores/", apiHeaders(s))
+        if (r.code !in 200..299) return@runCatching emptyMap()
+        ((r.body as? JsonObject)?.get("scores") as? JsonObject).orEmpty().mapNotNull { (k, v) ->
+            val a = v as? kotlinx.serialization.json.JsonArray ?: return@mapNotNull null
+            val total = (a.getOrNull(0) as? JsonPrimitive)?.content?.toDoubleOrNull()?.toInt() ?: return@mapNotNull null
+            k.toIntOrNull()?.let { it to (total to ((a.getOrNull(1) as? JsonPrimitive)?.content.orEmpty())) }
+        }.toMap()
+    }.getOrDefault(emptyMap())
+
     /** Provider account id → name (asked once, then kept). */
     private suspend fun providerNames(s: Session): Map<Int, String> = providers ?: results(accounts(s).body)
         .mapNotNull { a -> a.int("id")?.let { id -> id to (a.str("name") ?: "Account $id") } }.toMap()
@@ -420,7 +435,12 @@ class PlaybackViewModel @Inject constructor(
                 if (list.size < 2) _sourceNote.value = "This channel has only one source."
                 pins(s)
                 val pin = pinnedFor(ch.id)
-                val marked = list.map { it.copy(pinned = it.streamId == pin) }
+                // The plugin's points for each stream (Best stream first, like Sonarr's custom format scores): "45 points (FHD +30 · Happy TV +15)".
+                val scores = if (io.github.petebutty.viewarr.data.sync.ServerSports.pluginOrders()) streamScores(s) else emptyMap()
+                val marked = list.map { src ->
+                    val pts = scores[src.streamId]?.let { (t, why) -> "$t points" + if (why.isNotEmpty()) " ($why)" else "" }
+                    src.copy(pinned = src.streamId == pin, quality = if (pts == null) src.quality else listOfNotNull(src.quality, pts).joinToString("  ·  "))
+                }
                 // Best stream first on: the list in that order, the best marked. (One set by hand: Dispatcharr's
                 // order, which has it first.)
                 _sources.value = if (!bestSourceOn || list.size < 2 || pin != null) marked
@@ -498,8 +518,10 @@ class PlaybackViewModel @Inject constructor(
                 }
                 val triedSwap = swapRefused
                 swapRefused = false
+                val warm = swapWarm
+                swapWarm = false
                 // Gap-free refused, then fine once the old one was let go: this provider allows fewer than it says.
-                if (stopThenPlay(src, ch, s, url, playingId, viewers, freesLine = sameProvider || playingFrom == null) && triedSwap && bestSourceOn) learnLimit(s, src.provider)
+                if (stopThenPlay(src, ch, s, url, playingId, viewers, freesLine = sameProvider || playingFrom == null, warm = warm) && triedSwap && bestSourceOn) learnLimit(s, src.provider)
             } finally {
                 switching = false
             }
@@ -529,9 +551,15 @@ class PlaybackViewModel @Inject constructor(
             } == true
             if (!ready || _channel.value?.id != ch.id || _catchup.value != null) {
                 if (next.playerError != null) swapRefused = true
+                // (Only slow, no error: still connected in Dispatcharr, so the next try needn't wait for a line.)
+                swapWarm = next.playerError == null
                 Log.i("Playback", "source ${src.streamId}: gap-free didn't start (${next.playerError?.errorCodeName ?: "not ready in 6 s"})")
                 runCatching { next.release() }; if (pendingPlayer === next) pendingPlayer = null
-                stopInDispatcharr(s, src.hash ?: return false)
+                // Let go in Dispatcharr only when nothing follows: on the same channel the caller goes straight on to
+                // let go first and play this same source, and a stop here left it "stopping", so Dispatcharr refused
+                // it (503) and a working backup counted as failed (2026-12-08, AM9: Golden ready in 5 s, given up at
+                // 6 s, then refused). Left running, the next try finds it already connected.
+                if (_channel.value?.id != ch.id || _catchup.value != null) stopInDispatcharr(s, src.hash ?: return false)
                 return false
             }
             val old = player
@@ -562,11 +590,15 @@ class PlaybackViewModel @Inject constructor(
 
     /** The last gap-free try was refused (not just slow): learnt from only if letting go first then works. */
     private var swapRefused = false
+    /** The last gap-free try was only slow: its source is still connected in Dispatcharr (it holds its own line). */
+    private var swapWarm = false
 
     /** No line to spare: what's playing let go first, then [src] (a second or two of loading). True: it started. */
     private suspend fun stopThenPlay(src: LiveSource, ch: ChannelListItem, s: Session, url: String, playingId: String, viewers: Int,
                                      /** Stopping what's playing frees a line for [src]: the same provider (or not known). */
-                                     freesLine: Boolean = true): Boolean {
+                                     freesLine: Boolean = true,
+                                     /** [src] is already connected in Dispatcharr (a slow gap-free try): no line to wait for. */
+                                     warm: Boolean = false): Boolean {
         val p = player ?: return false
         quietUntil = System.currentTimeMillis() + 25_000
         p.stop()
@@ -583,7 +615,7 @@ class PlaybackViewModel @Inject constructor(
                 // (Not stopped, being another provider's: only the new source's line is waited for.)
                 val gone = !freesLine || runCatching { liveStatus(s, "$playingId") }.getOrNull()
                     ?.let { it.code == 404 || it.body.str("state") in setOf(null, "unknown", "stopped", "stopping", "error") } ?: true
-                if (gone && (linesFree(s, src.provider) ?: 1) >= 1) break
+                if (gone && (warm || (linesFree(s, src.provider) ?: 1) >= 1)) break
                 delay(250)
             }
             true
@@ -756,9 +788,12 @@ class PlaybackViewModel @Inject constructor(
         val names = providerNames(s)
         val status = liveStatus(s, "${ch.uuid}")
         val playing = direct?.takeIf { it.first == ch.id }?.third ?: status.body.int("stream_id").takeIf { status.code in 200..299 }
-        return ids.map { id ->
-            val st = http.get(api(s, "api/channels/streams/$id/"), h).body
-            LiveSource(id, st.str("name") ?: "Stream $id", st.int("m3u_account")?.let { names[it] } ?: "", id == playing, st.str("stream_hash"), qualityOf(st.child("stream_stats")))
+        // (All at once rather than one after another: a channel with several streams waited for each in turn.)
+        return kotlinx.coroutines.coroutineScope {
+            ids.map { id -> async {
+                val st = http.get(api(s, "api/channels/streams/$id/"), h).body
+                LiveSource(id, st.str("name") ?: "Stream $id", st.int("m3u_account")?.let { names[it] } ?: "", id == playing, st.str("stream_hash"), qualityOf(st.child("stream_stats")))
+            } }.awaitAll()
         }
     }
 
@@ -782,7 +817,12 @@ class PlaybackViewModel @Inject constructor(
         Log.i("Playback", "source $streamId reported dead: ${sourceRank.recordFail(sourceKey(s, ch), streamId)} fails in 7 days")
     }
     /** Settings → Live TV → Best stream first. */
-    private val bestSourceOn get() = AppColors.palette.bestSource
+    // App-side stream picking is retired (2026-12-08: Best stream first is the Viewarr plugin's alone, one place, no
+    // competing settings): the TV plays each channel as Dispatcharr orders it, and the plugin does the ordering. Kept
+    // false here so the old picking paths stay off until they're removed.
+    private val bestSourceOn get() = false
+    /** The plugin's Best stream first is running (server orders the streams): the TV's helpers for it may work. */
+    private val pluginOrders get() = io.github.petebutty.viewarr.data.sync.ServerSports.pluginOrders()
     /** A channel's sources as last fetched (server|channel → when, the list): a start within 30 minutes doesn't ask again. */
     private val sourcesCache = HashMap<String, Pair<Long, List<LiveSource>>>()
     private suspend fun cachedSources(s: Session, ch: ChannelListItem): List<LiveSource> {
@@ -817,7 +857,9 @@ class PlaybackViewModel @Inject constructor(
 
     /** The channel shown as loading before its stream is asked for, with the last channel's counts cleared (as start does). */
     private fun showLoading(channel: ChannelListItem) {
-        if (_channel.value?.id != channel.id) { failoverTried.clear(); retried = false; audioRetries = 0; reconnects = 0; playedAt = 0L; _streamSource.value = null; okJob?.cancel() }
+        // (The reconnect ladder and the "keeps ending" count belong to a channel too: one that ran out left the next one
+        // a single try. 2026-12-08.)
+        if (_channel.value?.id != channel.id) { failoverTried.clear(); retried = false; audioRetries = 0; reconnects = 0; playedAt = 0L; _streamSource.value = null; okJob?.cancel(); ladderTries = 0; ladderStart = 0L; endedAt.clear() }
         retryJob?.cancel(); stallJob?.cancel(); rebufferJob?.cancel()
         _channel.value = channel
         _catchup.value = null
@@ -861,8 +903,8 @@ class PlaybackViewModel @Inject constructor(
         val s = session ?: return
         val ch = _channel.value ?: return
         if (s.isDirect || _catchup.value != null) return
-        // (Best stream first off: no record kept of how streams do, and nothing sent to the plugin.)
-        if (!bestSourceOn) return
+        // (Good minutes noted and sent only while the plugin's Best stream first runs: it ranks by what the TVs saw.)
+        if (!pluginOrders) return
         okJob = viewModelScope.launch {
             delay(60_000)
             if (_channel.value?.id != ch.id || _catchup.value != null || _state.value != PlaybackState.Playing) return@launch
@@ -1405,7 +1447,7 @@ class PlaybackViewModel @Inject constructor(
     /** [stereoOnly]: the sound always decoded to plain stereo in the box (Multi-view's extra windows, see tilePlayer). */
     private fun buildPlayer(session: Session, stereoOnly: Boolean = false): ExoPlayer {
         val http = DefaultHttpDataSource.Factory()
-            .setUserAgent("Viewarr/0.7")
+            .setUserAgent(TvTag.exo)
             .setAllowCrossProtocolRedirects(true)
             // (A server that doesn't answer is given up on sooner, so the reconnect ladder can try again: 10 s to
             // connect and 20 s to read sat on a dead connection. Slow providers still get 15 s for their first bytes.)
@@ -1620,12 +1662,16 @@ class PlaybackViewModel @Inject constructor(
         // Someone without Live TV: no channel starts, whichever way it was asked for (zap, numbers, Sports, cards…).
         if (!Access.liveTv) return
         val s = session ?: return
+        // (A catch-up seek still waiting (0.7 s, or the buffer's playlist) belongs to what was playing: it started the
+        // old channel's catch-up over this one. Go live goes through here too. 2026-12-08.)
+        seekJob?.cancel(); seekTarget = null
         livePausedAt = null
         // A note about the last channel's sources ("Switched to …") doesn't belong to this one.
         // (A source switch still running on the channel being left is stopped here: the channel is set before the start
         // that used to stop it, so the switch ran on over the new channel, its errors and stall check ignored meanwhile.)
         if (_channel.value?.id != channel.id) { _sourceNote.value = null; _sources.value = null; switchJob?.cancel() }
         val now = System.currentTimeMillis()
+        val left = _channel.value?.takeIf { it.id != channel.id && _catchup.value == null }
         _channel.value?.takeIf { it.id != channel.id }?.let { justLeft = it.uuid to now }
         // Settings → Remote buttons → Live TV → Channel change delay (0: straight away, as before).
         val wait = AppColors.palette.zapDelayMs
@@ -1642,6 +1688,8 @@ class PlaybackViewModel @Inject constructor(
             _catchup.value = null
             _state.value = PlaybackState.Buffering
             player?.stop()
+            serverTs.nudge()
+            left?.let { releaseLeft(it, s) }
             zapJob = viewModelScope.launch { delay(wait); lastPlayAt = 0L; zapFresh = true; play(channel, s) }
             return
         }
@@ -1654,6 +1702,10 @@ class PlaybackViewModel @Inject constructor(
         if (bestHere) useRememberedSource(channel, s)
         else if (fresh && direct?.first == channel.id) { direct = null; directProvider = null }
         if (fresh && !s.isDirect && bestHere) startOnBest(channel, s, leaving) else startLive(channel, s)
+        // (A source played directly is let go by startOnBest; the channel's own stream here.)
+        if (leaving == null) left?.let { releaseLeft(it, s) }
+        // The plugin's buffer of the old channel: let go now, not at the loop's next look.
+        if (left != null) serverTs.nudge()
         viewModelScope.launch { runCatching { remoteStore.setLastChannel(channel.id) } }
         // Also per source, so switching back to a saved source carries on with its channel.
         runCatching { guide.rememberChannel(channel.id) }
@@ -1662,6 +1714,55 @@ class PlaybackViewModel @Inject constructor(
     }
     /** The zap wait over: the channel it settled on is still a fresh one. */
     private var zapFresh = false
+
+    /**
+     * The channel just left, let go on the server at once when this TV was its only viewer. 2026-12-07: timed on the
+     * AM9, Viewarr's old connection stayed open on Dispatcharr for 5–6 s after each change, holding the provider's
+     * line (another app's closed in 1–2 s). Only with the plugin's Best stream first running, and
+     * only for admin users (liveStatus / stopInDispatcharr check). Never when anyone else is on it: another TV, a
+     * recording or the plugin's timeshift buffer is a second client, and a lone client that isn't Viewarr is left too.
+     */
+    private fun releaseLeft(old: ChannelListItem, s: Session) {
+        // (With the plugin's Best stream first running: the server is in charge of the streams, this only frees the
+        // line of a channel nobody else is on.)
+        if (s.isDirect || !pluginOrders || old.uuid.isBlank()) return
+        viewModelScope.launch {
+            // The plugin's timeshift buffer (its own client) is let go by the plugin as this TV tells it (nudge): looked
+            // at again for up to 3 s while it goes, never stopped from here (the plugin would count that as a failure).
+            for (look in 0..3) {
+                if (look > 0) delay(1_000)
+                val r = runCatching { liveStatus(s, old.uuid) }.getOrNull()?.takeIf { it.code in 200..299 } ?: return@launch
+                // (Back on it meanwhile: keep it.)
+                if (_channel.value?.id == old.id) return@launch
+                val agents = r.body.array("clients").map { c -> c.str("user_agent").orEmpty() }
+                if (agents.isEmpty()) return@launch
+                val others = agents.filter { it != "Viewarr-Timeshift" }
+                // (Only this TV's own stream, by its tag: another Viewarr TV on the channel is a viewer too.)
+                if (others.size != 1 || !TvTag.mine(others[0])) return@launch
+                if (others.size < agents.size) continue
+                Log.i("Playback", "channel ${old.id}: let go on the server (this TV was its only viewer)")
+                stopInDispatcharr(s, old.uuid)
+                return@launch
+            }
+        }
+    }
+
+    /**
+     * The sources of the channels either side of the one playing, looked up ahead (kept 30 minutes), so the next
+     * channel change doesn't wait for them (up to 3 s on a cold start). HomeState calls it after a change.
+     */
+    fun warmSources(channels: List<ChannelListItem>) {
+        val s = session ?: return
+        if (s.isDirect || !bestSourceOn || !Access.liveTv) return
+        viewModelScope.launch {
+            delay(4_000) // (after the new channel's own start, not competing with it)
+            for (ch in channels.distinctBy { it.id }) {
+                val k = sourceKey(s, ch)
+                if (sourcesCache[k]?.let { System.currentTimeMillis() - it.first < 25 * 60_000L } == true) continue
+                runCatching { cachedSources(s, ch) }
+            }
+        }
+    }
     /** The stream asked for, with the start's own watch (nothing at all in 10 s: the next source, or mpv). */
     private fun startLive(channel: ChannelListItem, s: Session) {
         start(channel, null, s, liveUrl(s, channel))
@@ -1756,7 +1857,7 @@ class PlaybackViewModel @Inject constructor(
         retryJob?.cancel(); rebufferJob?.cancel()
         if (_channel.value?.id != channel.id || program != null) switchJob?.cancel()
         if (direct?.first != channel.id) { direct = null; directProvider = null }
-        if (_channel.value?.id != channel.id || _catchup.value != program) { retried = false; audioRetries = 0; reconnects = 0; playedAt = 0L; _streamSource.value = null; okJob?.cancel() }
+        if (_channel.value?.id != channel.id || _catchup.value != program) { retried = false; audioRetries = 0; reconnects = 0; playedAt = 0L; _streamSource.value = null; okJob?.cancel(); ladderTries = 0; ladderStart = 0L; endedAt.clear() }
         _channel.value = channel
         _catchup.value = program
         onBuffer = item != null // (the server's buffer: ServerTimeshift)

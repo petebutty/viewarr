@@ -261,7 +261,12 @@ private fun TeachButtonDialog(
                         code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER || code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER ->
                             if (current != null) onRemove() else note = "OK, Back, the arrows and the numbers can't be used. Press another button."
                         io.github.petebutty.viewarr.ui.common.RemoteKeys.isProtected(code) -> note = "That button is needed for moving around (or by the TV). Try another one."
-                        io.github.petebutty.viewarr.ui.common.RemoteKeys.isCore(code) -> note = "Play / pause and the channel buttons keep their own jobs. Try a spare button, like a colour one."
+                        io.github.petebutty.viewarr.ui.common.RemoteKeys.isCore(code) -> {
+                            val job = io.github.petebutty.viewarr.ui.common.RemoteKeys.coreJob(code)
+                            val btn = io.github.petebutty.viewarr.ui.common.RemoteKeys.buttonName(code)
+                            note = if (job.equals(name, ignoreCase = true)) "$btn already does $name, so there's nothing to set."
+                            else "$btn keeps its own job ($job). Try a spare button, like a colour one."
+                        }
                         code == search -> note = "That button opens search (Remote buttons → Other buttons → Search button). Choose another, or change the search button first."
                         code == current -> onCancel()
                         takenBy(code) != null && confirm != code -> { confirm = code; note = "${io.github.petebutty.viewarr.ui.common.RemoteKeys.buttonName(code)} is the extra button for ${takenBy(code)}. Press it again to use it for $name instead." }
@@ -307,7 +312,7 @@ private fun LearnButtonDialog(onKey: (Int) -> Unit, onCancel: () -> Unit) {
                     val code = e.nativeKeyEvent.keyCode
                     when {
                         code == android.view.KeyEvent.KEYCODE_BACK -> onCancel()
-                        io.github.petebutty.viewarr.ui.common.RemoteKeys.isCore(code) -> note = "Play / pause and the channel buttons keep their own jobs. Try another one."
+                        io.github.petebutty.viewarr.ui.common.RemoteKeys.isCore(code) -> note = "${io.github.petebutty.viewarr.ui.common.RemoteKeys.buttonName(code)} keeps its own job (${io.github.petebutty.viewarr.ui.common.RemoteKeys.coreJob(code)}). Try another one."
                         code in reserved || io.github.petebutty.viewarr.ui.common.RemoteKeys.isProtected(code) -> note = "That button is needed for moving around. Try another one."
                         else -> onKey(code)
                     }

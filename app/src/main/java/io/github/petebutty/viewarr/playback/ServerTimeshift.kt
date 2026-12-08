@@ -22,6 +22,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -76,6 +77,11 @@ class ServerTimeshift(private val http: HttpJson) {
     private var loop: Job? = null
     private var readAt = 0L
 
+    /** [nudge]: the loop looks now rather than at its next quarter second. */
+    private val kick = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    /** The channel just changed: the server is told at once, so its buffer of the old one lets go straight away. */
+    fun nudge() { kick.trySend(Unit) }
+
     /** Starts the background loop (once): every second it compares what [want] says with what was last asked. */
     fun attach(scope: CoroutineScope, want: () -> Want?) {
         if (loop?.isActive == true) return
@@ -83,7 +89,7 @@ class ServerTimeshift(private val http: HttpJson) {
             while (isActive) {
                 // (Four looks a second: leaving a channel is told to the server within a quarter of a second, so its
                 // buffer lets go of the provider's line before the next channel needs it. Nothing is sent unless due.)
-                delay(250)
+                withTimeoutOrNull(250) { kick.receive() }
                 runCatching { step(want()) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Log.w(TAG, "step failed: ${it.message}") }
             }
         }
@@ -113,7 +119,15 @@ class ServerTimeshift(private val http: HttpJson) {
         // While waiting for the buffer to be ready: the reply every second (the plugin answers within a second or two).
         val waiting = asked != null && buffer == null && now - askedAt < READY_WAIT_MS
         if (due) {
-            if (!write(want.session, want.key)) return
+            // (A failed write waits 5 s before the next try, and 12 in a row give up for 10 minutes like no answer does:
+            // it was tried again four times a second with no end. 2026-12-08.)
+            if (now < writeRetryAt) return
+            if (!write(want.session, want.key)) {
+                writeRetryAt = now + 5_000
+                if (++writeFails >= 12) { Log.i(TAG, "couldn't write the request 12 times: timeshift from the server isn't available for 10 minutes"); absentUntil = now + 10 * 60_000L; writeFails = 0; asked = null; buffer = null }
+                return
+            }
+            writeFails = 0
             if (asked == null) Log.i(TAG, "asked for a buffer of ${want.key}")
             asked = want; askedAt = now
         }
@@ -139,6 +153,8 @@ class ServerTimeshift(private val http: HttpJson) {
     }
 
     private var unanswered = 0
+    private var writeFails = 0
+    private var writeRetryAt = 0L
 
     private suspend fun read(want: Want, firstAsk: Boolean) {
         val r = runCatching { http.get(appData(want.session, REPLY_KEY), headers(want.session)) }.getOrNull() ?: return

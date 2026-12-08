@@ -1,9 +1,9 @@
-# Shown once, the first time a new version opens (not on a fresh install). Written by tools/changelog.py
-# from the release notes. Lines starting with "- " are the points; the first other line is the heading.
-# hand-written for 0.30.10
-Viewarr 0.30.10 and Previewarr 0.30.10: multi-view links, steadier multi-view, and more sports.
-- Multi-view links: open multi-view with chosen channels, or add one, from ADB, a web page or Home Assistant
-- Multi-view keeps to your Dispatcharr stream limit, and windows reconnect by themselves
-- Sound fix: the right window's sound in multi-view, and no silent windows after a reconnect
-- Follow boxing, darts, snooker and more in Sports, from your own TV guide
-- Trailer buttons: one highlight, Up and Down go back to the card, fullscreen keeps the sound
+# Shown once, the first time a new version opens (not on a fresh install). Lines starting with "- " are the points;
+# the first other line is the heading.
+# hand-written for 0.30.11
+Viewarr 0.30.11: Looks, a faster TV guide and quicker channel changes.
+- Looks: 16 ready-made colour looks, save and share your own, and a Night look (Settings → Appearance → Looks)
+- Every colour in every place, and a Border colour setting
+- The TV guide draws and scrolls with about a third less work
+- Channel changes start quicker, and backup sources work again
+- Plugin settings are picked from lists instead of typed

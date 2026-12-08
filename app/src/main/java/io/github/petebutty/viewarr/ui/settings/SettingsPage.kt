@@ -125,6 +125,13 @@ object SettingsLayout {
 }
 
 /** One section of a settings page: its name, a line about it, and its settings. */
+/** Each Settings page's last place: its title → (section, row title or null for the section itself). Kept while the app runs. */
+object SettingsPlace {
+    val last = HashMap<String, Pair<String, String?>>()
+    /** The Settings menu's last page (Previewarr's list of pages). */
+    var menu: String? = null
+}
+
 class SettingCategory(
     val name: String, val blurb: String, val items: List<SettingItem>,
     /** The finer settings: listed under "Customise" on the page, closed until opened (SettingsFold). */
@@ -194,6 +201,11 @@ fun SettingsPage(
         io.github.petebutty.viewarr.ui.mobile.CategoriesPage(title, allCategories, onBack, onReset, resetLabel)
         return
     }
+    // Where you were on this page last time (section and row), when nothing else says where to open: coming back from
+    // a pop-up, a screen of its own or Settings closed and opened again lands there, not at the top (2026-12-08).
+    val placed = remember(title) { if (startSection == null && startItem == null) SettingsPlace.last[title] else null }
+    @Suppress("NAME_SHADOWING") val startSection = startSection ?: placed?.first
+    @Suppress("NAME_SHADOWING") val startItem = startItem ?: placed?.second
     // "Customise": the finer sections, closed until opened (opened straight away when Search settings lands in one).
     val foldable = allCategories.any { it.more } && allCategories.any { !it.more }
     LaunchedEffect(Unit) { if (startSection != null && allCategories.any { it.more && it.name == startSection }) SettingsFold.open[title] = true }
@@ -235,7 +247,7 @@ fun SettingsPage(
         val wanted = refocus ?: return@LaunchedEffect
         val found = currentKeys.indexOf(wanted)
         val idx = if (found >= 0) found else refocusAt.coerceAtMost(currentKeys.lastIndex)
-        if (idx < 0) return@LaunchedEffect
+        if (idx < 0) { refocus = null; return@LaunchedEffect }
         val t = currentKeys[idx]
         val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == idx }
         if (!visible) runCatching { listState.scrollToItem((idx - 2).coerceAtLeast(0)) }
@@ -283,6 +295,8 @@ fun SettingsPage(
         choosingKey?.let { refocusAt = choosingAt; refocus = it }
         choosing = null
     }
+    // (While focus is on its way back to a row, a category catching it for a moment, as when a look redraws the whole
+    // page, doesn't switch the page to that category: picking a built-in look landed on Customise, 2026-12-08.)
     // A reorderable row's hold-OK options (its title).
     var menuFor by remember { mutableStateOf<String?>(null) }
     // (While a row is carried, Back puts it down: Modifier.reorderable takes the press; this never leaves the page then.)
@@ -341,7 +355,7 @@ fun SettingsPage(
                         modifier = Modifier
                             .focusRequester(catFocus[i])
                             .focusProperties { canFocus = choosing == null }
-                            .onFocusChanged { if (it.isFocused) { categoryName = categories[i].name; lastRow = null } }
+                            .onFocusChanged { if (it.isFocused && refocus == null && choosing == null) { categoryName = categories[i].name; lastRow = null; SettingsPlace.last[title] = categories[i].name to null } }
                             // Right: the category's first setting (not the one nearest on screen). Left: back to the
                             // Settings list (it did nothing: the page keeps the remote inside it).
                             .leftGoesBack(onBack)
@@ -419,7 +433,7 @@ fun SettingsPage(
                                 pageScope.launch { kotlinx.coroutines.delay(1_500); moveAnchor = null }
                                 refocus = keys[index]
                             },
-                            onFocused = { lastRow = keys[index]; lastRowAt = index; lastRowIn = c.name },
+                            onFocused = { lastRow = keys[index]; lastRowAt = index; lastRowIn = c.name; SettingsPlace.last[title] = c.name to item.title },
                         ) {
                             if (moving == item.title) moving = null
                             else if (item.locked != null) Unit

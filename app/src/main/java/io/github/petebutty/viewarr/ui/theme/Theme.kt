@@ -26,7 +26,10 @@ data class Palette(val main: Color, val highlight: Color, val transparency: Floa
     /** Small display / behaviour options (UiOpts names → chosen index; 0 = the default). */ val opts: Map<String, Int> = emptyMap(),
     /** The highlighted item's colour when it isn't the accent (Previewarr's Live TV colours; null: the accent). */ val selection: Color? = null) {
     fun shows(part: String) = part !in titleHidden
-    fun opt(name: String) = opts[name] ?: UiOpts.defaults[name] ?: 0
+    fun opt(name: String) = opts[name] ?: legacyOpt(name) ?: UiOpts.defaults[name] ?: 0
+    /** A setting kept under an older name: Seek-bar previews was "seek_previews" (0/1 server's, 2 Off) until 2026-12-08. */
+    private fun legacyOpt(name: String): Int? =
+        if (name == UiOpts.SEEK_PREVIEWS) opts["seek_previews"]?.let { if (it == 2) 1 else 0 } else null
     /** What darkens a wallpaper / artwork: the background colour (a wash of the theme over the picture), or plain
      *  black so the picture keeps its own colours (Settings → Appearance → Wallpaper shade; 2026-11-17: the
      *  theme and the wallpaper were fighting). */
@@ -61,8 +64,9 @@ data class Palette(val main: Color, val highlight: Color, val transparency: Floa
     val channelLogos get() = opt(UiOpts.CHANNEL_LOGOS) == 0
     val sourceBadges get() = opt(UiOpts.BADGE_SOURCE) == 0
     val progressBadges get() = opt(UiOpts.BADGE_PROGRESS) == 0
-    val serverPreviews get() = opt(UiOpts.SEEK_PREVIEWS) != 2
-    val boxPreviews get() = opt(UiOpts.SEEK_PREVIEWS) == 0 && !lowMemory
+    /** Seek-bar previews: the server's own only (2026-12-08: the box no longer makes its own, which read the film a
+     *  second time and held a decoder). */
+    val serverPreviews get() = opt(UiOpts.SEEK_PREVIEWS) == 0
     /** Settings → Appearance → Info bar size / Preview cards. */
     // (On a touch screen both are drawn bigger, finger-sized: TouchScreen.controls. A TV: unchanged.)
     // (2026-12-01: every size a step down. Small (0.72) was still big, so Normal sits below it; Large and Extra large
@@ -183,8 +187,32 @@ object LiveColours {
         "Teal" to Color(0xFF2E9E91), "Lilac" to Color(0xFFA47ED8), "Green" to Color(0xFF3E9E66), "Amber" to Color(0xFFD9A93A),
         "Rose" to Color(0xFFD9566C), "Bright cyan" to Color(0xFF20C6E8),
     )
-    /** Null: the same as the accent. */
-    val selections: List<Pair<String, Color?>> = listOf("Same as highlight" to null, "Soft white" to Color(0xFFE6E8EC)) + accents
+    /**
+     * [list] with every background and highlight colour it doesn't have yet added at its end (2026-12-08: "All places
+     * that can change colour should have all colours available"), so a saved place still means the same colour. A
+     * name already taken gets "(dark)" for a background colour, "(bright)" for a highlight colour.
+     */
+    fun withAll(list: List<Pair<String, Color?>>): List<Pair<String, Color?>> {
+        val names = list.map { it.first }.toMutableSet()
+        val shades = list.mapNotNull { it.second }.toMutableSet()
+        val extra = ArrayList<Pair<String, Color?>>()
+        for ((n, c, kind) in backgrounds.map { Triple(it.first, it.second, "dark") } + accents.map { Triple(it.first, it.second, "bright") }) {
+            if (!shades.add(c)) continue
+            val name = if (n in names) "$n ($kind)" else n
+            names += name; extra += name to c
+        }
+        return list + extra
+    }
+    /** Border colour's choices: "As now" (null), your highlight colour (null too: AppColors.Accent), then every colour. */
+    val borderColours: List<Pair<String, Color?>> by lazy { listOf<Pair<String, Color?>>("As now" to null, "Your highlight colour" to null) + withAll(listOf("White" to Color.White, "Black" to Color.Black)) }
+    /** Every colour, for a list that starts with its own few (Highlighted progress colour): after those, at place 5 on. */
+    val extraColours: List<Pair<String, Color>> by lazy { withAll(listOf("White" to Color.White, "Black" to Color.Black)).drop(2).map { it.first to it.second!! } }
+    /** Background colour's choices (UiOpts.LIVE_BG): the backgrounds, then every other colour. */
+    val backgroundChoices: List<Pair<String, Color>> by lazy { withAll(backgrounds).map { it.first to it.second!! } }
+    /** Highlight colour's choices (UiOpts.LIVE_ACCENT): the highlight colours, then every other colour. */
+    val accentChoices: List<Pair<String, Color>> by lazy { withAll(accents).map { it.first to it.second!! } }
+    /** Null: the same as the accent. (Selection colour, the guide's time line and progress bars: every colour.) */
+    val selections: List<Pair<String, Color?>> by lazy { withAll(listOf("Same as highlight" to null, "Soft white" to Color(0xFFE6E8EC)) + accents) }
     /**
      * The guide's details box (Customise guide → Details box colour): every background and highlight colour above.
      * Null: the shade of the guide's programmes. (A name both lists have gets "(highlight)" on the second.)
@@ -214,7 +242,10 @@ object LiveColours {
  * time line, progress bars) take [LiveColours.selections]; names a short list of whites ([texts]).
  */
 object GuideColours {
-    val texts: List<Pair<String, Color>> = listOf("White" to Color.White, "Soft white" to Color(0xFFE6E8EC), "Light grey" to Color(0xFFC4C8D0), "Warm white" to Color(0xFFF3E9D8))
+    // (The whites first, as before, then every other colour: 2026-12-08.)
+    val texts: List<Pair<String, Color>> by lazy {
+        LiveColours.withAll(listOf("White" to Color.White, "Soft white" to Color(0xFFE6E8EC), "Light grey" to Color(0xFFC4C8D0), "Warm white" to Color(0xFFF3E9D8))).map { it.first to it.second!! }
+    }
     private val p get() = AppColors.palette
     fun surface(index: Int): Color? {
         val c = LiveColours.boxes.getOrNull(index)?.second ?: return null
@@ -231,12 +262,34 @@ object GuideColours {
     val text get() = texts.getOrNull(p.opt(UiOpts.GUIDE_TEXT_COLOUR))?.second ?: Color.White
 }
 
+/**
+ * One order for every colour list (2026-12-08: "Make all colours the same order for every place"): greys and
+ * blacks first (dark to light), then round the colour wheel (red, orange, yellow, green, teal, blue, purple, pink),
+ * darker before brighter within each. Only what's shown is sorted: each list keeps its saved places (UiOpts store a
+ * place in the original list), so nobody's choice changes.
+ */
+object ColourOrder {
+    private fun key(c: Color): Triple<Int, Int, Float> {
+        val r = c.red; val g = c.green; val b = c.blue
+        val max = maxOf(r, g, b); val min = minOf(r, g, b); val light = (max + min) / 2f
+        val sat = if (max == min) 0f else (max - min) / (1f - kotlin.math.abs(2 * light - 1)).coerceAtLeast(0.0001f)
+        // (Greys: hardly any colour, or pale and only faintly coloured: Warm grey, Silver.)
+        if (sat < 0.12f || max - min < 0.04f || (light > 0.6f && sat < 0.25f)) return Triple(0, 0, light)
+        val d = max - min
+        val h = when (max) { r -> ((g - b) / d).mod(6f); g -> (b - r) / d + 2; else -> (r - g) / d + 4 } * 60f
+        // (In twelve 30° steps, red at 0; a reddish pink wraps round to the end, after the purples.)
+        return Triple(1, ((h + 15f) / 30f).toInt() % 12, light)
+    }
+    val comparator: Comparator<Color> = compareBy<Color>({ key(it).first }, { key(it).second }, { key(it).third })
+}
+
 data class ThemePreset(val name: String, val main: Color, val highlight: Color)
 
 /** Pastel tints for the glass (Settings → Appearance → Glass colour); the first is plain. */
 // Deep, rich colours: mixed into the dark glass they read as clearly different tints (pale pastels all came out
 // as much the same grey).
-val GlassTints: List<Pair<String, Color?>> = listOf(
+val GlassTints: List<Pair<String, Color?>> = run {
+    val first = listOf<Pair<String, Color?>>(
     "Plain" to null,
     "Midnight blue" to Color(0xFF1E3A8A),
     "Ocean" to Color(0xFF1E6FB8),
@@ -250,7 +303,13 @@ val GlassTints: List<Pair<String, Color?>> = listOf(
     "Amber" to Color(0xFFC2700C),
     "Bronze" to Color(0xFF8A6A3B),
     "Slate" to Color(0xFF475569),
-)
+    )
+    // Then every background and highlight colour the guide's colours offer (2026-12-08: "Info bar needs all colours"),
+    // after the first ones so a saved choice keeps its place; a name already taken gets "(dark)" or "(bright)".
+    val taken = first.map { it.first }.toMutableSet()
+    fun named(n: String, kind: String) = (if (n in taken) "$n ($kind)" else n).also { taken += it }
+    first + LiveColours.backgrounds.map { (n, c) -> named(n, "dark") to c } + LiveColours.accents.map { (n, c) -> named(n, "bright") to c }
+}
 
 val ThemePresets = listOf(
     // The one theme for now: Viewarr's charcoal glass with the orange highlight (the rest of the look is set with it:
@@ -410,7 +469,7 @@ object UiOpts {
     const val EVENT_ONLY_LISTED = "event_only_listed"
     /** Lists following the highlight: instant (no trail when going fast) or a smooth slide. */
     const val LIST_SCROLL = "list_scroll"
-    /** Up / Down (and Channel + / −) while watching live TV: change channel, or browse in the info bar (OK changes, or on stopping). */
+    /** Up / Down while watching live TV: change channel, or browse in the info bar (OK changes, or on stopping). Channel + / − always change. */
     const val LIVE_UPDOWN = "live_updown"
     /** Live TV controls → Down: the Recent channels row, or nothing. */
     const val INFOBAR_RECENT = "infobar_recent"
@@ -454,6 +513,8 @@ object UiOpts {
     const val PANEL_SEE = "panel_see"
     /** The Customise panels' own colour (LiveColours.boxes; 0: the background, with the glass colour through it). */
     const val PANEL_COLOUR = "panel_colour"
+    /** Border colour (2026-12-08): every floating panel's edge. 0 as each panel had it, 1 your highlight colour, then every colour (LiveColours.borderColours). */
+    const val BORDER_COLOUR = "border_colour"
     const val BANNER_BORDER = "banner_border"
     const val CLOCK = "clock"
     /** The time on the info bar's top row (live TV, its controls, and films): Settings → Appearance → Info bar. */
@@ -557,7 +618,7 @@ object UiOpts {
     const val CHLIST_WIDTH = "chlist_width"
     /** Live TV info bar: the stream's provider (Dispatcharr's account for the stream playing, e.g. a backup). */
     const val BANNER_SOURCE = "banner_source"
-    const val SEEK_PREVIEWS = "seek_previews"
+    const val SEEK_PREVIEWS = "seek_previews_server"
     const val CONTROLS_TIME = "controls_time"
     const val CONTROLS_SIZE = "controls_size"
     const val UP_NEXT = "up_next"
@@ -655,7 +716,8 @@ object UiOpts {
         TUNNEL to listOf("Off", "Live TV", "Movies & shows", "Both"),
         POPUP_SEE to (0..10).map { "${it * 10}%" },
         PANEL_SEE to (0..8).map { "${it * 10}%" },
-        BANNER_BORDER to listOf("On", "Off"),
+        // (Thick and Extra thick added after Off, 2026-12-08, so a saved On / Off keeps its place.)
+        BANNER_BORDER to listOf("Thin", "Off", "Thick", "Extra thick"),
         CLOCK to listOf("Off", "On"),
         INFOBAR_CLOCK to listOf("Off", "On"),
         BADGE_SOURCE to listOf("On", "Off"),
@@ -706,11 +768,12 @@ object UiOpts {
         CURATED_HOME to listOf("Main rows only (8)", "Every row"),
         STREAM_SIGNAL to listOf("Off", "On"),
         HIGHLIGHT_STRENGTH to listOf("Off") + (10..80 step 10).map { "$it%" },
-        CHLIST_PROGRESS_COLOUR to listOf("White", "Black", "Grey", "Your highlight colour", "Dark highlight"),
+        // (Then every colour, 2026-12-08: ChannelList reads 5 on as LiveColours.extraColours.)
+        CHLIST_PROGRESS_COLOUR to listOf("White", "Black", "Grey", "Your highlight colour", "Dark highlight") + LiveColours.extraColours.map { it.first },
         BANNER_SOURCE to listOf("On", "Off"),
         BUTTON_HINTS to listOf("First few times", "Always", "Off"),
         AGE_RATING to listOf("UK (BBFC: U, PG, 12A, 15, 18)", "US (MPA: G, PG, PG-13, R · TV-14, TV-MA)"),
-        SEEK_PREVIEWS to listOf("Server's, else the box makes them", "Server's only", "Off"),
+        SEEK_PREVIEWS to listOf("On", "Off"),
         CONTROLS_TIME to listOf("4 seconds", "3 seconds", "6 seconds", "10 seconds"),
         CONTROLS_SIZE to listOf("Medium", "Small", "Large"),
         UP_NEXT to listOf("20 seconds", "10 seconds", "30 seconds", "60 seconds"),

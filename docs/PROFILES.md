@@ -79,7 +79,7 @@ Viewarr keeps a copy of its setup on your Dispatcharr server, for your user: you
 - Sign in to the same Dispatcharr user on another TV, or after a reinstall, and Viewarr offers to restore it all (**Restore your Viewarr setup?**). Choose **Not now** to keep the TV's own settings.
 - TVs with it switched on pick up each other's changes when they start.
 - Sign-ins are encrypted on the TV before they're saved, so the server never sees them in plain form.
-- Settings that depend on the box (surround sound, frame rate, decoding, picture size, buffer) stay on each TV.
+- Settings that depend on the box (surround sound, frame rate, decoding, picture size, Overscan correction, buffer) stay on each TV. *(Overscan correction: 0.30.11 and later.)*
 
 Turn it off, or leave sign-ins out, in **Settings → Backup & sync** (**Save settings to Dispatcharr**, **Include sign-ins**).
 

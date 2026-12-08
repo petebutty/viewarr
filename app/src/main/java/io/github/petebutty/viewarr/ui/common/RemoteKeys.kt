@@ -53,6 +53,14 @@ object RemoteKeys {
         android.view.KeyEvent.KEYCODE_CHANNEL_UP, android.view.KeyEvent.KEYCODE_CHANNEL_DOWN,
     )
 
+    /** The job a core button already has, as the teachable list names it ("Channel up"), or null. */
+    fun coreJob(code: Int): String? = when (code) {
+        android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, android.view.KeyEvent.KEYCODE_MEDIA_PLAY, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> "Play / pause"
+        android.view.KeyEvent.KEYCODE_CHANNEL_UP -> "Channel up"
+        android.view.KeyEvent.KEYCODE_CHANNEL_DOWN -> "Channel down"
+        else -> null
+    }
+
     /** Never taught: needed to move around and get out (or kept by the TV itself), and the number keys (channels). */
     fun isProtected(code: Int): Boolean = code in setOf(
         android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN,

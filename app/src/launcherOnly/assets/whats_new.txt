@@ -1,9 +1,9 @@
 # Shown once, the first time a new version opens (not on a fresh install). Lines starting with "- " are the points;
 # the first other line is the heading.
-# hand-written for 0.30.8
-Previewarr 0.30.8: a lighter TV guide and a reworked Multi-view.
-- Scrolling a big TV guide keeps up much better
-- Multi-view: no empty window, OK enlarges a window, Back makes it full screen
-- Multi-view: names fade after a few seconds, one press between windows, smoother picture
-- Live TV follows Surround passthrough, as films do
-- Live TV opens: the TV guide or your last channel (Settings → Live TV)
+# hand-written for 0.30.11
+Previewarr 0.30.11: Looks, Trending and What's new, and a faster TV guide.
+- Trending and What's new tiles on the home screen
+- Looks: 16 ready-made colour looks, save and share your own, and a Night look (Settings → Appearance → Looks)
+- The TV guide draws and scrolls with about a third less work
+- Channel changes start quicker, and backup sources work again
+- Plugin settings are picked from lists instead of typed

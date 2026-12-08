@@ -175,12 +175,19 @@ class ServerSports @Inject constructor(
         const val F_WATCH = "watch_sync"
         const val F_TIMESHIFT = "timeshift"
         const val F_BACKUPS = "backups"
+        const val F_ORDER = "stream_order"
 
         /** [fn] is switched off in the running plugin: hide it, and do none of it on this TV. */
         fun offInPlugin(fn: String): Boolean = pluginAlive && latest?.functions?.get(fn) == false
 
         /** [fn] is there on this TV: the plugin runs it, or there's no plugin (this TV's own fallback, where one exists). */
         fun available(fn: String): Boolean = !offInPlugin(fn)
+
+        /**
+         * The plugin's Best stream first is running (2026-12-08: one place for it, the plugin): it orders every channel's
+         * streams on the server by the admin's choices, so this TV plays channels as normal and picks no stream itself.
+         */
+        fun pluginOrders(): Boolean = pluginAlive && latest?.functions?.get(F_ORDER) == true
 
         private fun functionsOf(o: JsonObject): Map<String, Boolean> =
             (o["functions"] as? JsonObject).orEmpty().mapNotNull { (k, v) -> (v as? JsonPrimitive)?.booleanOrNull?.let { k to it } }.toMap()

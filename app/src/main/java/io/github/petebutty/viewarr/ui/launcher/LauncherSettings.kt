@@ -152,7 +152,8 @@ private fun LauncherSettingsBody(session: Session?, onSignOut: () -> Unit, miniU
     val resume = remember { SettingsJump.resume.also { SettingsJump.resume = null } }
     var open by remember { mutableStateOf<String?>(resume?.first) }
     var start by remember { mutableStateOf<Pair<String, String>?>(resume?.second) }
-    var returnTo by remember { mutableStateOf<String?>(resume?.first) }
+    // (Opening Settings again: on the page used last, not the top. 2026-12-08.)
+    var returnTo by remember { mutableStateOf<String?>(resume?.first ?: io.github.petebutty.viewarr.ui.settings.SettingsPlace.menu) }
     // A row on a menu's page that opened a screen of its own (Sports from Live TV, About from System…): the page it
     // is on and the row, which Back from that screen returns to.
     var cameFrom by remember { mutableStateOf<Pair<String, Pair<String, String>?>?>(null) }
@@ -220,7 +221,7 @@ private fun LauncherSettingsBody(session: Session?, onSignOut: () -> Unit, miniU
             Spacer(Modifier.height(14.dp))
             Column(Modifier.offset(x = (-10).dp, y = (-10).dp).verticalScroll(rememberScrollState()).padding(start = 10.dp, end = 10.dp, top = 10.dp).padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 entries.forEach { e ->
-                    MenuItem(text = e.title, selected = false, onClick = { returnTo = e.key; open = e.key },
+                    MenuItem(text = e.title, selected = false, onClick = { returnTo = e.key; open = e.key; io.github.petebutty.viewarr.ui.settings.SettingsPlace.menu = e.key },
                         modifier = Modifier.focusRequester(req(e.key)).onFocusChanged { if (it.isFocused) about = e.about })
                 }
             }

@@ -51,7 +51,7 @@ Title pages only fetch what you've switched on: anything off in **Settings → A
 If you sign in with Dispatcharr, Viewarr can keep a copy of its setup on your Dispatcharr server, for your user: your services, home rows, appearance, playback and remote settings. This is how a new TV, or a reinstall, can restore everything.
 
 - **Sign-ins are encrypted on the TV** before they're saved, with a key made from your Dispatcharr API key. Your Dispatcharr server only ever stores them encrypted.
-- Settings that depend on the box (surround sound, frame rate, decoding) stay on each TV.
+- Settings that depend on the box (surround sound, frame rate, decoding, Overscan correction) stay on each TV.
 - A few earlier versions are kept too (up to 12, in the same place on your Dispatcharr user), so you can go back. They hold the same things as the main copy, with sign-ins still encrypted.
 - Backups you make on the Viewarr plugin (admins) are kept by the plugin on your Dispatcharr server until you delete them, with sign-ins encrypted the same way.
 - Turn it off, or leave sign-ins out, in **Settings → Backup & sync**. **Restore from Dispatcharr** there lets you pick a version.

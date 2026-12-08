@@ -44,7 +44,7 @@ import io.github.petebutty.viewarr.ui.settings.UiOptsViewModel
 @Composable
 fun rememberFilmThumbs(stream: VodStream): SeekThumbs? {
     val p = AppColors.palette
-    val thumbs = remember(stream) { SeekThumbs.forStream(stream.url, stream.headers, stream.thumbs.takeIf { p.serverPreviews }, stream.boxPreviews && p.boxPreviews) }
+    val thumbs = remember(stream) { SeekThumbs.forStream(stream.thumbs.takeIf { p.serverPreviews }) }
     DisposableEffect(thumbs) { onDispose { thumbs?.close() } }
     return thumbs
 }

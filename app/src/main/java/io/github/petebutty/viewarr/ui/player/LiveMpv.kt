@@ -54,7 +54,7 @@ fun LiveMpvPicture(url: String, apiKey: String?, onStarted: () -> Unit, onFailed
             opt("cache", "yes")
             opt("demuxer-max-bytes", "32MiB")
             opt("demuxer-max-back-bytes", "8MiB")
-            opt("user-agent", "Viewarr/0.9")
+            opt("user-agent", io.github.petebutty.viewarr.playback.TvTag.mpv)
             // (Optional for Dispatcharr's proxy, but attributes the stream to this user, as the built-in player does.)
             if (!apiKey.isNullOrEmpty()) opt("http-header-fields", "X-API-Key: $apiKey")
             opt("deinterlace", "auto")

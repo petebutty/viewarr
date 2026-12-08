@@ -16,6 +16,9 @@ class TvApp : Application(), ImageLoaderFactory {
         // (2026-11-19, the first build with the house sync).
         io.github.petebutty.viewarr.data.sync.WatchSource.known
         WeakBox.init(this)
+        // Settings → Appearance → Looks → Night look: on and off by the clock.
+        io.github.petebutty.viewarr.data.settings.Looks.start(this)
+        io.github.petebutty.viewarr.ui.media.ContinueRemoved.init(this)
         // The TV guide kept fresh while the app is closed (early in the morning, or when it's over a day old).
         io.github.petebutty.viewarr.data.repository.GuideRefreshJob.schedule(this)
         // Old update downloads off the box (StorageBudget).

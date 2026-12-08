@@ -103,6 +103,7 @@ import io.github.petebutty.viewarr.ui.theme.UiOpts
 import io.github.petebutty.viewarr.ui.theme.Wallpaper
 import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.snapshotFlow
 import coil.compose.AsyncImage
@@ -130,6 +131,31 @@ private fun rememberCellText(): TextStyle {
     // (Customise guide → Guide text colour.)
     val colour = io.github.petebutty.viewarr.ui.theme.GuideColours.text
     return remember(font, colour) { TextStyle(color = colour, fontSize = 13.sp, fontFamily = font) }
+}
+
+/** The guide's styles (GuideStyles) and its cache of laid-out names, made again only when a style changes. */
+@Composable
+private fun rememberGuideTexts(textMeasurer: TextMeasurer): GuideTexts {
+    val cell = rememberCellText()
+    val onAccent = AppColors.OnSelection
+    // The channel tiles' names and numbers: the app's own text style, as the text components there had.
+    val base = LocalTextStyle.current
+    val primary = AppColors.TextPrimary
+    val secondary = AppColors.TextSecondary
+    return remember(textMeasurer, cell, onAccent, base, primary, secondary) {
+        val focused = cell.copy(fontWeight = FontWeight.SemiBold)
+        val name = base.merge(TextStyle(color = cell.color, fontSize = 13.sp, fontWeight = FontWeight.Normal))
+        val number = base.merge(TextStyle(color = secondary, fontSize = 13.sp))
+        GuideTexts(textMeasurer, GuideStyles(
+            cell = cell,
+            cellOnAccent = focused.copy(color = onAccent),
+            cellGone = cell.copy(color = cell.color.copy(alpha = 0.5f)),
+            name = name,
+            nameSelected = name.copy(fontWeight = FontWeight.SemiBold),
+            number = number,
+            numberSelected = number.copy(color = primary),
+        ))
+    }
 }
 
 private val timeFormat get() = Dates.time
@@ -175,6 +201,11 @@ fun GuideScreen(
     // A hold of Left that began on what's on now (going into catch-up): it steps back one programme only.
     val leftIntoCatchup = remember { mutableStateOf(false) }
 
+    // OK / hold OK hand on the programme with its synopsis and picture (read first: the grid's copy has neither).
+    val okScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun withDetails(picked: Pair<ChannelListItem, GuideProgram?>, then: (ChannelListItem, GuideProgram?) -> Unit) {
+        okScope.launch { then(picked.first, vm.withDetails(picked.second)) }
+    }
     // The highlighted channel and programme as they are at the moment of a key press (OK: play / options).
     fun picked(): Pair<ChannelListItem, GuideProgram?>? {
         val c = vm.cursor.value
@@ -232,11 +263,11 @@ fun GuideScreen(
                         e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0 -> okPending.value = true
                         e.type == KeyEventType.KeyDown && okPending.value -> {
                             okPending.value = false
-                            picked()?.let { (ch, p) -> onLongSelect(ch, p) }
+                            picked()?.let { withDetails(it, onLongSelect) }
                         }
                         e.type == KeyEventType.KeyUp && okPending.value -> {
                             okPending.value = false
-                            picked()?.let { (ch, p) -> onSelect(ch, p) }
+                            picked()?.let { withDetails(it, onSelect) }
                         }
                     }
                     return@onPreviewKeyEvent true
@@ -303,7 +334,7 @@ fun GuideScreen(
                 val same = before != null && after != null && was.row == vm.cursor.value.row &&
                     before.second?.rowId == after.second?.rowId
                 if (after != null) {
-                    if (long) onLongSelect(after.first, after.second) else if (same) onSelect(after.first, after.second)
+                    if (long) withDetails(after, onLongSelect) else if (same) withDetails(after, onSelect)
                 }
             },
             onDragRows = { vm.moveVertical(it) },
@@ -374,20 +405,22 @@ private fun GuideTop(
     // all of it this panel and its picture; the grid itself redraws only the two rows concerned.)
     val cursor = rememberSettledCursor(cursorState)
     val selectedChannel = channels.getOrNull(cursor.row)
-    val focused = selectedChannel?.let { GuideViewModel.programAt(programs[it.id].orEmpty(), cursor.focusTime) }
+    val landed = selectedChannel?.let { GuideViewModel.programAt(programs[it.id].orEmpty(), cursor.focusTime) }
+    // With its synopsis and picture address, read once the highlight lands on it (the grid's copy has neither: 2026-12-08).
+    val focused by produceState(landed, landed) { value = landed; value = vm.withDetails(landed) }
     // The highlighted programme's picture (looked up once you rest on it a moment), else the channel logo.
     // (Looked up for the "What's selected" wallpaper too, even with Programme pictures off: that wallpaper is
     // nothing but this picture. 2026-11-19: it showed nothing with Programme pictures switched off.)
     val wallSelected = AppColors.palette.wallpaperMode == 3
     // A film's score beside its times (looked up once you rest on it, as the picture is; kept on the box after).
     val filmRatingOn = AppColors.palette.opt(UiOpts.GUIDE_FILM_RATING) == 0
-    val filmRating by produceState<Pair<Double, String?>?>(null, focused?.rowId, filmRatingOn) {
+    val filmRating by produceState<Pair<Double, String?>?>(null, focused?.rowId, focused?.packedDescription, filmRatingOn) {
         value = null
         val p = focused?.takeIf { filmRatingOn } ?: return@produceState
         delay(350)
         value = runCatching { vm.filmRatingFor(p) }.getOrNull()
     }
-    val art by produceState<String?>(null, focused?.rowId, AppColors.palette.guideArt, wallSelected, cornerPlaying) {
+    val art by produceState<String?>(null, focused?.rowId, focused?.image, AppColors.palette.guideArt, wallSelected, cornerPlaying) {
         // The guide's own picture first (from Dispatcharr / the guide source), else a lookup by title.
         // Settings → Appearance → Programme pictures off (or low-memory mode) and no picture wallpaper: none.
         if (!AppColors.palette.guideArt && !wallSelected) { value = null; return@produceState }
@@ -450,6 +483,7 @@ private fun GuideGrid(
     val draggedTime by androidx.compose.runtime.rememberUpdatedState(onDragTime)
     // The timeline's start, as its own state: changes only when the guide pages along, not with every Up / Down.
     val windowStartState = remember(cursorState) { derivedStateOf { cursorState.value.windowStart } }
+    val texts = rememberGuideTexts(textMeasurer)
     BoxWithConstraints(modifier) {
         val gridWidth = maxWidth - ChannelColumn
         val windowStart = windowStartState.value
@@ -523,7 +557,7 @@ private fun GuideGrid(
                         programs = programs[channel.id].orEmpty(),
                         recorded = recordedByChannel[channel.id].orEmpty(),
                         playingChannelId = playingChannelId, playingCatchupRowId = playingCatchupRowId,
-                        now = now, serverUrl = serverUrl, textMeasurer = textMeasurer, gridWidth = gridWidth,
+                        now = now, serverUrl = serverUrl, texts = texts, gridWidth = gridWidth,
                         numberWidth = numberWidth,
                     )
                 }
@@ -547,7 +581,7 @@ private fun GuideListRow(
     playingCatchupRowId: Long?,
     now: Long,
     serverUrl: String,
-    textMeasurer: TextMeasurer,
+    texts: GuideTexts,
     gridWidth: Dp,
     numberWidth: Dp = 44.dp,
 ) {
@@ -578,7 +612,7 @@ private fun GuideListRow(
             windowStart = windowStartState.value,
             now = now,
             serverUrl = serverUrl,
-            textMeasurer = textMeasurer,
+            texts = texts,
             gridWidth = gridWidth,
             numberWidth = numberWidth,
         )
@@ -663,8 +697,8 @@ private fun InfoPanel(
             ?: (io.github.petebutty.viewarr.ui.theme.GuideColours.cellFuture.copy(alpha = AppColors.palette.guideAlpha) to Color.White.copy(alpha = 0.22f))
         val boxLook = when (boxKind) {
             1 -> Modifier.background(boxFill, boxShape)
-            2 -> Modifier.background(boxFill, boxShape).border(1.dp, boxEdge, boxShape)
-            3 -> Modifier.border(1.dp, boxEdge, boxShape)
+            2 -> Modifier.background(boxFill, boxShape).border(io.github.petebutty.viewarr.ui.common.glassBorderWidth() ?: 1.dp, boxEdge, boxShape)
+            3 -> Modifier.border(io.github.petebutty.viewarr.ui.common.glassBorderWidth() ?: 1.dp, boxEdge, boxShape)
             else -> Modifier
         }
         Row(Modifier.weight(1f).fillMaxHeight().then(if (boxed) Modifier.padding(start = 10.dp).then(boxLook).padding(vertical = 8.dp).padding(end = 12.dp) else Modifier)) {
@@ -916,65 +950,79 @@ private fun GuideRow(
     windowStart: Long,
     now: Long,
     serverUrl: String,
-    textMeasurer: TextMeasurer,
+    texts: GuideTexts,
     gridWidth: Dp = 0.dp,
     numberWidth: Dp = 44.dp,
 ) {
     val guideAlpha = AppColors.palette.guideAlpha
     val windowEnd = windowStart + GuideViewModel.VISIBLE_MS
-    val cellText = rememberCellText()
-    // (The cell styles made once per row, not for every programme each time the row is drawn.)
-    val cellTextFocused = remember(cellText) { cellText.copy(fontWeight = FontWeight.SemiBold) }
-    val onAccentNow = AppColors.OnSelection
-    val cellTextOnAccent = remember(cellTextFocused, onAccentNow) { cellTextFocused.copy(color = onAccentNow) }
-    val cellTextGone = remember(cellText) { cellText.copy(color = cellText.color.copy(alpha = 0.5f)) }
+    val channelId = channel.id.toLong()
     Row(Modifier.fillMaxWidth().height(RowHeight).padding(vertical = 1.5.dp)) {
-        Row(
-            Modifier
-                .width(ChannelColumn)
-                .fillMaxHeight()
-                .padding(end = 4.dp)
-                // The highlighted channel's tile: a wash of the accent (the same radius as every list row).
-                .background(if (selected) AppColors.Accent.copy(alpha = 0.22f) else io.github.petebutty.viewarr.ui.theme.GuideColours.channel.copy(alpha = guideAlpha), RoundedCornerShape(if (AppColors.palette.squareCorners) 0.dp else Tokens.RowRadius))
-                .padding(end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Start,
-        ) {
-            if (AppColors.palette.showNumbers) Text(
-                channel.number?.let(::formatNumber).orEmpty(),
-                fontSize = 13.sp,
-                color = if (selected) AppColors.TextPrimary else AppColors.TextSecondary,
-                modifier = Modifier.width(numberWidth).padding(start = 6.dp),
-                maxLines = 1,
-            )
+        // The channel's tile, drawn in one go: number, logo, name and catch-up mark (2026-12-08: as separate text and
+        // picture components, every row coming into view cost several times this to build and lay out).
+        val showNumbers = AppColors.palette.showNumbers
+        val showLogos = AppColors.palette.channelLogos
+        val logo = if (showLogos) channelLogo(serverUrl, channel) else null
+        val number = if (showNumbers) channel.number?.let(::formatNumber).orEmpty() else ""
+        // Its guide moved (Guide time offset / Guide times): shown so it's never forgotten.
+        // (No "+2h" by the name, 2026-11-17. The offset is in the channel's hold-OK menu.)
+        // ("Highlighted channel only": the icon on every channel said nothing. UI review, 2026-11-18.)
+        val tileIcon = channel.catchupDays > 0 && AppColors.palette.opt(UiOpts.CATCHUP_ICONS).let { it != 2 && (it != 3 || selected) }
+        // The highlighted channel's tile: a wash of the accent (the same radius as every list row).
+        val tileColour = if (selected) AppColors.Accent.copy(alpha = 0.22f) else io.github.petebutty.viewarr.ui.theme.GuideColours.channel.copy(alpha = guideAlpha)
+        val tileRadius = if (AppColors.palette.squareCorners) 0.dp else Tokens.RowRadius
+        val tileIconColour = AppColors.TextSecondary
+        val context = androidx.compose.ui.platform.LocalContext.current
+        Canvas(Modifier.width(ChannelColumn).fillMaxHeight().padding(end = 4.dp).graphicsLayer()) {
+            val h = size.height
+            drawRoundRect(tileColour, cornerRadius = CornerRadius(tileRadius.toPx()))
+            var x = 0f
+            if (showNumbers) {
+                val inset = 6.dp.toPx()
+                val room = numberWidth.toPx()
+                if (number.isNotEmpty() && room - inset >= 1f) {
+                    val l = texts.get(channelId, number, (room - inset).toInt(), if (selected) GuideStyles.NUMBER_SELECTED else GuideStyles.NUMBER, clip = true)
+                    drawText(l, topLeft = Offset(inset, (h - l.size.height) / 2f))
+                }
+                x = room
+            }
             // (In from the tile's rounded edge, numbers or not: flush against it, wide logos looked cut off on the left.)
-            // (Logos switched off: no empty box left where they were, the name moves up.)
-            if (AppColors.palette.channelLogos) Box(Modifier.padding(start = if (AppColors.palette.showNumbers) 0.dp else 8.dp).width(56.dp).fillMaxHeight().padding(vertical = 5.dp).clipToBounds(), contentAlignment = Alignment.Center) {
-                if (channel.logoId != null || channel.logoUrl != null) {
-                    AsyncImage(
-                        model = channelLogo(serverUrl, channel),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
+            // (Logos switched off: no empty space left where they were, the name moves up.)
+            if (showLogos) {
+                if (!showNumbers) x += 8.dp.toPx()
+                val boxW = 56.dp.toPx()
+                val pad = 5.dp.toPx()
+                val boxH = h - 2 * pad
+                val image = if (logo != null && boxH > 1f) GuideLogos.get(context, logo, boxW.toInt(), boxH.toInt()) else null
+                if (image != null && image.width > 0 && image.height > 0) {
+                    // Fitted into its box, centred (as the picture component did).
+                    val scale = minOf(boxW / image.width, boxH / image.height)
+                    val w = image.width * scale
+                    val ih = image.height * scale
+                    drawImage(
+                        image,
+                        dstOffset = androidx.compose.ui.unit.IntOffset((x + (boxW - w) / 2f).toInt(), (pad + (boxH - ih) / 2f).toInt()),
+                        dstSize = androidx.compose.ui.unit.IntSize(w.toInt().coerceAtLeast(1), ih.toInt().coerceAtLeast(1)),
+                        filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
                     )
                 }
+                x += boxW
             }
-            Text(
-                channel.name,
-                fontSize = 13.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = cellText.color,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = if (AppColors.palette.channelLogos || AppColors.palette.showNumbers) 6.dp else 10.dp).weight(1f),
-            )
-            // Its guide moved (Guide time offset / Guide times): shown so it's never forgotten.
-            // (No "+2h" by the name, 2026-11-17. The offset is in the channel's hold-OK menu.)
-            // ("Highlighted channel only": the icon on every channel said nothing. UI review, 2026-11-18.)
-            if (channel.catchupDays > 0 && AppColors.palette.opt(UiOpts.CATCHUP_ICONS).let { it != 2 && (it != 3 || selected) }) CatchupIcon(Modifier.padding(start = 4.dp).size(14.dp))
+            x += (if (showLogos || showNumbers) 6.dp else 10.dp).toPx()
+            var nameEnd = size.width - 6.dp.toPx()
+            if (tileIcon) {
+                val side = 14.dp.toPx()
+                drawCatchupIcon(Offset(nameEnd - side, (h - side) / 2f), side, tileIconColour)
+                nameEnd -= side + 4.dp.toPx()
+            }
+            val room = (nameEnd - x).toInt()
+            if (room > 0) {
+                val l = texts.get(channelId, channel.name, room, if (selected) GuideStyles.NAME_SELECTED else GuideStyles.NAME)
+                drawText(l, topLeft = Offset(x, (h - l.size.height) / 2f))
+            }
         }
         val catchupFrom = if (channel.catchupDays > 0) now - channel.catchupDays * 86_400_000L else null
-        val onAccent = onAccentNow
+        val onAccent = AppColors.OnSelection
         val programmeIcons = AppColors.palette.opt(UiOpts.CATCHUP_ICONS) == 0
         val accent = AppColors.Accent
         val lineColour = io.github.petebutty.viewarr.ui.theme.GuideColours.line; val progressColour = io.github.petebutty.viewarr.ui.theme.GuideColours.progress
@@ -992,14 +1040,12 @@ private fun GuideRow(
         val overflows = focusedP != null && gridPx > 0f && run {
             val visibleMs = minOf(focusedP.endTime, windowEnd) - maxOf(focusedP.startTime, windowStart)
             val cellPx = visibleMs * gridPx / GuideViewModel.VISIBLE_MS - with(density) { 22.dp.toPx() }
-            textMeasurer.measure(text = guideTitle(focusedP), style = cellTextFocused, maxLines = 1, softWrap = false).size.width > cellPx
+            texts.get(focusedP.rowId, guideTitle(focusedP), -1, GuideStyles.CELL_ON_ACCENT).size.width > cellPx
         }
         // The scrolling name, measured once (not every frame), at a steady speed: a short pause, along, a pause, back.
         // It's drawn on its own layer over the row, so only it redraws as it moves (the whole row's text was measured
         // and drawn again every frame, too much for a frame on some boxes: it juddered).
-        val marqueeText = if (overflows && focusedP != null) remember(focusedP.rowId, focusedP.title, cellTextOnAccent) {
-            textMeasurer.measure(text = guideTitle(focusedP), style = cellTextOnAccent, maxLines = 1, softWrap = false)
-        } else null
+        val marqueeText = if (overflows && focusedP != null) texts.get(focusedP.rowId, guideTitle(focusedP), -1, GuideStyles.CELL_ON_ACCENT) else null
         // Where it goes (set while the row draws): its left edge, the room it has, the row's height.
         val marqueeAt = remember { FloatArray(3) }
         // Goes up when the row's drawing moves the name's room (the timeline paging along with the same programme
@@ -1110,18 +1156,12 @@ private fun GuideRow(
                     }
                 } else if (hasText) {
                     // Over and gone (no catch-up to replay it): its name steps back, so what you can still watch stands out.
-                    val style = when {
-                        isFocused -> cellTextOnAccent
-                        p.endTime <= now && !replayable -> cellTextGone
-                        else -> cellText
+                    val kind = when {
+                        isFocused -> GuideStyles.CELL_ON_ACCENT
+                        p.endTime <= now && !replayable -> GuideStyles.CELL_GONE
+                        else -> GuideStyles.CELL
                     }
-                    val layout = textMeasurer.measure(
-                        text = guideTitle(p),
-                        style = style,
-                        overflow = TextOverflow.Ellipsis,
-                        maxLines = 1,
-                        constraints = Constraints(maxWidth = textWidth),
-                    )
+                    val layout = texts.get(p.rowId, guideTitle(p), textWidth, kind)
                     drawText(layout, topLeft = Offset(textX, (size.height - layout.size.height) / 2f))
                 }
                 val isRecorded = recorded.any { r -> minOf(r.last, p.endTime) - maxOf(r.first, p.startTime) > (p.endTime - p.startTime) / 2 }
@@ -1162,12 +1202,6 @@ private fun marqueeShift(t: Long, overflow: Float, speed: Float): Float {
 }
 
 /** Rewind-style arrow marking channels and programmes with catch-up. */
-@Composable
-private fun CatchupIcon(modifier: Modifier) {
-    val color = AppColors.TextSecondary
-    Canvas(modifier) { drawCatchupIcon(Offset.Zero, size.minDimension, color) }
-}
-
 private fun DrawScope.drawCatchupIcon(topLeft: Offset, side: Float, color: Color) {
     val stroke = side * 0.12f
     val x = topLeft.x

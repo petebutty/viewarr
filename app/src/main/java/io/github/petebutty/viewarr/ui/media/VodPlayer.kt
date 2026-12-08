@@ -126,6 +126,8 @@ fun VodPlayer(
     // (The menu over it counts too: the player lets go of the remote and its controls.)
     val mini = VodHost.mini || VodHost.behind
     // How fast the film comes in: this box's internet speed, learned from films off internet servers (BoxSpeed).
+    // The decoders opened and whether the sound is passed through, for Media info.
+    val filmDecoders = remember(stream) { FilmInfo.Decoders() }
     val speedMeter = remember(stream) { androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(context).build() }
     val player = remember(stream) {
         val http = DefaultHttpDataSource.Factory()
@@ -177,6 +179,8 @@ fun VodPlayer(
                     .build(),
             )
             .build().apply {
+                // (From the start: the decoders open before anything else could listen. Media info, FilmInfo.kt.)
+                addAnalyticsListener(filmDecoders)
                 // Settings → Playback → Advanced → Tunnelled playback.
                 if (AppColors.palette.tunnelFilms) tunnelled()
                 trackSelectionParameters = trackSelectionParameters.buildUpon().apply {
@@ -509,7 +513,8 @@ fun VodPlayer(
                     }
                 }
             },
-            modifier = Modifier.fillMaxSize().videoBleed(),
+            // (Black over Overscan correction's border too: the letterbox bars of a wide film showed the home background there.)
+            modifier = Modifier.fillMaxSize().videoBleed().background(Color.Black),
         )
         var started by remember(stream) { mutableStateOf(false) }
         if (!buffering && durationMs > 0) started = true
@@ -522,24 +527,9 @@ fun VodPlayer(
         }
         // Hold OK on a bar button: the Info bar buttons list (FilmControls.kt).
         FilmBarEditor(panels, menu, canSwitch = switchPlayer != null, mini = mini, focus = focus)
-        if (!mini && (pb.stats == StatsOverlay.On || menu.infoOn)) {
-            var info by remember { mutableStateOf("") }
-            LaunchedEffect(player) {
-                while (true) {
-                    val v = player.videoFormat
-                    val a = player.audioFormat
-                    val c = player.videoDecoderCounters
-                    info = listOf(
-                        "Video: ${v?.sampleMimeType?.substringAfter('/') ?: "?"}  ${v?.width ?: "?"}×${v?.height ?: "?"}  ${(v?.frameRate?.takeIf { it > 0 } ?: countedFps)?.let { "%.3f".format(it) } ?: "?"} fps",
-                        "Audio: ${a?.sampleMimeType?.substringAfter('/') ?: "?"}  ${a?.channelCount ?: "?"} ch",
-                        "Dropped frames: ${c?.droppedBufferCount ?: 0}",
-                        "Buffered: ${(player.totalBufferedDuration / 1000)} s",
-                    ).joinToString("\n")
-                    kotlinx.coroutines.delay(1_000)
-                }
-            }
-            Text(info, fontSize = 13.sp, color = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(24.dp).background(Color.Black.copy(alpha = 0.6f)).padding(12.dp))
-        }
+        // Media info (the bar's button, or Playback statistics); worked out all along for Send a report (FilmInfo.kt).
+        ExoFilmInfo(player, stream, filmDecoders, { countedFps }, speedMeter, show = !mini && (pb.stats == StatsOverlay.On || menu.infoOn),
+            modifier = Modifier.align(Alignment.TopStart))
     }
 }
 

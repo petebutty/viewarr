@@ -20,8 +20,23 @@ fun Modifier.glass(radius: Dp = 18.dp, edge: Color? = null): Modifier {
     val shape = RoundedCornerShape(radius)
     // Settings → Appearance → Pop-up glass: 0–100% see-through.
     val alpha = p.popupAlpha
-    val border = p.opt(UiOpts.BANNER_BORDER) == 0
+    val border = glassBorderWidth() != null
     return this
         .background(AppColors.tinted(AppColors.Background).copy(alpha = alpha), shape)
-        .then(if (edge != null || border) Modifier.border(1.dp, edge ?: Color.White.copy(alpha = 0.28f), shape) else Modifier)
+        .then(if (edge != null || border) Modifier.border(glassBorderWidth() ?: 1.dp, edge ?: glassBorderColour(Color.White.copy(alpha = 0.28f)), shape) else Modifier)
+}
+
+/** Settings → Glass border: the edge's width round the info bar and pop-ups, null when Off (Thin 1, Thick 2, Extra thick 3.5). */
+fun glassBorderWidth(): Dp? = when (io.github.petebutty.viewarr.ui.theme.AppColors.palette.opt(UiOpts.BANNER_BORDER)) {
+    1 -> null; 2 -> 2.dp; 3 -> 3.5.dp; else -> 1.dp
+}
+
+/** Settings → Border colour: [usual] (each panel's own edge) unless a colour is picked; a picked colour shows solid. */
+fun glassBorderColour(usual: Color): Color {
+    val i = io.github.petebutty.viewarr.ui.theme.AppColors.palette.opt(UiOpts.BORDER_COLOUR)
+    return when (i) {
+        0 -> usual
+        1 -> io.github.petebutty.viewarr.ui.theme.AppColors.Accent
+        else -> io.github.petebutty.viewarr.ui.theme.LiveColours.borderColours.getOrNull(i)?.second ?: usual
+    }
 }

@@ -183,6 +183,9 @@ internal fun LauncherHome() {
         add(Tile("Shows", "TV Shows", "Your shows, next episodes first.") {
             shows.closeTitlePages(); shows.openLibrary(null, MediaType.Show); shows.jumpTo(null); Launcher.open(Page.Shows)
         })
+        // Trending and What's new: Viewarr's menu pages (films and shows together, on the Movies page).
+        add(Tile(Discover.TRENDING_ENTRY, "Trending", "What everyone's watching this week: films and shows together.") { openDiscover(Discover.TRENDING, movies, shows) })
+        add(Tile(Discover.NEW_ENTRY, "What's new", "New on your servers, IPTV and services: films and shows together.") { openDiscover(Discover.NEW, movies, shows) })
         add(Tile("Library", "Library", "Every library on your servers: go through everything in one, sorted and filtered your way.") { LauncherLibrary.show() })
         // Music, when it's set up (Navidrome, Plex or Jellyfin music: Viewarr's own Music page).
         if (musicOn) add(Tile("Music", "Music", "Your music: albums, artists, playlists and radio.") { Launcher.open(Page.Music) })
@@ -305,6 +308,8 @@ internal fun LauncherHome() {
             t.icon == "Movies" -> ({ firstArt(all[MediaType.Movie], 1) })
             t.icon == "Shows" -> ({ firstArt(all[MediaType.Show], 2) })
             t.icon == "Library" -> ({ artOf(recent, 3) ?: artOf(playNext, 3) })
+            t.icon == Discover.TRENDING_ENTRY -> ({ firstArt(Discover.pageRows(Discover.TRENDING, all), 4) })
+            t.icon == Discover.NEW_ENTRY -> ({ firstArt(Discover.pageRows(Discover.NEW, all), 5) })
             t.icon.startsWith("svc:") -> ({ artOf(serviceRows.firstOrNull { it.first == t.icon.removePrefix("svc:") }?.second, t.icon.hashCode()) })
             t.pin != null -> ({ t.pin.members.firstNotNullOfOrNull { LauncherLibrary.facts[it]?.first } })
             else -> ({ null })
@@ -440,8 +445,30 @@ internal fun LauncherHome() {
         cardMenu?.let { (item, inList) ->
             HomeCardMenu(item, movies, shows, inList, onClose = {
                 cardMenu = null
-                // (The highlight back on the card it was opened from.)
-                Launcher.lastFocus?.let { k -> scope.launch { awaitFrame(); runCatching { requesters[k]?.requestFocus() } } }
+                // (The highlight back on the card it was opened from. Removed (Remove, Drop show): on its neighbour, or
+                // the first tile when its row went with it. The row is rebuilt off the main thread, so it's watched for
+                // about a second. 2026-12-08: nothing was highlighted after a Remove.)
+                Launcher.lastFocus?.let { k ->
+                    val row = k.substringBefore('|'); val id = k.substringAfter('|')
+                    val was = rowItems[row].orEmpty(); val at = was.indexOf(id)
+                    scope.launch {
+                        awaitFrame(); runCatching { requesters[k]?.requestFocus() }
+                        repeat(60) {
+                            val now = rowItems[row].orEmpty()
+                            if (id !in now) {
+                                val next = (was.drop(at + 1) + was.take(at.coerceAtLeast(0)).reversed()).firstOrNull { it in now }
+                                awaitFrame()
+                                val r = next?.let { requesters["$row|$it"] }
+                                if (r == null || runCatching { r.requestFocus() }.isFailure) runCatching { firstTile.requestFocus() }
+                                return@launch
+                            }
+                            awaitFrame()
+                        }
+                        // (Its whole row went (the last card): the row's list isn't redrawn, so the card can't be asked
+                        // for any more, and the first tile has it.)
+                        if (runCatching { requesters[k]?.requestFocus() ?: error("none") }.isFailure) runCatching { firstTile.requestFocus() }
+                    }
+                }
             })
         }
         tileMenu?.let { t ->
@@ -703,6 +730,15 @@ private fun openServiceHere(name: String, movies: MediaViewModel, shows: MediaVi
         .map { it.copy(title = it.title + if (show) " (films)" else " (shows)") }
     mvm.showRowSet(key, extra)
     Launcher.open(if (show) Page.Shows else Page.Movies)
+}
+
+// Trending / What's new: Discover's pages on the Movies page, films and shows together (as HomeState.openLiveEntry).
+private fun openDiscover(set: String, movies: MediaViewModel, shows: MediaViewModel) {
+    if (movies.currentRowSet.value != set) { movies.openLibrary(null, MediaType.Movie); movies.jumpTo(null) }
+    movies.closeTitlePages()
+    movies.load(MediaType.Movie); shows.load(MediaType.Show)
+    movies.showRowSet(set)
+    Launcher.open(Page.Movies)
 }
 
 /** Several rows as one: their titles in turn, each once. */

@@ -72,6 +72,9 @@ object ReportSender {
             runCatching { append(settingsBlock(context)) }
             appendLine("Sources: ${sources.ifEmpty { listOf("none") }.joinToString(", ")}")
             note?.takeIf { it.isNotBlank() }?.let { appendLine("Tester's note: $it") }
+            // The film playing (or last played): its Media info lines, so a report says the film's shape, source and
+            // sound without a photo of the screen (2026-12-08). Not in a note.
+            if (withLog) runCatching { append(io.github.petebutty.viewarr.ui.media.FilmInfo.reportBlock()) }
             appendLine(if (withLog) "----- log -----" else "----- a note: no log -----")
         }
         var text = clean(head + if (withLog) recentLog() else "")

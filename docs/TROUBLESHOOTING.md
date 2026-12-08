@@ -68,11 +68,10 @@ Words too small or too big? **Settings → Appearance → Text size** (Normal, S
 
 ## Viewarr is slow, or closes by itself
 
-On boxes with 1 to 2 GB of memory, turn on **Settings → System → Low-memory mode**. It turns off the heavy extras: box-made seek previews, guide pictures, title logos, wallpaper, title-page artwork, trailer previews, multi-view and the extra ratings. Their settings show as locked until it's off.
+On boxes with 1 to 2 GB of memory, turn on **Settings → System → Low-memory mode**. It turns off the heavy extras: guide pictures, title logos, wallpaper, title-page artwork, trailer previews, multi-view and the extra ratings. Their settings show as locked until it's off.
 
 Other things that help:
 
-- **Settings → Playback → Seek-bar previews → Server's only** or **Off**.
 - **Settings → Advanced → Streams → Buffer → Small**.
 - **Settings → About → Clear artwork** frees space. Posters and logos are fetched again as you browse.
 - **Settings → About** shows the box's memory and storage, and warns when it's low on memory.

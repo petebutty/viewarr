@@ -399,6 +399,8 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
         if (ReportUi.open) ReportScreen(onClose = { ReportUi.open = false })
         // Settings → Troubleshooting → Share my settings / Use someone's settings.
         io.github.petebutty.viewarr.ui.settings.SettingsCodeHost()
+        // Settings → Appearance → Looks: naming, codes, trying someone's look.
+        io.github.petebutty.viewarr.ui.settings.LooksHost()
         // Live score alerts (the plugin), over everything but the splash.
         io.github.petebutty.viewarr.ui.common.AlertBanner.Host()
         // Home Assistant (Settings → This TV → Home Assistant): its pop-ups over everything, and what's playing sent to it.

@@ -1,5 +1,43 @@
 # Viewarr changelog (built by tools/changelog.py from the GitHub releases; don't edit by hand)
 
+## 0.30.11 · 8 Dec 2026
+
+Viewarr 0.30.11 and Previewarr 0.30.11: Looks, a faster TV guide, quicker channel changes, and easier plugin settings.
+
+### Viewarr
+- **Looks** (Settings → Appearance → Looks): 16 ready-made looks (Night, High contrast, Midnight, Ocean, Forest, Cinema, Retro TV, Neon and more) that change the whole app's colours in one go. Save your own look, share it with a short code, or pick one from the community gallery. **Night look** switches to a look of your choice at night and back in the morning, on each TV by itself
+- **Every colour in every place**: backgrounds, highlights, the info bar's glass, the guide and subtitles all offer the full set of colours, in the same order everywhere. New **Border colour** setting, and thicker border choices
+- **A faster TV guide**: it draws and scrolls with about a third less work. Programme descriptions and pictures are fetched for the programme you land on, and the next day's programmes are kept ready
+- **Quicker channel changes**: the new channel's stream is asked for first, the old one is let go straight away (it was still counted by Dispatcharr for several seconds), the channel's card and a spinner show at once, and the channels either side are made ready. Channel + / − always change channel
+- **Backup sources fixed**: when a channel's first source failed, its working backup could be refused too, leaving a blue screen
+- **Best stream first now comes from the server plugin only**: the app's own copy of the setting is gone, so the two can't disagree. Admins set the plugin's points from Settings → Live TV
+- **Plugin settings are easier**: channel groups, providers, numbers, times and points are picked from lists instead of typed
+- **Seek pictures come from your server only** (Plex / Jellyfin). The box no longer makes them itself, which could keep its video decoder busy and slow down channel starts
+- **Media info** shows much more (video, audio and decoder details) and is included in problem reports
+- Films with **Overscan correction** on keep black bars, not the app background. Overscan correction is no longer copied to your other TVs
+- Settings pages remember where you were
+- Android TV home (Watch Next) cards show the title's name in the picture, follow a change of user, and aren't wiped by a network blip at start-up
+- **Fixes**:
+  - a timeshift request that failed was retried several times a second without end
+  - changing channel could stop the same channel on another TV in the house
+  - a home-screen row that no longer exists made everything reload every 15 minutes
+  - seeking in catch-up, then quickly changing channel, brought the old channel back
+  - "Remove from Continue watching" didn't remove shows followed through Trakt
+  - "Play next episode?" stayed up after seeking back, then closed the film two minutes later
+  - a crash on the cast row when an actor plays two roles in one title
+  - a channel that used up its reconnect tries left the next channel with only one
+  - the Night look could stick on another TV
+  - saving points could undo plugin settings changed elsewhere
+
+### Previewarr (preview)
+- The same changes
+- **Trending** and **What's new** tiles on the home screen, as in Viewarr's menu: films and shows together
+- The home screen keeps a card highlighted after you remove one
+- Transparent banners, for launchers that show app banners on their own background (Viewarr too)
+
+Viewarr: Downloader code **7623981**, or download `viewarr.apk` below.
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+
 ## 0.30.10 · 7 Dec 2026
 
 Viewarr 0.30.10 and Previewarr 0.30.10: multi-view links, multi-view keeps to your stream limit and reconnects by itself, and boxing, darts and more in Sports.

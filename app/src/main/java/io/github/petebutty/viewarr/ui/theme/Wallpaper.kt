@@ -279,6 +279,12 @@ fun WallpaperLoader() {
  * Shows pages, whose background is always the highlighted title's artwork.
  */
 fun Modifier.appBackground(titleArt: Boolean = false, readable: Boolean = false): Modifier = drawBehind {
+    // A film or live TV full screen: plain black edge to edge, never artwork. The picture spreads over Overscan
+    // correction's border and a letterboxed one left the background showing in its bars (2026-12-08); this way
+    // nothing behind any video can show, whichever player or view it is. (Less to draw on weak boxes too.)
+    if (io.github.petebutty.viewarr.ui.media.VodHost.covering || io.github.petebutty.viewarr.ui.common.LiveBehind.fullScreen) {
+        drawRect(Color.Black); return@drawBehind
+    }
     // (Viewarr launcher: always the highlighted title's artwork in the corner, faded in: its one look, LauncherLook.)
     // (Its TV guide: just its own background colour, Settings → Appearance → Colours.)
     val titleArt = titleArt || (io.github.petebutty.viewarr.ui.launcher.LauncherLook.on && !io.github.petebutty.viewarr.ui.launcher.LauncherLook.liveUp)

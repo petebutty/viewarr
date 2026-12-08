@@ -26,7 +26,7 @@ import androidx.tv.material3.Text
 import io.github.petebutty.viewarr.ui.home.MenuIcons
 
 /**
- * The launcher's own tiles (Live TV, Movies, TV Shows, My Libraries, Music, Recordings) given a look of their own, as the
+ * The launcher's own tiles (Live TV, Movies, TV Shows, Trending, What's new, My Libraries, Music, Recordings) given a look of their own, as the
  * streaming services have theirs (2026-11-25: "plain and boring"): each its colours, its symbol large and faint across
  * the tile, the symbol and name in front; Live TV with a LIVE badge.
  */
@@ -38,6 +38,8 @@ internal object LauncherTiles {
         "Movies" to Look(Color(0xFFF59E0B), Color(0xFF6B2108)),
         "Shows" to Look(Color(0xFF8B5CF6), Color(0xFF2A2470)),
         "Library" to Look(Color(0xFF14B8A6), Color(0xFF0F3D3A)),
+        "Trending" to Look(Color(0xFFEF4444), Color(0xFF5C1010)),
+        "What's new" to Look(Color(0xFFEAB308), Color(0xFF4A3A06)),
         "Music" to Look(Color(0xFF22C55E), Color(0xFF0E4224)),
         "Recordings" to Look(Color(0xFF3B82F6), Color(0xFF12245C)),
         "Home" to Look(Color(0xFFF97316), Color(0xFF5A1E0A)),

@@ -77,11 +77,14 @@ class HomeRows @Inject constructor(
         // when a row has just been switched on (it has no row on the home screen yet).
         val prefs = context.getSharedPreferences("home_rows", Context.MODE_PRIVATE)
         // (Also straight away when the cards' look has changed: [CARD_STYLE].)
-        val due = System.currentTimeMillis() - prefs.getLong("media_at", 0L) > 24 * 3_600_000L || media.any { "m:$it" !in rows } ||
+        // (A row switched on that didn't turn up (its service gone, renamed, empty, or slower than the wait) is tried once,
+        // then again at the daily refresh: it reloaded every catalogue and server every 15 minutes. 2026-12-08.)
+        val tried = prefs.getStringSet("media_tried", emptySet()).orEmpty()
+        val due = System.currentTimeMillis() - prefs.getLong("media_at", 0L) > 24 * 3_600_000L || media.any { "m:$it" !in rows && it !in tried } ||
             prefs.getInt("media_style", 0) != CARD_STYLE
         if (media.isNotEmpty() && due) {
             cards += publishMedia(cr, media, rows)
-            prefs.edit().putLong("media_at", System.currentTimeMillis()).putInt("media_style", CARD_STYLE).apply()
+            prefs.edit().putLong("media_at", System.currentTimeMillis()).putInt("media_style", CARD_STYLE).putStringSet("media_tried", HashSet(media)).apply()
         }
         Log.i(TAG, "home rows: ${wanted.size} rows, $cards cards written")
     }

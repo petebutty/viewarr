@@ -148,6 +148,9 @@ class IntroSkip {
         lastTick = now
         if (skipped != null && now > undoUntil) skipped = null
         creditsToNext = hasNext
+        // "Play next episode?" is for the end: sought back from it (to watch again), it goes, and its 2-minute wait with
+        // it (2026-12-08: it stayed up, and the wait closed the film mid-watch). It's asked again at the end.
+        if (askNext && durationMs > 0 && positionMs < durationMs - 5_000) askNext = false
         // A marker running "to the end" (no end given): the end of the file.
         val markers = markers0.map { if (it.endMs <= 0 || (durationMs > 0 && it.endMs > durationMs)) it.copy(endMs = durationMs.coerceAtLeast(it.startMs + 1)) else it }
         // The next episode's countdown: from the credits (or near the end), counting only while it plays.

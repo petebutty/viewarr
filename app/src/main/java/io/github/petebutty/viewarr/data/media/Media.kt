@@ -164,11 +164,6 @@ data class VodStream(
     val thumbs: ThumbSource? = null,
     /** Start exactly here, whatever the resume setting (e.g. after switching player mid-film). */
     val startMs: Long? = null,
-    /**
-     * Let the box take its own previews by reading the file a second time. Off for IPTV providers: most allow one
-     * connection per account, so a second one could cut off the film (or the live TV).
-     */
-    val boxPreviews: Boolean = true,
     /** Picked on the title's page before Play: which embedded audio / subtitle track (counting from 0 within its
      *  kind; subtitles -1 = off). Null = the usual choice (Settings → Playback). */
     val audioTrack: Int? = null,
@@ -260,6 +255,21 @@ data class WatchTarget(
 data class StreamOption(val addon: String, val name: String, val description: String, val url: String, val headers: Map<String, String>)
 
 data class CastMember(val name: String, val character: String?, val photo: String? = null, val id: Int? = null)
+
+/** Each actor once (by id, else name), their roles joined ("Role A / Role B"): TMDB lists an actor once per role, and
+ *  the cast rows' keys then repeated, which crashed the row (2026-12-08). */
+fun List<CastMember>.oneEach(): List<CastMember> {
+    if (size < 2) return this
+    val out = LinkedHashMap<String, CastMember>()
+    forEach { c ->
+        val k = c.id?.let { "id:$it" } ?: ("name:" + c.name.lowercase())
+        val had = out[k]
+        out[k] = if (had == null) c else had.copy(
+            character = listOfNotNull(had.character, c.character).distinct().joinToString(" / ").ifBlank { null },
+            photo = had.photo ?: c.photo)
+    }
+    return out.values.toList()
+}
 
 /** One rating from one source, e.g. ("IMDb", "7.8") or ("Rotten Tomatoes", "87%"). */
 data class RatingBadge(val source: String, val value: String, val votes: String? = null)

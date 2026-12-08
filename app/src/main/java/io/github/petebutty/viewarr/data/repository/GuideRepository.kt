@@ -41,6 +41,11 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.asStateFlow
@@ -419,6 +424,51 @@ class GuideRepository @Inject constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeProgramBlock(groupId: Int?, offset: Int, count: Int, start: Long, end: Long) =
         dbAndOrder.flatMapLatest { (db, n) -> db.guideDao().observeProgramBlock(groupId, offset, count, start, end, n) }
+
+    /** The guide grid's reads: as [observeProgramBlock] / [observeProgramBlockIn], without synopses or pictures (see [programDetails]). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeGridBlock(groupId: Int?, offset: Int, count: Int, start: Long, end: Long) =
+        dbAndOrder.flatMapLatest { (db, n) -> db.guideDao().observeGridBlock(groupId, offset, count, start, end, n) }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeGridBlockIn(uuids: List<String>, offset: Int, count: Int, start: Long, end: Long, ordered: Boolean = false, everyChannel: Boolean = false) =
+        dbAndOrder.flatMapLatest { (db, n) -> db.guideDao().observeGridBlockIn(uuids, orderOf(uuids, ordered), everyChannel, offset, count, start, end, n) }
+
+    /** The highlighted programme's synopsis and picture address (the grid's reads leave them out). */
+    suspend fun programDetails(rowId: Long) = dao.programDetails(rowId)
+
+    /**
+     * The guide's day in memory (2026-12-08): every channel's programmes from a few hours back to a day ahead, as the
+     * grid draws them, so moving round the guide reads no database at all within it (measured on a slower box: the
+     * guide's database reads kept a core busy while it was browsed, and for seconds after). Read once the app has
+     * opened, again every half hour (the day moves along), and 2 s after programmes or channels are written (a guide
+     * update, earlier programmes fetched). Null: not read yet, or too big a guide to keep (the database is read as before).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class, kotlinx.coroutines.FlowPreview::class)
+    fun observeGridDay(): kotlinx.coroutines.flow.Flow<GridDay?> = _db.flatMapLatest { db ->
+        val written = kotlinx.coroutines.flow.callbackFlow {
+            val watcher = object : androidx.room.InvalidationTracker.Observer(arrayOf("programs", "channels")) {
+                override fun onInvalidated(tables: Set<String>) { trySend(Unit) }
+            }
+            db.invalidationTracker.addObserver(watcher)
+            awaitClose { db.invalidationTracker.removeObserver(watcher) }
+        }.flowOn(Dispatchers.IO)
+        val clock = flow { while (true) { emit(Unit); delay(30 * 60_000L) } }
+        kotlinx.coroutines.flow.merge(clock, written.debounce(2_000L))
+            .mapLatest {
+                io.github.petebutty.viewarr.ui.common.AppStart.after(6_000) // (not while the app is still opening)
+                val now = System.currentTimeMillis()
+                val from = Math.floorDiv(now, GridDay.STEP_MS) * GridDay.STEP_MS - 2 * GridDay.STEP_MS
+                val to = from + 30 * 3_600_000L
+                runCatching { db.guideDao().gridDay(from, to, GridDay.MAX_ROWS + 1) }
+                    .onFailure { Log.w("Guide", "guide day: ${it.message}") }
+                    .getOrNull()
+                    ?.takeIf { it.size <= GridDay.MAX_ROWS }
+                    ?.let { rows -> GridDay(from, to, rows.groupBy { it.channelId }) }
+            }
+            // (Another source: none until its own day is read, never the last one's under its channel numbers.)
+            .onStart { emit(null) }
+            .flowOn(Dispatchers.IO)
+    }
 
     // ---- Groups you've hidden (per source): their channels and guide aren't stored at all.
 
@@ -1256,4 +1306,13 @@ class GuideRepository @Inject constructor(
 /** Settings → Live TV → TV guide → Channel order: true = by name (A to Z), else by number. Set from the look (MainActivity). */
 object GuideOrder {
     val byName = kotlinx.coroutines.flow.MutableStateFlow(false)
+}
+
+/** The guide's day kept in memory (GuideRepository.observeGridDay): each channel's programmes from [from] to [to]. */
+class GridDay(val from: Long, val to: Long, val byChannel: Map<Int, List<io.github.petebutty.viewarr.data.local.GuideProgram>>) {
+    companion object {
+        const val STEP_MS = 2 * 3_600_000L
+        /** More programmes than this (a very big channel list): not kept, the database read as before (~20 MB at most). */
+        const val MAX_ROWS = 150_000
+    }
 }

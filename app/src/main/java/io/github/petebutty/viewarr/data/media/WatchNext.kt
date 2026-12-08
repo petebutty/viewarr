@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.FlowPreview::class)
+
 package io.github.petebutty.viewarr.data.media
 
 import android.content.Context
@@ -12,6 +14,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.debounce
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,6 +34,14 @@ class WatchNext @Inject constructor(
 ) {
     private val lock = Mutex()
 
+    init {
+        // Another person or sign-in (2026-12-08): the cards were the last one's (on the TV's own home screen, for anyone
+        // to see), and a bare Plex key opened a different title on the new server. Made again once things settle.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO).launch {
+            catalog.personChanged.debounce(10_000).collect { runCatching { refresh() } }
+        }
+    }
+
     suspend fun refresh() = lock.withLock {
         // (Not on a phone or tablet: Android's TV home screen isn't there, and each card asked for it in vain, filling
         // the log with "Failed to find provider info for android.media.tv": 2026-11-27.)
@@ -43,12 +55,18 @@ class WatchNext @Inject constructor(
             fun finished(i: MediaItem) = (i.progress ?: 0f) >= io.github.petebutty.viewarr.data.sync.WatchSource.WATCHED_AT ||
                 (i.type == MediaType.Movie && catalog.traktWatchedMovie(i)) ||
                 (i.type == MediaType.Show && i.nextSeason != null && i.nextEpisode != null && (i.nextSeason to i.nextEpisode) in catalog.traktEpisodesOf(i))
+            // (A source that couldn't be reached (network down at start, Trakt or a server timing out): the cards stay as
+            // they are rather than being replaced by what the others had. 2026-12-08: they all went.)
+            var failed = false
+            suspend fun <T> got(block: suspend () -> List<T>): List<T> = try { block() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { failed = true; emptyList() }
             suspend fun one(t: MediaType) = io.github.petebutty.viewarr.ui.media.ContinueList.build(t,
-                runCatching { catalog.traktContinue(t) }.getOrDefault(emptyList()), runCatching { catalog.traktPaused(t) }.getOrDefault(emptyList()),
-                runCatching { catalog.continueWatching(t) }.getOrDefault(emptyList()), local.continueItems(t),
+                got { catalog.traktContinue(t) }, got { catalog.traktPaused(t) },
+                got { catalog.continueWatching(t) }, local.continueItems(t),
                 if (t == MediaType.Show) followed.playNextCards(always = true) else emptyList(), ::finished).filterNot(::gone)
             val films = if (io.github.petebutty.viewarr.ui.media.ContinueList.filmsOn) one(MediaType.Movie) else emptyList()
-            publish(io.github.petebutty.viewarr.ui.media.ContinueList.together(one(MediaType.Show), films))
+            val shows = one(MediaType.Show)
+            if (failed) { Log.i(TAG, "watch next: a source didn't answer, cards left as they were"); return@runCatching }
+            publish(io.github.petebutty.viewarr.ui.media.ContinueList.together(shows, films))
         }.onFailure { Log.w(TAG, "watch next refresh failed: $it") }
     }
 
@@ -69,9 +87,11 @@ class WatchNext @Inject constructor(
         existing.values.forEach { id -> runCatching { cr.delete(TvContractCompat.buildWatchNextProgramUri(id), null, null) } }
         for ((key, pair) in wanted) {
             val (i, item) = pair
-            // A picture the home screen can load: the title's own when it needs no sign-in, else TMDB's.
+            // A picture the home screen can load: one with the title's name on it first (the card shows only the
+            // picture: TMDB's English backdrops carry the title), else the title's own when it needs no sign-in, else TMDB's.
+            val titled = runCatching { catalog.titledBackdrop(item) }.getOrNull()?.let { it to true }
             val own = DeepLink.publicImage(item.backdrop)?.let { it to true } ?: DeepLink.publicImage(item.poster)?.let { it to false }
-            val art = own ?: catalog.publicArt(item)
+            val art = titled ?: own ?: catalog.publicArt(item)
             runCatching { cr.insert(TvContractCompat.WatchNextPrograms.CONTENT_URI, program(item, key, now - i * 1_000L, art).toContentValues()) }
                 .onFailure { Log.w(TAG, "watch next card '${item.title}': $it") }
         }

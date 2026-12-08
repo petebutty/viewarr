@@ -52,8 +52,8 @@ internal object LauncherLook {
         val bg = p.opts[UiOpts.LIVE_BG] ?: if (on) 0 else lc.nearest(lc.backgrounds, p.main)
         val acc = p.opts[UiOpts.LIVE_ACCENT] ?: if (on) 0 else lc.nearest(lc.accents, p.highlight)
         return fixed(p.copy(
-            main = lc.backgrounds.getOrNull(bg)?.second ?: Background,
-            highlight = lc.accents.getOrNull(acc)?.second ?: Highlight,
+            main = lc.backgroundChoices.getOrNull(bg)?.second ?: Background,
+            highlight = lc.accentChoices.getOrNull(acc)?.second ?: Highlight,
             selection = if (live) lc.selections.getOrNull(p.opt(UiOpts.LIVE_SELECT))?.second else null,
             opts = p.opts + (UiOpts.LIVE_BG to bg) + (UiOpts.LIVE_ACCENT to acc),
         ))

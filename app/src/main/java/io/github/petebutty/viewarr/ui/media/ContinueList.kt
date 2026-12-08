@@ -58,7 +58,8 @@ object ContinueList {
             else if (cur.nextSeason == n.nextSeason && cur.nextEpisode == n.nextEpisode && (n.lastWatchedAt ?: 0L) > (cur.lastWatchedAt ?: 0L))
                 best[k] = cur.copy(lastWatchedAt = n.lastWatchedAt)
         }
-        return best.values.filter { now - (it.lastWatchedAt ?: 0L) < TWO_MONTHS || it.lastWatchedAt == null }
+        // (Removed from Continue watching on this box and not watched since: kept off, whichever source still lists it.)
+        return best.values.filter { (now - (it.lastWatchedAt ?: 0L) < TWO_MONTHS || it.lastWatchedAt == null) && !ContinueRemoved.hides(it) }
             .sortedByDescending { it.lastWatchedAt ?: 0L }
     }
 

@@ -121,6 +121,16 @@ class PluginsViewModel @Inject constructor(
     }
     /** A short word on the panel (a value refused before it's sent). */
     fun say(message: String) { _ui.value = _ui.value.copy(message = message) }
+
+    /** The server's providers and channel groups, for the settings' pickers (asked once). */
+    var providers by androidx.compose.runtime.mutableStateOf<List<String>>(emptyList())
+    var groups by androidx.compose.runtime.mutableStateOf<List<String>>(emptyList())
+    private var named = false
+    fun loadNames() {
+        if (named) return
+        named = true
+        viewModelScope.launch { providers = repo.providerNames(); groups = repo.groupNames() }
+    }
 }
 
 /**
@@ -268,10 +278,11 @@ private fun FieldRow(p: InstalledPlugin, f: PluginField, vm: PluginsViewModel) {
         "select" -> {
             val value = (current as? JsonPrimitive)?.content
             val i = f.options.indexOfFirst { it.first == value }
-            Row2("f:${p.key}:${f.id}", f.label, f.description, trailing = f.options.getOrNull(i)?.second ?: value ?: "—") {
-                // OK steps through the choices.
-                f.options.getOrNull((i + 1) % f.options.size.coerceAtLeast(1))?.let { vm.setting(p, f, JsonPrimitive(it.first)) }
-            }
+            var open by remember { mutableStateOf(false) }
+            // (OK opens the choices as a drop-down: it stepped through them one at a time.)
+            Row2("f:${p.key}:${f.id}", f.label, f.description, trailing = (f.options.getOrNull(i)?.second ?: value ?: "—") + "  ▾") { open = true }
+            if (open) ChoicePopup(f.label, f.description.takeIf { it.isNotEmpty() }, f.options, value,
+                onPick = { v -> open = false; vm.setting(p, f, JsonPrimitive(v)) }, onClose = { open = false })
         }
         else -> TextFieldRow(p, f, (current as? JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.content.orEmpty(), vm)
     }
@@ -292,8 +303,39 @@ private fun TextFieldRow(p: InstalledPlugin, f: PluginField, value: String, vm: 
     var editing by remember { mutableStateOf(false) }
     // (Why the last try wasn't saved: shown in the dialog itself, as the panel's message is behind it.)
     var refused by remember { mutableStateOf<String?>(null) }
+    // A drop-down first where there's something to pick from (PluginPickers); typing stays one row away.
+    var picking by remember { mutableStateOf(false) }
+    val picker = editable && (f.type == "number" || isTimeWindow(f) || PluginPickers.isGroupList(f) || PluginPickers.isProvider(f) || PluginPickers.isProviderPoints(f))
+    if (picker) LaunchedEffect(Unit) { vm.loadNames() }
+    val label = when {
+        f.type == "number" && f.id.startsWith("points_") -> value.toDoubleOrNull()?.toInt()?.let(PluginPickers::pointsLabel) ?: shown
+        isTimeWindow(f) -> PluginPickers.windowLabel(value.trim())
+        PluginPickers.isProviderPoints(f) -> PluginPickers.names(value).joinToString(", ") { it.replace("=", " ") }.ifBlank { "None" }
+        PluginPickers.isProvider(f) && value.isBlank() -> "None"
+        else -> shown
+    }
     Row2("f:${p.key}:${f.id}", f.label, f.description.ifEmpty { if (editable) "" else "Change this on Dispatcharr's web page." },
-        trailing = if (editable) "$shown  ✎" else shown, enabled = editable) { refused = null; editing = true }
+        trailing = if (picker) "$label  ▾" else if (editable) "$shown  ✎" else shown, enabled = editable) { refused = null; if (picker) picking = true else editing = true }
+    if (picking) {
+        val close = { picking = false }
+        val type = listOf<Pair<String, () -> Unit>>("Type it…" to { picking = false; editing = true })
+        fun save(v: kotlinx.serialization.json.JsonElement) { picking = false; vm.setting(p, f, v) }
+        when {
+            f.type == "number" -> {
+                val now = value.toDoubleOrNull()?.toInt()
+                val pts = f.id.startsWith("points_")
+                ChoicePopup(f.label, f.description.takeIf { it.isNotEmpty() }, PluginPickers.numbers(f, now).map { it.toString() to (if (pts) PluginPickers.pointsLabel(it) else it.toString()) },
+                    now?.toString(), onPick = { save(JsonPrimitive(it.toLong())) }, onClose = close, extra = type)
+            }
+            isTimeWindow(f) -> ChoicePopup(f.label, "In the server's local time.", (PluginPickers.WINDOWS + listOf(value.trim()).filter { it.isNotEmpty() }).distinct().map { it to PluginPickers.windowLabel(it) },
+                value.trim(), onPick = { save(JsonPrimitive(it)) }, onClose = close, extra = type)
+            PluginPickers.isGroupList(f) -> TickPopup(f.label, f.description.takeIf { it.isNotEmpty() },
+                vm.groups.ifEmpty { PluginPickers.names(value) }, PluginPickers.names(value), onDone = { save(JsonPrimitive(it.joinToString(", "))) }, onClose = close)
+            PluginPickers.isProvider(f) -> ChoicePopup(f.label, f.description.takeIf { it.isNotEmpty() }, listOf("" to "None") + (vm.providers + listOf(value.trim()).filter { it.isNotEmpty() }).distinct().map { it to it },
+                value.trim(), onPick = { save(JsonPrimitive(it)) }, onClose = close)
+            else -> ProviderPointsPopup(vm.providers, parseProviderPoints(value), onDone = { list -> save(JsonPrimitive(list.joinToString(", ") { "${it.first}=${it.second}" })) }, onClose = close)
+        }
+    }
     if (editing) io.github.petebutty.viewarr.ui.report.TextEntryDialog(
         title = f.label,
         subtitle = refused ?: timeWindowHint(f) ?: "Empty is allowed. Saved on your Dispatcharr server for everyone.",

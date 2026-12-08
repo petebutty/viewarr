@@ -285,25 +285,6 @@ fun MpvPlayer(
         }
     }
     DisposableEffect(Unit) { onDispose { restoreMode?.let { m -> activity?.let { FrameRateMatcher.restore(it, m) } } } }
-    // Settings → Playback → Show playback info.
-    var stats by remember { mutableStateOf("") }
-    LaunchedEffect(mpv, settings.stats, menu.infoOn) {
-        // Settings → Show playback info, or the Media info button.
-        if (settings.stats != StatsOverlay.On && !menu.infoOn) { stats = ""; return@LaunchedEffect }
-        while (true) {
-            stats = runCatching {
-                fun p(k: String) = mpv.getPropertyString(k)
-                listOfNotNull(
-                    "Video: ${p("video-codec") ?: "?"}  ${p("video-params/w") ?: "?"}×${p("video-params/h") ?: "?"}  ${p("container-fps")?.take(6) ?: "?"} fps",
-                    "Decoder: ${p("hwdec-current")?.takeIf { it.isNotBlank() && it != "no" } ?: "software"}",
-                    "Audio: ${p("audio-codec-name") ?: "?"}  ${p("audio-params/channel-count") ?: "?"} ch  ${if (settings.passthrough == Passthrough.On) "(passthrough if supported)" else ""}",
-                    "Dropped frames: ${p("frame-drop-count") ?: "0"} (output)  ${p("decoder-frame-drop-count") ?: "0"} (decoder)",
-                    "Buffered: ${p("demuxer-cache-duration")?.toDoubleOrNull()?.let { "%.0f s".format(it) } ?: "?"}",
-                ).joinToString("\n")
-            }.getOrDefault("")
-            delay(1_000)
-        }
-    }
 
     LaunchedEffect(mpv, stream) {
         while (true) {
@@ -400,7 +381,8 @@ fun MpvPlayer(
                     })
                 }
             },
-            modifier = Modifier.fillMaxSize().videoBleed(),
+            // (Black over Overscan correction's border too: the letterbox bars of a wide film showed the home background there.)
+            modifier = Modifier.fillMaxSize().videoBleed().background(Color.Black),
         ) else AndroidView(
             factory = { ctx ->
                 TextureView(ctx).apply {
@@ -427,7 +409,8 @@ fun MpvPlayer(
                     }
                 }
             },
-            modifier = Modifier.fillMaxSize().videoBleed(),
+            // (Black over Overscan correction's border too: the letterbox bars of a wide film showed the home background there.)
+            modifier = Modifier.fillMaxSize().videoBleed().background(Color.Black),
         )
 
         if (direct && subText.isNotBlank()) Text(
@@ -467,10 +450,9 @@ fun MpvPlayer(
         }
         // Hold OK on a bar button: the Info bar buttons list (FilmControls.kt).
         FilmBarEditor(panels, menu, canSwitch = switchPlayer != null, mini = mini, focus = focus)
-        if (!mini && stats.isNotEmpty()) Text(
-            stats, fontSize = 13.sp, color = Color.White,
-            modifier = Modifier.align(Alignment.TopStart).padding(24.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(12.dp),
-        )
+        // Media info (the bar's button, or Playback statistics); worked out all along for Send a report (FilmInfo.kt).
+        MpvFilmInfo(mpv, { k -> mpv.getPropertyString(k) }, stream, show = !mini && (settings.stats == StatsOverlay.On || menu.infoOn),
+            modifier = Modifier.align(Alignment.TopStart))
     }
 }
 

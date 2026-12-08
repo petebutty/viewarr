@@ -5,6 +5,7 @@ import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -192,7 +193,10 @@ fun LiveVideoHost(vm: PlaybackViewModel) {
                 val r = round.floatValue
                 clip = r > 0f
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(r)
-            },
+            }
+                // Black behind the picture where it sits, Overscan correction's border included: a 4:3 or letterboxed
+                // channel's bars showed the background there (2026-12-08, as the film player).
+                .background(androidx.compose.ui.graphics.Color.Black),
         )
     }
 }

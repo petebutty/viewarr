@@ -107,7 +107,7 @@ object InfoBarCustomise {
     /** By "Source/Section/Title". */
     internal val rows = listOf(
         "Look" to listOf("Appearance/Live TV/Info bar style", "Appearance/Live TV/Info bar size", "Appearance/Live TV/Info bar width",
-            "Appearance/Live TV/Info bar corners", "Appearance/Live TV/Pop-up transparency", "Appearance/Transparency/Glass colour", "Appearance/Live TV/Glass border",
+            "Appearance/Live TV/Info bar corners", "Appearance/Live TV/Pop-up transparency", "Appearance/Transparency/Glass colour", "Appearance/Live TV/Glass border", "Appearance/Live TV/Border colour",
             "Appearance/Live TV/Clock on the info bar"),
         "What it shows" to listOf("Appearance/Live TV/Info bar: channel number", "Appearance/Live TV/Info bar: episode numbers",
             "Appearance/Live TV/Info bar: picture quality", "Appearance/Live TV/Info bar: source", "Appearance/Live TV/Info bar: frame rate"),
@@ -202,7 +202,8 @@ private fun CustomisePanel(title: String, rows: List<Pair<String, List<String>>>
                 Modifier.width(340.dp).fillMaxHeight()
                     // (Its own slider and colour, Panel transparency and Panel colour, at the foot of the list.)
                     .background((io.github.petebutty.viewarr.ui.theme.GuideColours.surface(AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.PANEL_COLOUR)) ?: AppColors.tinted(AppColors.Background)).copy(alpha = AppColors.palette.panelAlpha), RoundedCornerShape(Tokens.PopupRadius))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(Tokens.PopupRadius))
+                    // (Its edge: Glass border's, as every floating panel's: thin, thick, extra thick or off.)
+                    .then(io.github.petebutty.viewarr.ui.common.glassBorderWidth()?.let { Modifier.border(it, io.github.petebutty.viewarr.ui.common.glassBorderColour(Color.White.copy(alpha = 0.22f)), RoundedCornerShape(Tokens.PopupRadius)) } ?: Modifier)
                     .padding(horizontal = 16.dp, vertical = 14.dp).trapFocus(),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {

@@ -164,11 +164,12 @@ Addons with their own titles (no IMDb or TMDB id, such as fan edits) get proper 
 ### Player controls
 
 - **OK** brings up the seek bar (with preview pictures) and icon buttons: Play / Pause and Stop, then Details, Audio, Subtitles, Media info, switching player, Search, Transparency and Settings.
+- **Media info** shows where the film comes from (direct play or converted by the server), its size and shape (like 1920×960, 2.00:1), HDR, video and sound formats, the soundtrack's language and whether the sound is decoded in the box or sent on, subtitles, the TV's mode, how the picture is shown (Picture size, Video output, Overscan correction), the decoder and dropped frames. The same lines go in **Send a report**. *(0.30.11 and later.)*
 - **Hold OK on a button** to arrange them: OK shows or hides one, hold OK picks it up and **Left / Right** move it, **Back** finishes. Play / Pause always stays. It's one arrangement with live TV's controls, so changing either changes both. *(0.28.0 and later.)*
 - The remote's **Play/Pause** button pauses.
 - The remote's **Info** button (or **Details**) shows the poster, episode and synopsis. These also appear by themselves a moment after you pause.
 - The seek bar shows how much is **loaded ahead** (lighter grey in front of what's played): a slow stream shows the grey only just ahead.
-- **Down**, then **Left / Right** and **OK**: move along the seek bar with preview pictures and jump there. Previews come from Plex, Emby or Jellyfin when the server made them; otherwise the box makes them from the film itself (**Settings → Playback → Seek-bar previews**).
+- **Down**, then **Left / Right** and **OK**: move along the seek bar with preview pictures and jump there. Previews come from Plex, Emby or Jellyfin when the server made them; without those there are none (**Settings → Playback → Seek-bar previews**).
 - **OK**, then **Left** on the first button opens the menu over the film.
 
 **Settings → Playback → Customise → Player** sets how long the controls stay up (**Controls stay up for**); how big they are (**Player controls size**) is in **Settings → Advanced → Screen & sizes**.

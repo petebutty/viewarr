@@ -114,7 +114,7 @@ fun SettingsCodeHost() {
 }
 
 @Composable
-private fun Busy(title: String, onClose: () -> Unit) {
+internal fun Busy(title: String, onClose: () -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { awaitFrame(); runCatching { first.requestFocus() } }
     PopupPanel(onClose = onClose, width = Tokens.PopupNarrow) {
@@ -124,7 +124,7 @@ private fun Busy(title: String, onClose: () -> Unit) {
 }
 
 @Composable
-private fun Message(title: String, big: String?, text: String, onClose: () -> Unit) {
+internal fun Message(title: String, big: String?, text: String, onClose: () -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { awaitFrame(); runCatching { first.requestFocus() } }
     PopupPanel(onClose = onClose, width = Tokens.PopupStandard) {

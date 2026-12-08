@@ -117,6 +117,12 @@ data class GroupWithCount(
     val channelCount: Int,
 )
 
+/** A programme's synopsis and picture address: what the guide grid's reads leave out (GuideDao.programDetails). */
+data class ProgramDetails(
+    @androidx.room.ColumnInfo(name = "description") val packedDescription: Packed?,
+    val image: String?,
+)
+
 data class GuideProgram(
     val channelId: Int,
     val rowId: Long,
@@ -228,6 +234,59 @@ interface GuideDao {
         """
     )
     fun observeProgramBlockIn(uuids: List<String>, order: String, everyChannel: Boolean, offset: Int, count: Int, start: Long, end: Long, byName: Boolean = false): Flow<List<GuideProgram>>
+
+    // The guide grid's own reads (2026-12-08): what it draws only, no synopsis or picture address (the bulk of each
+    // programme), read again as the guide moves. The highlighted programme's come from programDetails once it lands.
+    @Query(
+        """
+        SELECT c.id AS channelId, p.rowId, p.title, p.subTitle, NULL AS description, p.startTime, p.endTime,
+               p.season, p.episode, p.isNew, p.isLive, p.isPremiere, NULL AS image
+        FROM (
+            SELECT id, guideKey FROM channels
+            WHERE (:groupId IS NULL OR groupId = :groupId) AND id NOT IN (SELECT id FROM hidden_channels)
+            ORDER BY (CASE WHEN :byName THEN name END) COLLATE NOCASE, number IS NULL, number, name, id
+            LIMIT :count OFFSET :offset
+        ) c
+        JOIN programs p ON p.tvgId = c.guideKey
+        WHERE p.endTime > :start AND p.startTime < :end
+        ORDER BY c.id, p.startTime
+        """
+    )
+    fun observeGridBlock(groupId: Int?, offset: Int, count: Int, start: Long, end: Long, byName: Boolean = false): Flow<List<GuideProgram>>
+
+    @Query(
+        """
+        SELECT c.id AS channelId, p.rowId, p.title, p.subTitle, NULL AS description, p.startTime, p.endTime,
+               p.season, p.episode, p.isNew, p.isLive, p.isPremiere, NULL AS image
+        FROM (
+            SELECT id, guideKey FROM channels
+            WHERE uuid IN (:uuids) AND (:everyChannel OR id NOT IN (SELECT id FROM hidden_channels))
+            ORDER BY instr(:order, '|' || uuid || '|') = 0, instr(:order, '|' || uuid || '|'), (CASE WHEN :byName THEN name END) COLLATE NOCASE, number IS NULL, number, name, id
+            LIMIT :count OFFSET :offset
+        ) c
+        JOIN programs p ON p.tvgId = c.guideKey
+        WHERE p.endTime > :start AND p.startTime < :end
+        ORDER BY c.id, p.startTime
+        """
+    )
+    fun observeGridBlockIn(uuids: List<String>, order: String, everyChannel: Boolean, offset: Int, count: Int, start: Long, end: Long, byName: Boolean = false): Flow<List<GuideProgram>>
+
+    /** Every channel's programmes between [start] and [end], as the grid draws them (no synopsis or picture): the guide's day kept in memory. */
+    @Query(
+        """
+        SELECT c.id AS channelId, p.rowId, p.title, p.subTitle, NULL AS description, p.startTime, p.endTime,
+               p.season, p.episode, p.isNew, p.isLive, p.isPremiere, NULL AS image
+        FROM channels c JOIN programs p ON p.tvgId = c.guideKey
+        WHERE p.endTime > :start AND p.startTime < :end
+        ORDER BY c.id, p.startTime
+        LIMIT :limit
+        """
+    )
+    suspend fun gridDay(start: Long, end: Long, limit: Int): List<GuideProgram>
+
+    /** One programme's synopsis and picture address (the grid's reads leave them out). */
+    @Query("SELECT description, image FROM programs WHERE rowId = :rowId")
+    suspend fun programDetails(rowId: Long): ProgramDetails?
 
     @Query("SELECT COUNT(*) FROM programs")
     suspend fun programCount(): Int

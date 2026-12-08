@@ -172,7 +172,8 @@ fun PlayerLayer(
                     AspectMode.Stretch -> AspectRatioFrameLayout.RESIZE_MODE_FILL
                 }
             },
-            modifier = Modifier.fillMaxSize().videoBleed(),
+            // (Black over Overscan correction's border too, as the film player: 2026-12-08.)
+            modifier = Modifier.fillMaxSize().videoBleed().background(Color.Black),
         )
         // A channel the built-in player couldn't start, played by mpv instead (over the built-in player's view).
         val mpvUrl by vm.mpvLive.collectAsStateWithLifecycle()
@@ -314,7 +315,8 @@ internal fun InfoBarPanel(modifier: Modifier, content: @Composable androidx.comp
     // Glass border (on / off) is every boxed style's: Outline's coloured edge, Frosted's and Floating card's too. (It
     // only switched the plain glass styles' edge: on Outline or Frosted it did nothing.) Full-width bar, Slim strip and
     // the fades have no box to edge.
-    val edged = p.opt(UiOpts.BANNER_BORDER) == 0
+    val edgeW = io.github.petebutty.viewarr.ui.common.glassBorderWidth()
+    val edged = edgeW != null
     // A style is a shape, not a transparency (2026-12-01): every style's solid part is exactly as see-through as the
     // slider says. (Outline, the fades' soft parts and Floating card each bent the slider their own way: Outline at
     // 10% let a quarter of the picture through.) Only a fade differs, and only by fading: its strongest part is the
@@ -341,8 +343,8 @@ internal fun InfoBarPanel(modifier: Modifier, content: @Composable androidx.comp
             val shape = RoundedCornerShape(r)
             modifier.fillMaxWidth(w).padding(start = 40.dp, end = 40.dp, bottom = 28.dp)
                 .background(Brush.verticalGradient(0f to bg.copy(alpha = 0f), 0.35f to bg.copy(alpha = part(0.7f)), 1f to bg.copy(alpha = glassAlpha)), shape)
-                .then(if (p.opt(UiOpts.BANNER_BORDER) == 0)
-                    Modifier.border(1.dp, Brush.verticalGradient(0f to Color.White.copy(alpha = 0f), 1f to Color.White.copy(alpha = 0.28f)), shape) else Modifier)
+                .then(if (edgeW != null)
+                    Modifier.border(edgeW, io.github.petebutty.viewarr.ui.common.glassBorderColour(Color.White.copy(alpha = 0.28f)).let { e -> Brush.verticalGradient(0f to e.copy(alpha = 0f), 1f to e) }, shape) else Modifier)
                 .padding(start = 24.dp, end = 24.dp, top = 30.dp, bottom = 18.dp)
         }
         // Feathered glass: glass with no edge anywhere, melting into the picture on every side.
@@ -361,7 +363,7 @@ internal fun InfoBarPanel(modifier: Modifier, content: @Composable androidx.comp
             val shape = RoundedCornerShape(r)
             modifier.fillMaxWidth(w).padding(start = 40.dp, end = 40.dp, bottom = 28.dp)
                 .background(bg.copy(alpha = glassAlpha), shape)
-                .then(if (edged) Modifier.border(1.dp, AppColors.Accent.copy(alpha = 0.75f), shape) else Modifier)
+                .then(if (edged) Modifier.border(edgeW!!, io.github.petebutty.viewarr.ui.common.glassBorderColour(AppColors.Accent.copy(alpha = 0.75f)), shape) else Modifier)
                 .padding(horizontal = 24.dp, vertical = 18.dp)
         }
         // Corner card: a smaller glass panel in the bottom left, leaving most of the picture clear.
@@ -375,7 +377,7 @@ internal fun InfoBarPanel(modifier: Modifier, content: @Composable androidx.comp
                 // (No shadow once it's clear: it left a dark halo round nothing.)
                 .then(if (glassAlpha > 0.05f) Modifier.shadow((28 * glassAlpha.coerceAtMost(1f)).dp, shape, ambientColor = Color.Black, spotColor = Color.Black) else Modifier)
                 .background(bg.copy(alpha = glassAlpha), shape)
-                .then(if (edged) Modifier.border(1.dp, Color.White.copy(alpha = 0.28f), shape) else Modifier)
+                .then(if (edged) Modifier.border(edgeW!!, io.github.petebutty.viewarr.ui.common.glassBorderColour(Color.White.copy(alpha = 0.28f)), shape) else Modifier)
                 .padding(horizontal = 28.dp, vertical = 20.dp)
         }
         // Slim strip: a thin full-width band along the bottom, a line in the highlight colour across its top.
@@ -389,7 +391,7 @@ internal fun InfoBarPanel(modifier: Modifier, content: @Composable androidx.comp
             modifier.fillMaxWidth(w).padding(start = 40.dp, end = 40.dp, bottom = 28.dp)
                 .background(Color.Black.copy(alpha = glassAlpha), shape)
                 .background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.45f * glassAlpha), 1f to Color.White.copy(alpha = 0.16f * glassAlpha)), shape)
-                .then(if (edged) Modifier.border(1.dp, Color.White.copy(alpha = 0.35f), shape) else Modifier)
+                .then(if (edged) Modifier.border(edgeW!!, io.github.petebutty.viewarr.ui.common.glassBorderColour(Color.White.copy(alpha = 0.35f)), shape) else Modifier)
                 .padding(horizontal = 24.dp, vertical = 18.dp)
         }
         // Glass (the Viewarr look): the panel inset from the edges, everything inside it.
