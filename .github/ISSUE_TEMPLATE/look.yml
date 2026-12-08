@@ -1,0 +1,32 @@
+name: Share a look
+description: Put your Viewarr look forward for Community looks
+title: "Look: "
+labels: ["look"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        In Viewarr: Settings → Appearance → Looks → your look → **Share**. Paste the code below within 3 days.
+        Once it's approved it's kept for good and everyone can pick it under **Community looks**.
+  - type: input
+    id: code
+    attributes:
+      label: Look code
+      placeholder: VLT-aB12c
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: Name
+      description: As it should show in the list (leave empty to use the name in the code)
+  - type: input
+    id: by
+    attributes:
+      label: Your name or handle
+      description: Shown beside the look (optional)
+  - type: textarea
+    id: about
+    attributes:
+      label: About it
+      description: One line, e.g. "Dark blue glass with a gold highlight"

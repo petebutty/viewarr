@@ -1,0 +1,4 @@
+{
+  "about": "Viewarr community looks: approved looks, shown in Settings → Appearance → Looks → Community looks. Add one with tools/looks/add.py <code> --by <name>.",
+  "looks": []
+}
