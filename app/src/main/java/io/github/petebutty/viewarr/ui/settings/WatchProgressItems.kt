@@ -35,8 +35,8 @@ fun watchProgressCategory(opts: UiOptsViewModel, appearance: AppearanceViewModel
     )
     val always = SettingItem(
         "Counts as watched at",
-        "A film or episode stopped past 80% of the way through counts as watched (the credits don't need to finish), as Trakt and the servers count it.",
-        emptyList(), PlainChoice("80%"), action = {}, onSelect = {},
+        "Fixed at 80%: Trakt marks anything stopped past 80% as watched, so ${if (io.github.petebutty.viewarr.BuildConfig.LAUNCHER) "Previewarr" else "Viewarr"} counts it the same way (the credits don't need to finish). Nothing to change here.",
+        emptyList(), PlainChoice("80% · fixed"), action = {}, onSelect = {},
     )
     return SettingCategory(
         "Watch progress",

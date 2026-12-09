@@ -158,6 +158,9 @@ data class DetailUi(
     val media: TitleTracks? = null,
     val pickedAudio: Int? = null,
     val pickedSubtitle: Int? = null,
+    /** Shows: the next episode's tracks, for the Audio & subtitles choices (null: not read yet), and the choice kept for the show. */
+    val showTracks: TitleTracks? = null,
+    val showPref: io.github.petebutty.viewarr.data.media.TrackPref? = null,
 )
 
 private val DetailUi.plexShowKey get() = copies?.firstOrNull { it.source == "Plex" }?.ref
@@ -471,6 +474,7 @@ class MediaViewModel @Inject constructor(
     val currentRowSet = rowSet.asStateFlow()
     /** The other page's rows of the same set (a network's films on its shows page), shown after this page's. */
     private val rowSetExtra = MutableStateFlow<List<MediaRow>>(emptyList())
+    companion object { const val LIB_SET = "lib:" }
     fun showRowSet(key: String?, extra: List<MediaRow> = emptyList()) { rowSetExtra.value = extra; rowSet.value = key }
     // Settings → Home page & menu → Network rows: off the home page unless chosen (an addon like AIOMetadata can add
     // dozens; they're reached through their service pages in the menu).
@@ -482,6 +486,8 @@ class MediaViewModel @Inject constructor(
         kotlinx.coroutines.flow.combine(MyLibrary.state, Discover.rows) { a, b -> a to b }) { r, set, home, _, (mine, both) ->
         // My Library's page: your own servers' rows from both pages, in its own order (MyLibrary).
         if (set == MyLibrary.SET) r.copy(rows = mine.pageRows) to set
+        // A library as rows (Previewarr: Library → View: Rows): exactly the rows given, on this page.
+        else if (set != null && set.startsWith(LIB_SET)) r.copy(rows = rowSetExtra.value) to set
         // Trending / What's new: made from both pages' rows (Discover).
         else if (Discover.isSet(set)) r.copy(rows = Discover.pageRows(set!!, both)) to set
         else if (set != null || home) r to set
@@ -497,6 +503,8 @@ class MediaViewModel @Inject constructor(
         // A service's page: its shows and films rows together in one fixed order (New shows, New films, Originals, Popular,
         // Top rated: RowSets.kindRank), this page's type before the other's within each kind.
         if (set == MyLibrary.SET || Discover.isSet(set)) r
+        // (A library's rows: moved / hidden through the page's layout like any row, by their own ids.)
+        else if (set != null && set.startsWith(LIB_SET)) if (l == null) r else r.copy(rows = l.ordered(r.rows).filter { !l.off(it.id) })
         else if (set != null && l != null) r.copy(rows = (l.ordered(r.rows).filter { RowSets.matches(set, it) && !l.off(it.id) }.map { it to 0 } +
             rowSetExtra.value.map { it to 1 }).sortedWith(compareBy({ RowSets.kindRank(it.first) }, { it.second })).map { it.first })
         else if (l != null) r.copy(rows = l.ordered(r.rows).filter { !l.off(it.id) || it.id == extra }.let { on ->
@@ -650,7 +658,7 @@ class MediaViewModel @Inject constructor(
         var value: VodStream?
             get() = flow.value
             set(v) {
-                flow.value = v?.let(::withPicks)?.let(::fromStartIfAsked)
+                flow.value = v?.let(::withPicks)?.let(::withShowTracks)?.let(::fromStartIfAsked)
                 // No intro / credits markers from its server (addons, IPTV, Plex without detection): ask the community
                 // intro databases, wherever it's from (Settings → Playback → Episodes → Skip intros / credits).
                 val s = flow.value ?: return
@@ -776,6 +784,38 @@ class MediaViewModel @Inject constructor(
         val d = _detail.value ?: return
         fromStartAt = System.currentTimeMillis()
         if (d.detail.item.type == MediaType.Show) playNextUp() else playBest()
+    }
+
+    /** An episode of a show with an Audio & subtitles choice (ShowTracks): it goes with the stream, matched in the file. */
+    private fun withShowTracks(v: VodStream): VodStream {
+        val w = v.watch ?: return v
+        val show = w.item?.takeIf { it.type == MediaType.Show && w.season != null } ?: return v
+        val pref = io.github.petebutty.viewarr.data.media.ShowTracks.get(appContext, show) ?: return v
+        return v.copy(trackPref = pref, fallback = v.fallback?.copy(trackPref = pref))
+    }
+
+    /** A show's Audio & subtitles: the choice kept for it, and the next episode's file read for what it offers. */
+    fun openShowTracks() {
+        val d = _detail.value ?: return
+        val item = d.detail.item
+        _detail.update { if (it?.detail?.item?.key == item.key) it.copy(showPref = io.github.petebutty.viewarr.data.media.ShowTracks.get(appContext, item)) else it }
+        if (d.showTracks != null) return
+        viewModelScope.launch {
+            val s = d.upTo()?.first ?: d.seasons.map { it.number }.filter { it > 0 }.minOrNull() ?: 1
+            val e = d.upTo()?.second ?: 1
+            val plex = d.copies.orEmpty().firstOrNull { it.source == "Plex" && it.ref != null }
+            val plexEps = if (plex == null) emptyMap() else d.plexEpisodes.ifEmpty { d.plexShowKey?.let { k -> safely { repo.plexEpisodes(k) } }.orEmpty() }
+            val copy = plexEps[s to e]?.ratingKey?.let { rk -> plex!!.ref!!.substringAfter('@', "").let { m -> LibraryCopy("Plex", ref = if (m.isEmpty()) rk else "$rk@$m") } }
+                ?: d.serverEpisodes[s to e]?.ratingKey?.let { id -> serverCopy(d)?.let { LibraryCopy(it.source, ref = id) } }
+            val t = copy?.let { c -> safely { repo.titleTracks(listOf(c)) } } ?: TitleTracks("", "", emptyList(), emptyList())
+            _detail.update { if (it?.detail?.item?.key == item.key) it.copy(showTracks = t) else it }
+        }
+    }
+
+    fun setShowPref(p: io.github.petebutty.viewarr.data.media.TrackPref?) {
+        val item = _detail.value?.detail?.item ?: return
+        io.github.petebutty.viewarr.data.media.ShowTracks.set(appContext, item, p)
+        _detail.update { if (it?.detail?.item?.key == item.key) it.copy(showPref = p?.takeUnless { x -> x.isEmpty }) else it }
     }
 
     /** The picks apply only to the copy the tracks were read from (another source numbers its tracks differently). */
@@ -1744,8 +1784,8 @@ class MediaViewModel @Inject constructor(
 
     fun pickEpisode(ep: EpisodeInfo?) = _detail.update { it?.copy(episode = ep, message = null) }
 
-    /** Plays one episode from Plex (resuming where you left off). */
-    fun playPlexEpisode(season: Int, episode: Int) {
+    /** Plays one episode from Plex (resuming where you left off): from [from] (a server picked in its sources), else the first that has it. */
+    fun playPlexEpisode(season: Int, episode: Int, from: io.github.petebutty.viewarr.data.media.LibraryCopy? = null) {
         val d = _detail.value ?: return
         launchPlay {
             // Every Plex server that has the episode, in turn (home first, as the copies are sorted), until one opens.
@@ -1754,8 +1794,12 @@ class MediaViewModel @Inject constructor(
             val first = d.plexEpisodes.ifEmpty { d.plexShowKey?.let { k -> safely { repo.plexEpisodes(k) } }.orEmpty() }
             val copies = d.copies.orEmpty().filter { it.source == "Plex" && it.ref != null }
             val refs = LinkedHashMap<String, String>() // the episode's key on a server → that server's name
-            first[season to episode]?.ratingKey?.let { refs[it] = copies.firstOrNull()?.let(::copyLabel) ?: "Plex" }
-            copies.drop(1).forEach { c -> safely { repo.plexEpisodes(c.ref!!) }.orEmpty()[season to episode]?.ratingKey?.let { rk -> refs.getOrPut(rk) { copyLabel(c) } } }
+            // (A picked server first; the others after it, in case its copy won't open.)
+            val ordered = if (from != null && from in copies) listOf(from) + (copies - from) else copies
+            ordered.forEach { c ->
+                val eps = if (c == copies.firstOrNull()) first else safely { repo.plexEpisodes(c.ref!!) }.orEmpty()
+                eps[season to episode]?.ratingKey?.let { rk -> refs.getOrPut(rk) { copyLabel(c) } }
+            }
             if (refs.isEmpty()) {
                 _detail.update { it?.copy(message = "S$season · E$episode isn't in your Plex library.") }
                 return@launchPlay
@@ -2621,6 +2665,8 @@ class MediaViewModel @Inject constructor(
     suspend fun networkLogo(id: Int) = repo.networkLogo(id)
     /** TMDB's backdrop (else poster) for [item], for cards that came without a picture (new-episode cards). */
     suspend fun publicArt(item: MediaItem) = repo.publicArt(item)
+    /** A library as rows, as its server lays it out (the library page's Rows view). */
+    suspend fun libraryRows(lib: io.github.petebutty.viewarr.data.media.MediaLibrary, type: MediaType) = repo.libraryRows(lib, type)
     suspend fun tmdbPoster(item: MediaItem) = repo.tmdbPoster(item)
     /** New episodes of followed shows in your library this week (the launcher's Play next). */
     fun newEpisodeCards(): List<MediaItem> = runCatching { followedShows.playNextCards(always = true) }.getOrDefault(emptyList())

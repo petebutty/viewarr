@@ -39,6 +39,37 @@ internal object HomeTiles {
         if (prefs(c).getString("known_tiles", "") != text) prefs(c).edit().putString("known_tiles", text).apply()
     }
 
+    // Each row's size (the tiles along the top: "tiles"; a row: its key), as a percentage of the usual size: Settings →
+    // Home screen, a slider each. Kept on this box; read on the home screen as state, so a change shows at once.
+    val SIZES = (70..150 step 10).toList()
+    private val sizes = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+    private var sizesRead = false
+    private fun readSizes(c: Context) {
+        if (sizesRead) return
+        sizesRead = true
+        prefs(c).getString("row_sizes", "").orEmpty().split('\n').forEach { l ->
+            val f = l.split('\t'); if (f.size == 2) f[1].toIntOrNull()?.let { sizes[f[0]] = it }
+        }
+    }
+    fun size(c: Context, key: String): Int { readSizes(c); return sizes[key] ?: 100 }
+    /** [key]'s size as a multiplier (1 = usual); call [size] once first so they're read. */
+    fun scale(key: String): Float = (sizes[key] ?: 100) / 100f
+    fun setSize(c: Context, key: String, percent: Int) {
+        readSizes(c)
+        if (percent == 100) sizes.remove(key) else sizes[key] = percent
+        prefs(c).edit().putString("row_sizes", sizes.entries.joinToString("\n") { "${it.key}\t${it.value}" }).apply()
+    }
+    /** Every size back to 100%. */
+    fun resetSizes(c: Context) { readSizes(c); sizes.clear(); prefs(c).edit().remove("row_sizes").apply() }
+
+    /** The rows the home screen had last: key and name, in its order (for Settings, which can't work them out). */
+    fun knownRows(c: Context): List<Pair<String, String>> =
+        prefs(c).getString("known_rows", "").orEmpty().split('\n').mapNotNull { l -> l.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] } }
+    fun rememberRows(c: Context, rows: List<Pair<String, String>>) {
+        val text = rows.joinToString("\n") { "${it.first}\t${it.second.replace('\t', ' ').replace('\n', ' ')}" }
+        if (prefs(c).getString("known_rows", "") != text) prefs(c).edit().putString("known_rows", text).apply()
+    }
+
     /** A library (or several merged into one) pinned to the home screen's tiles from the Library page. */
     class Pin(val key: String, val name: String, val type: io.github.petebutty.viewarr.data.media.MediaType, val sources: String, val members: List<String>) {
         val icon get() = "lib:$key"

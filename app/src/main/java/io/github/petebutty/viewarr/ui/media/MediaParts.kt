@@ -268,7 +268,7 @@ internal fun UpNextOverlay(ep: EpisodeInfo, onPlay: () -> Unit, onCancel: () -> 
         ) {
             Text("Next episode in $left s", fontSize = 14.sp, color = AppColors.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("S${ep.season} · E${ep.number}  ${ep.name}", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            ep.overview?.let { Text(it, fontSize = 13.sp, color = AppColors.TextSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+            ep.overview?.takeUnless { AppColors.palette.hideSpoilers }?.let { Text(it, fontSize = 13.sp, color = AppColors.TextSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
                 Button(onClick = onPlay, modifier = Modifier.focusRequester(focus)) { Text("Play now") }
                 OutlinedButton(onClick = onCancel) { Text("Cancel") }

@@ -39,7 +39,7 @@ class RowGlide internal constructor(private val state: LazyListState, private va
     private var focusedIdx = -1
 
     /** For each card: not drawn while it's left of the row's start (the one before the highlighted one). */
-    fun item(index: Int): Modifier = hiddenLeftOfStart(state, index) { glide.floatValue }
+    fun item(index: Int): Modifier = hiddenLeftOfStart(state, index, { glide.floatValue })
 
     /** Card [index] took the highlight. */
     fun focused(index: Int) { focusedIdx = index }
@@ -103,9 +103,14 @@ fun rememberRowGlide(state: LazyListState): RowGlide {
  * no line cut at their start, which cut the highlighted card's grown edge and its glow ring off straight (2026-12-02,
  * every row). [glide]: the row's slide, in pixels (it's drawn shifted by that).
  */
-fun hiddenLeftOfStart(state: LazyListState, index: Int, glide: () -> Float = { 0f }): Modifier = Modifier.graphicsLayer {
-    val at = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.offset
-    alpha = if (at != null && at + glide() < -2f) 0f else 1f
+fun hiddenLeftOfStart(state: LazyListState, index: Int, glide: () -> Float = { 0f }, onScreen: Boolean = false): Modifier = Modifier.graphicsLayer {
+    val info = state.layoutInfo
+    val at = info.visibleItemsInfo.firstOrNull { it.index == index }?.offset
+    // ([onScreen]: hidden only once its left edge would go off the row's own edge (past the room before the first
+    // card), so at a row's end a card that fits whole in that room still shows. The home screen's rows, 2026-12-09:
+    // small tiles at the end of the row left a gap at the left.)
+    val edge = if (onScreen) info.viewportStartOffset.toFloat() else 0f
+    alpha = if (at != null && at + glide() < edge - 2f) 0f else 1f
 }
 
 /**

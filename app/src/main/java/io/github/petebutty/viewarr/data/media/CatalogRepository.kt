@@ -1340,6 +1340,114 @@ class CatalogRepository @Inject constructor(
         return items to (r.body.int("TotalRecordCount") ?: items.size)
     }
 
+    /**
+     * A library as rows, the way its server lays it out (the library page's Rows view, 2026-12-09): Plex's own rows for
+     * that library (Continue watching, Recently added, Recently released, Top rated, Because you watched, genres…), or
+     * from Jellyfin / Emby, Continue watching / Next up, Latest, Recommended (Because you watched), Recently released,
+     * Top rated and Not watched yet. Empty when the server says nothing.
+     */
+    suspend fun libraryRows(lib: MediaLibrary, type: MediaType): List<MediaRow> {
+        val a = store.current()
+        if (lib.kind != LibKind.Library) return emptyList()
+        if (lib.server != null) {
+            val p = plexServers(a).firstOrNull { it.machineId == lib.server } ?: return emptyList()
+            val hubs = runCatching { plexGet(a, p, "/hubs/sections/${lib.id}?count=20&includeGuids=1") }.getOrNull()?.array("Hub").orEmpty()
+            return hubs.mapNotNull { h ->
+                val items = h.array("Metadata").mapNotNull { j ->
+                    when (j.str("type")) {
+                        "episode", "season" -> plexEpisodeAsShow(p, j)
+                        "movie", "show" -> plexItem(p, j, type)
+                        else -> null
+                    }
+                }.distinctBy { it.key }
+                val title = h.str("title") ?: return@mapNotNull null
+                if (items.isEmpty()) null else MediaRow("librow-plex-${lib.server}-${lib.id}-${h.str("hubIdentifier") ?: title}", title, items)
+            }
+        }
+        val emby = lib.source == "Emby"
+        val srv = (if (emby) a.emby else a.jellyfin) ?: return emptyList()
+        val h = mediaServers.headers(emby, a.deviceId, srv.token)
+        val kind = if (type == MediaType.Movie) "Movie" else "Series"
+        val fields = "Fields=ProviderIds,Overview,ProductionYear,DateCreated&EnableUserData=true"
+        suspend fun get(path: String) = runCatching { http.get(srv.serverUrl + path, h) }.getOrNull()?.takeIf { it.ok }?.body
+        fun items(j: JsonElement?) = j.array("Items").mapNotNull { e ->
+            if (e.str("Type") == "Episode") serverEpisodeAsShow(srv, e, lib.source) else serverItem(srv, e, type, lib.source)
+        }.distinctBy { it.key }
+        val base = "/Users/${srv.userId}/Items?ParentId=${enc(lib.id)}&Recursive=true&IncludeItemTypes=$kind&Limit=20&$fields"
+        return coroutineScope {
+            val going = async {
+                if (type == MediaType.Show) items(get("/Shows/NextUp?UserId=${srv.userId}&ParentId=${enc(lib.id)}&Limit=20&$fields"))
+                else items(get("/Users/${srv.userId}/Items/Resume?ParentId=${enc(lib.id)}&Limit=20&$fields"))
+            }
+            val latest = async {
+                get("/Users/${srv.userId}/Items/Latest?ParentId=${enc(lib.id)}&IncludeItemTypes=$kind&Limit=20&$fields")
+                    ?.let { j -> (j as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { serverItem(srv, it, type, lib.source) } }.orEmpty()
+            }
+            val recs = async {
+                if (type != MediaType.Movie) emptyList()
+                else (get("/Movies/Recommendations?UserId=${srv.userId}&ParentId=${enc(lib.id)}&categoryLimit=3&ItemLimit=20&$fields") as? kotlinx.serialization.json.JsonArray).orEmpty()
+                    .mapNotNull { c ->
+                        val name = c.str("BaselineItemName") ?: return@mapNotNull null
+                        val title = when (c.str("RecommendationType")) {
+                            "HasDirectorFromRecentlyPlayed" -> "Directed by $name"
+                            "HasActorFromRecentlyPlayed", "HasLikedActor" -> "Starring $name"
+                            "SimilarToLikedItem" -> "Because you liked $name"
+                            else -> "Because you watched $name"
+                        }
+                        items(c).takeIf { it.isNotEmpty() }?.let { title to it }
+                    }
+            }
+            val released = async { items(get("$base&SortBy=PremiereDate,SortName&SortOrder=Descending")) }
+            val rated = async { items(get("$base&SortBy=CommunityRating,SortName&SortOrder=Descending")) }
+            val unseen = async { items(get("$base&Filters=IsUnplayed&SortBy=Random")) }
+            val id = "librow-${lib.source.lowercase()}-${lib.id}"
+            listOfNotNull(
+                going.await().takeIf { it.isNotEmpty() }?.let { MediaRow("$id-going", if (type == MediaType.Show) "Next up" else "Continue watching", it) },
+                latest.await().takeIf { it.isNotEmpty() }?.let { MediaRow("$id-latest", "Recently added", it) },
+            ) + recs.await().mapIndexed { i, (t, it) -> MediaRow("$id-rec$i", t, it) } + listOfNotNull(
+                released.await().takeIf { it.isNotEmpty() }?.let { MediaRow("$id-released", "Recently released", it) },
+                rated.await().takeIf { it.isNotEmpty() }?.let { MediaRow("$id-rated", "Top rated", it) },
+                unseen.await().takeIf { it.isNotEmpty() }?.let { MediaRow("$id-unseen", "Not watched yet", it) },
+            )
+        }
+    }
+
+    /** A Plex episode (or season) in a library's rows, shown as its show: the show's pictures, "S1 · E3" under its name. */
+    private fun plexEpisodeAsShow(p: PlexAuth, j: JsonElement): MediaItem? {
+        val ep = j.str("type") == "episode"
+        val showKey = (if (ep) j.str("grandparentRatingKey") else j.str("parentRatingKey")) ?: return null
+        val title = (if (ep) j.str("grandparentTitle") else j.str("parentTitle")) ?: return null
+        val season = if (ep) j.int("parentIndex") else j.int("index")
+        val number = if (ep) j.int("index") else null
+        val length = j.long("duration") ?: 0L
+        ownRefs.putIfAbsent("plex:${plexRef(p, showKey)}", "Plex" to plexRef(p, showKey))
+        return MediaItem(
+            key = "plex:${plexRef(p, showKey)}", type = MediaType.Show, title = title,
+            poster = plexImage(p, (if (ep) j.str("grandparentThumb") else j.str("parentThumb")) ?: j.str("thumb"), 240, 360),
+            backdrop = plexImage(p, (if (ep) j.str("grandparentArt") else null) ?: j.str("art"), 960, 540),
+            overview = j.str("summary")?.takeIf { it.isNotBlank() },
+            subtitle = if (season != null && number != null) "S$season · E$number" else season?.let { "Season $it" },
+            origin = if (isMainPlex(p)) "Plex" else "Plex · ${p.serverName}",
+            progress = j.long("viewOffset")?.takeIf { it > 0 && length > 0 }?.let { (it.toFloat() / length).coerceIn(0f, 1f) },
+            nextSeason = season, nextEpisode = number,
+        )
+    }
+
+    /** A Jellyfin / Emby episode in a library's rows (Next up), shown as its show. */
+    private fun serverEpisodeAsShow(s: MediaServerAuth, j: JsonElement, origin: String): MediaItem? {
+        val sid = j.str("SeriesId") ?: return null
+        val season = j.int("ParentIndexNumber"); val number = j.int("IndexNumber")
+        ownRefs.putIfAbsent("${origin.lowercase()}:$sid", origin to sid)
+        return MediaItem(
+            key = "${origin.lowercase()}:$sid", type = MediaType.Show, title = j.str("SeriesName") ?: return null,
+            poster = "${s.serverUrl}/Items/$sid/Images/Primary?maxHeight=360&quality=85&api_key=${enc(s.token)}",
+            backdrop = "${s.serverUrl}/Items/$sid/Images/Backdrop?maxWidth=960&quality=80&api_key=${enc(s.token)}",
+            overview = j.str("Overview"),
+            subtitle = if (season != null && number != null) "S$season · E$number" else null,
+            origin = origin, nextSeason = season, nextEpisode = number,
+        )
+    }
+
     private fun plexQuery(q: LibraryQuery, type: MediaType): String = buildString {
         append("type=").append(if (type == MediaType.Movie) 1 else 2)
         append("&sort=").append(enc(if (q.desc) "${q.sort}:desc" else q.sort))
@@ -2474,6 +2582,8 @@ class CatalogRepository @Inject constructor(
                     title ?: st.str("language") ?: "Track ${i + 1}", i, st.str("selected").let { it == "1" || it == "true" },
                     format = if (type == 2) audioFormat(st.str("codec"), st.str("profile"), title) else null,
                     channels = if (type == 2) channelLabel(st.int("channels")) else null,
+                    lang = ShowTracks.lang(st.str("languageCode") ?: st.str("language")),
+                    forced = st.str("forced").let { it == "1" || it == "true" }, sdh = st.str("hearingImpaired").let { it == "1" || it == "true" },
                 )
             }
             val video = streams.firstOrNull { it.int("streamType") == 1 }
@@ -2499,6 +2609,8 @@ class CatalogRepository @Inject constructor(
                     title ?: st.str("Language") ?: "Track ${i + 1}", i, st.child("IsDefault")?.toString() == "true",
                     format = if (type == "Audio") audioFormat(st.str("Codec"), st.str("Profile"), title) else null,
                     channels = if (type == "Audio") channelLabel(st.int("Channels")) else null,
+                    lang = ShowTracks.lang(st.str("Language")),
+                    forced = st.child("IsForced")?.toString() == "true", sdh = st.child("IsHearingImpaired")?.toString() == "true",
                 )
             }
             val video = streams.firstOrNull { it.str("Type") == "Video" }
@@ -2828,18 +2940,23 @@ class CatalogRepository @Inject constructor(
         fun list(arr: List<JsonElement>, kind: SkipMarker.Kind) = arr.mapNotNull { j ->
             val st = ms(j, "start_ms") ?: 0L
             val en = ms(j, "end_ms") ?: 0L
-            SkipMarker(kind, st, en).takeIf { en == 0L || en > st }
+            // (Junk entries left out: 0 to 0, and credits from the very start. 2026-12-09: Mob Psycho 100 1x01 had
+            // credits 0–0, read as the whole episode, so "Next episode" was up from the first second.)
+            SkipMarker(kind, st, en).takeIf { (en == 0L || en > st) && !(st == 0L && en == 0L) && !(kind == SkipMarker.Kind.Credits && st == 0L) }
         }
         var found = if (tidb == null) emptyList() else list(tidb.array("intro"), SkipMarker.Kind.Intro) + list(tidb.array("credits"), SkipMarker.Kind.Credits)
-        // IntroDB: one "intro" and one "outro" each, by IMDb id.
-        if (found.isEmpty() && w.imdbId != null) {
+        // IntroDB: one "intro" and one "outro" each, by IMDb id; asked when TheIntroDB had no intro or no credits, for
+        // the part missing.
+        val needIntro = found.none { it.kind == SkipMarker.Kind.Intro }
+        val needCredits = found.none { it.kind == SkipMarker.Kind.Credits }
+        if ((needIntro || needCredits) && w.imdbId != null) {
             val q = "imdb_id=${w.imdbId}" + if (episode) ep else "&is_movie=true"
             val r = withTimeoutOrNull(8_000) { runCatching { http.get("https://api.introdb.app/segments?$q") }.getOrNull() }
             if (r == null || r.code >= 500) failed = true
             val idb = r?.takeIf { it.ok }?.body
-            found = listOfNotNull(
-                idb.child("intro")?.takeIf { it !is JsonNull }?.let { j -> ms(j, "end_ms")?.let { SkipMarker(SkipMarker.Kind.Intro, ms(j, "start_ms") ?: 0L, it) } },
-                idb.child("outro")?.takeIf { it !is JsonNull }?.let { j -> ms(j, "start_ms")?.let { SkipMarker(SkipMarker.Kind.Credits, it, ms(j, "end_ms") ?: 0L) } },
+            found = found + listOfNotNull(
+                if (!needIntro) null else idb.child("intro")?.takeIf { it !is JsonNull }?.let { j -> ms(j, "end_ms")?.takeIf { it > 0 }?.let { SkipMarker(SkipMarker.Kind.Intro, ms(j, "start_ms") ?: 0L, it) } },
+                if (!needCredits) null else idb.child("outro")?.takeIf { it !is JsonNull }?.let { j -> ms(j, "start_ms")?.takeIf { it > 0 }?.let { SkipMarker(SkipMarker.Kind.Credits, it, ms(j, "end_ms") ?: 0L) } },
             )
         }
         introDbCache[key] = Timed.forMs(found, if (failed && found.isEmpty()) Timed.MISS_MS else Long.MAX_VALUE / 2)
@@ -3364,7 +3481,8 @@ class CatalogRepository @Inject constructor(
                         val o = mine[t.number] ?: return@map t
                         // (A server that only knows "Episode 4" by number: TMDB's name.)
                         EpisodeInfo(season, t.number, o.name.takeUnless { it.isBlank() || it.equals("Episode ${t.number}", true) } ?: t.name,
-                            o.overview ?: t.overview, o.still ?: t.still, o.airDate ?: t.airDate, o.runtimeMin ?: t.runtimeMin)
+                            o.overview ?: t.overview, o.still ?: t.still, o.airDate ?: t.airDate, o.runtimeMin ?: t.runtimeMin,
+                            stillAlt = t.still.takeIf { o.still != null })
                     }
                     // (Episodes your server has that TMDB doesn't list: kept, in order.)
                     val known = tm.map { it.number }.toSet()

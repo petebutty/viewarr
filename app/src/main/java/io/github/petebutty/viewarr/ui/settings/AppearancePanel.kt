@@ -360,7 +360,7 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
         SettingCategory(
             "Posters", "How big library posters are, and what's drawn on posters in Movies, Shows and search.",
             listOf(
-                optItem(opts, "Row cards", "The rows on Movies, Shows and the services' pages: posters, or wide pictures (16:9) with the name under them.", UiOpts.ROW_CARDS)
+                optItem(opts, "Row cards", "The rows on Movies, Shows, the services' pages and your libraries: posters, or wide pictures (16:9) with the name under them.", UiOpts.ROW_CARDS)
                     // (Previewarr starts on Wide: that's what Reset to defaults puts back there.)
                     .also { if (io.github.petebutty.viewarr.ui.launcher.LauncherLook.on) { it.default = it.choices.getOrNull(1); it.changed = it.current != it.default } },
                 optItem(opts, "Library posters", "How big the posters are in a library's grid (Plex, Jellyfin, Emby, IPTV). Small is the same size as the posters in the rows; as many fit across as there's room for, with the mini player or menu beside it too.", UiOpts.LIBRARY_POSTERS),

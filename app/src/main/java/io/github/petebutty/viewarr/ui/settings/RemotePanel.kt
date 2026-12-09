@@ -179,6 +179,14 @@ fun RemoteSettingsScreen(onBack: () -> Unit, vm: RemoteViewModel = hiltViewModel
                         if (!io.github.petebutty.viewarr.BuildConfig.LAUNCHER) add(item("In the menu", "Press twice to exit, or close the menu.", k.MENU_BACK, all<MenuBack>(), s.menuBack))
                     }
                     screen == io.github.petebutty.viewarr.data.settings.BtnScreen.Pages && press == BtnPress.Left -> Unit
+                    // Films' Back steps out of what's open first (audio & subtitles, the controls, details, the next
+                    // episode's countdown), so it has its own choices for the last step. Hold Back always stops (shown,
+                    // not changeable: there's always a way out of a film).
+                    screen == io.github.petebutty.viewarr.data.settings.BtnScreen.Film && press == BtnPress.Back ->
+                        add(optItem(opts, place, "Back first closes what's open over the film (audio & subtitles, the controls, details, the next episode's countdown). Then: the mini player over the film's own page (where you started it), or stop the film as Stop does (its place is kept for Continue watching). Hold Back always stops it.", UiOpts.FILM_BACK))
+                    screen == io.github.petebutty.viewarr.data.settings.BtnScreen.Film && press == BtnPress.BackHold -> PlainChoice("Stop").let { fixed ->
+                        add(SettingItem(place, "Holding Back always stops the film or episode (its place is kept), whatever Back is set to, so there's always a way out.", listOf(fixed), fixed, action = {}, onSelect = {}))
+                    }
                     press in bm.presses[screen].orEmpty() -> add(placeRow(screen, press, place))
                 }
             }
@@ -209,7 +217,7 @@ fun RemoteSettingsScreen(onBack: () -> Unit, vm: RemoteViewModel = hiltViewModel
         ),
     )
     // Reset: the buttons only (not where the app opens, the menu or the poster rows).
-    SettingsPage(title = "Remote buttons", allCategories = buttonCategories, onBack = onBack, onReset = { vm.resetButtons() }, resetLabel = "Reset buttons")
+    SettingsPage(title = "Remote buttons", allCategories = buttonCategories, onBack = onBack, onReset = { vm.resetButtons(); opts.reset(listOf(UiOpts.FILM_BACK)) }, resetLabel = "Reset buttons")
     if (learning) LearnButtonDialog(onKey = { code -> freeForSearch(code); vm.setSearchKey(code); learning = false }, onCancel = { learning = false })
     teaching?.let { (a, name) ->
         TeachButtonDialog(

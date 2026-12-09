@@ -275,7 +275,8 @@ fun VodPlayer(
     DisposableEffect(player) {
         var retriedAsHls = stream.url.contains(".m3u8")
         // Audio & subtitles picked on the film's page: applied once the file's tracks are known.
-        var picksApplied = stream.audioTrack == null && stream.subtitleTrack == null
+        // (Or a show's choice, matched by language and kind: ShowTracks.)
+        var picksApplied = stream.audioTrack == null && stream.subtitleTrack == null && stream.trackPref == null
         // A file this player can't manage goes to mpv at the same moment (once; mpv never hands back), so
         // nobody sees an error for something mpv plays. False when there's no mpv to hand to.
         var handedOver = false
@@ -304,6 +305,7 @@ fun VodPlayer(
                 val text = androidx.media3.common.C.TRACK_TYPE_TEXT
                 fun nth(type: Int, n: Int) = tracks.groups.filter { it.type == type }.flatMap { g -> (0 until g.length).map { g to it } }.getOrNull(n)
                 val b = player.trackSelectionParameters.buildUpon()
+                if (stream.audioTrack == null && stream.subtitleTrack == null) stream.trackPref?.let { io.github.petebutty.viewarr.data.media.ShowTracks.applyExo(tracks, it, b) }
                 stream.audioTrack?.let { n -> nth(androidx.media3.common.C.TRACK_TYPE_AUDIO, n)?.let { (g, i) -> b.setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i)) } }
                 stream.subtitleTrack?.let { n ->
                     if (n < 0) b.setTrackTypeDisabled(text, true)

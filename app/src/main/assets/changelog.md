@@ -1,5 +1,42 @@
 # Viewarr changelog (built by tools/changelog.py from the GitHub releases; don't edit by hand)
 
+## 0.31.0 · 9 Dec 2026
+
+Viewarr 0.31.0 and Previewarr 0.31.0: Previewarr can be your launcher, a home screen you can customise, libraries as rows, and audio & subtitles chosen per show.
+
+### Previewarr
+- **Use Previewarr as your launcher (optional)**: Settings → Home screen → **Use as launcher**, then switch on **Previewarr launcher** in Android's Accessibility settings. The remote's Home button then opens Previewarr's home screen. This works on Google TV too. Leave it off and Previewarr stays a normal app
+- **Android settings** button at the top of the home screen (in launcher mode), and in Settings → Home screen
+- **Android apps as tiles**: add YouTube, SmartTube or any app to the home screen. Hold OK on a tile → **Add an app**
+- **Customise home screen** (Settings → Appearance → Customise, now first in the list): a panel beside the live home screen, where every part can be turned on or off
+  - a size slider for each row
+  - a **changing wallpaper** from Trending and your library, with the title, its story and **More info** on it. The film or show you highlight becomes the wallpaper
+  - **weather over the wallpaper**: rain, snow, storms, fog, sun or stars as it is outside, and the temperature by the clock (°C or °F by your town). No account or key needed
+  - **One row at a time**: the home screen is mostly wallpaper, with one row at the bottom and a hint of the next
+- **Libraries open as rows**, the same as the Movies and Shows pages: your server's own rows (Continue watching, Recently added, Recently released, Because you watched…), 16:9 or posters by the one **Row cards** setting. Left at the start of a row moves or hides it. **Browse**, beside the library's name (Up from the first row), shows the whole library as a grid until you leave it. A library opens at once the second time
+- Library tiles are smaller: 5 to a row
+- **App opens on** and **Live TV opens** can be the TV guide with the channel you watched last playing in its preview
+- The top buttons on the home screen are easier to see: the highlighted one turns white and grows
+- "More info" no longer hides behind the tiles when a story is long
+- The row you leave no longer lingers as you move up and down
+- Small tiles at the end of a row no longer leave a gap at the left
+- Wallpaper skips poster-shaped pictures
+
+### Viewarr and Previewarr
+- **Audio & subtitles on show pages**: pick the audio language and subtitles once (e.g. *English · forced (foreign-language bits only)*) and every episode of that show uses them, wherever it plays from. Tracks are matched by language and kind, not track number, so releases that order their tracks differently still get the right one
+- **Hide spoilers** (Settings → Playback): episodes you haven't watched keep their picture and story hidden
+- **Back can stop a film or show** (Remote buttons → Back): Mini player, or Stop. Holding Back always stops
+- Back puts away a skip pill (Skip intro, Next episode…) for that part
+- **Followed shows** is one list with ticks (Settings → Playback → Notifications), instead of a switch for every show
+- Episode pictures fall back to TMDB when your server's are missing
+- Clearer wording for "After a film or episode" and the fixed 80% watched mark
+- Looks show **Current** for your own colours, and no longer switch the highlight glow off
+- Faster first start: the built-in speed profile now covers more of the app
+- Without the Viewarr plugin, the app stops asking Dispatcharr for the plugin's settings over and over (it filled Dispatcharr's log with warnings)
+
+Viewarr: Downloader code **7623981**, or download `viewarr.apk` below.
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+
 ## 0.30.11 · 8 Dec 2026
 
 Viewarr 0.30.11 and Previewarr 0.30.11: Looks, a faster TV guide, quicker channel changes, and easier plugin settings.

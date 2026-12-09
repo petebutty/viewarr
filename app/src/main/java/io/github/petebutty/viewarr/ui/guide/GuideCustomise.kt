@@ -171,6 +171,37 @@ object MediaCustomise {
 internal fun MediaCustomisePanel() = CustomisePanel("Customise Movies & shows", MediaCustomise.rows, setOf("Appearance"),
     onRow = { MediaCustomise.showLibrary = it == "Library posters" }) { MediaCustomise.showLibrary = false; MediaCustomise.open = false; io.github.petebutty.viewarr.ui.settings.SettingsJump.panelClosed() }
 
+/**
+ * Customise home screen (Previewarr, 2026-12-09): the sizes of the tiles and each row, the wallpaper and the weather,
+ * changed on the home screen itself (ui/settings/HomeSettings.kt). Settings lists none of them itself on a TV ([owns]).
+ */
+object HomeCustomise {
+    var open by mutableStateOf(false)
+    /** Your town is being typed (the Weather group's Your town row). */
+    var askTown by mutableStateOf(false)
+    private val groups = listOf("Links/Home layout/", "Links/Home sizes/", "Links/Home wallpaper/", "Links/Home weather/")
+    internal val rows = listOf("Layout" to listOf(groups[0] + "*"), "Sizes" to listOf(groups[1] + "*"), "Wallpaper" to listOf(groups[2] + "*"), "Weather" to listOf(groups[3] + "*"))
+    fun owns(key: String) = groups.any { key.startsWith(it) }
+}
+
+@Composable
+internal fun HomeCustomisePanel() {
+    CustomisePanel("Customise home screen", HomeCustomise.rows, setOf("Links")) { HomeCustomise.open = false; io.github.petebutty.viewarr.ui.settings.SettingsJump.panelClosed() }
+    if (HomeCustomise.askTown) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        io.github.petebutty.viewarr.ui.report.TextEntryDialog("Your town", "Where the weather is for: a town or city.", "Town or city",
+            io.github.petebutty.viewarr.ui.launcher.HomeLook.place?.first?.substringBefore(',').orEmpty(), optional = false,
+            onDone = { town ->
+                HomeCustomise.askTown = false
+                scope.launch {
+                    val found = io.github.petebutty.viewarr.ui.launcher.HomeLook.setTown(context, town)
+                    android.widget.Toast.makeText(context, if (found != null) "Weather for $found" else "Couldn't find \"$town\"", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }, onClose = { HomeCustomise.askTown = false })
+    }
+}
+
 /** Over full-screen live TV: a shorter panel at the top right, so the whole info bar shows under it. */
 @Composable
 internal fun InfoBarCustomisePanel() = CustomisePanel(

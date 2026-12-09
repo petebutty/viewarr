@@ -76,7 +76,7 @@ object SettingsMap {
                         "Upcoming programmes", "Film ratings", "Catch-up icons", "Programme corners", "Shade time already passed", "Badges at the top")),
             Section("Transparency", "The glass: how much shows through the menus, the guide, the info bar and pop-ups (Left / Right on the sliders), and its colour.",
                 r(A, "Transparency", "Menu and channel list transparency", "Guide transparency") + r(A, "Live TV", "Pop-up transparency", "Glass border", "Border colour") + all(A, "Transparency")),
-            Section("Home screen", "Which tiles the home screen shows. (Hold OK on a tile there to move or hide it.)", all(L, "Home screen")),
+            Section("Home screen", "Which tiles the home screen shows. (Hold OK on a tile there to move or hide it. Sizes, wallpaper and weather: Customise → Home screen.)", all(L, "Home screen")),
             // (Previewarr has no side menu: the settings for its channel groups list are under Channel list.)
             if (modern) null else Section("Menu", "How the menu on the left looks: headings, colours, hints and marks.",
                 r(A, "Main menu", "List headings", "Source in the Live TV heading", "Colour edge", "Colour tint", "Left / Right hints", "TV mark on channel groups")),
@@ -207,6 +207,7 @@ object SettingsMap {
         e.key in io.github.petebutty.viewarr.ui.guide.InfoBarCustomise.keys || e.key.startsWith(io.github.petebutty.viewarr.ui.guide.InfoBarCustomise.BUTTON_ROWS) -> CUSTOMISE
         e.key in io.github.petebutty.viewarr.ui.guide.ChannelListCustomise.keys -> CUSTOMISE
         io.github.petebutty.viewarr.ui.guide.MediaCustomise.owns(e.key) -> CUSTOMISE
+        io.github.petebutty.viewarr.ui.guide.HomeCustomise.owns(e.key) -> CUSTOMISE
         else -> null
     }
 
@@ -245,6 +246,7 @@ object SettingsMap {
         e.key in io.github.petebutty.viewarr.ui.guide.GuideCustomise.keys -> "TV guide & colours"
         e.key in io.github.petebutty.viewarr.ui.guide.ChannelListCustomise.keys -> "Channel list"
         io.github.petebutty.viewarr.ui.guide.MediaCustomise.owns(e.key) -> "Movies & shows"
+        io.github.petebutty.viewarr.ui.guide.HomeCustomise.owns(e.key) -> "Home screen"
         else -> "Info bar & player controls"
     }
 
@@ -301,7 +303,16 @@ private fun customiseLinks(): List<SettingsMap.Entry> {
             launcher.open(page, action = { _ -> ask() })
         } else ask()
     }
-    return listOf(
+    // (Previewarr's Home screen first: the screen it opens on. 2026-12-09.)
+    return (if (!launcher.enabled) emptyList() else listOf(
+        // (Previewarr only: its home screen, with the panel over it. Settings is closed and the home screen is under it.)
+        SettingsMap.Entry("Links", CUSTOMISE, SettingItem("Home screen", "Shows the home screen with a panel beside it: how big the tiles and each row are, the wallpaper (changing pictures from Trending and your library), and the weather over it. You see each change as you make it.",
+            emptyList(), PlainChoice("OK: open"), action = {
+                SettingsJump.panelOpenedFrom(CUSTOMISE, "Home screen")
+                launcher.settingsOpen = false; launcher.goHome()
+                io.github.petebutty.viewarr.ui.guide.HomeCustomise.open = true
+            }, onSelect = {})),
+    )) + listOf(
         SettingsMap.Entry("Links", CUSTOMISE, SettingItem("TV guide & colours", "Opens the TV guide with a panel beside it: the colours, the guide's layout and what each programme shows. You see each change as you make it. (Also in the guide: hold OK on a programme → Customise guide.)",
             emptyList(), PlainChoice("OK: open"), action = { SettingsJump.panelOpenedFrom(CUSTOMISE, "TV guide & colours"); go { io.github.petebutty.viewarr.ui.guide.GuideCustomise.open = true } }, onSelect = {})),
         SettingsMap.Entry("Links", CUSTOMISE, SettingItem("Info bar & player controls", "Shows the info bar over a still picture with a panel beside it (nothing is played): its style, size and width, what it shows, its buttons and the rows under it, and the film player's controls. You see each change as you make it.",
@@ -339,6 +350,21 @@ private fun linkEntries(): List<SettingsMap.Entry> {
         lists, lists.firstOrNull { it.id == watch.current(accounts) } ?: lists[0]) { c -> watch.set((c as NamedChoice).id) })
     if (canSignOut && SettingsJump.canSync) link("Backup & sync", "Backup & sync", "Keeps this TV's setup on your Dispatcharr server, so another TV (or this one after a reinstall) can restore it.", "backup")
     if (canSignOut) link("Sign out", "Sign out of everything", "Signs this TV out of all your accounts and sources. It asks first.", "signout")
+    // The home screen's sizes, wallpaper and weather (changed in Customise home screen: HomeSettings.kt).
+    out += homeLookEntries()
+    add("Home screen", SettingItem("Add an app", "Android apps (YouTube, SmartTube…) as tiles on the home screen, beside Live TV and the services. OK shows the home screen with every app on the box to pick from. (Also: hold OK on any tile → Add an app.)",
+        emptyList(), PlainChoice("OK: choose"), action = {
+            io.github.petebutty.viewarr.ui.launcher.Launcher.settingsOpen = false; io.github.petebutty.viewarr.ui.launcher.Launcher.goHome(); io.github.petebutty.viewarr.ui.launcher.AppTiles.picking = true
+        }, onSelect = {}))
+    add("Home screen", SettingItem("Android settings", "The box's own settings: Wi-Fi and network, display and sound, apps, remotes and accessories. (Also the sliders button at the top right of the home screen.)",
+        emptyList(), PlainChoice("OK: open"), action = { io.github.petebutty.viewarr.ui.launcher.Launcher.openAndroidSettings(context) }, onSelect = {}))
+    // Previewarr as the box's home app (the one the remote's Home button goes to).
+    // (As Projectivy does it: an accessibility service that catches the Home button, HomeButtonService. Works on Google TV too.)
+    val homeOn = io.github.petebutty.viewarr.ui.launcher.HomeButtonService.on(context)
+    add("Home screen", SettingItem("Use as launcher", "Makes Previewarr your launcher: the remote's Home button opens Previewarr's home screen instead of the box's own. OK opens Android's Accessibility settings: " +
+        "pick \"Previewarr launcher\" there and switch it on (it only listens for the Home button; nothing on screen is read). Switch it off there to use Previewarr as an ordinary app again.",
+        emptyList(), PlainChoice(if (homeOn) "On" else "OK: switch on"),
+        action = { io.github.petebutty.viewarr.ui.launcher.Launcher.openAccessibility(context) }, onSelect = {}))
     // The home screen's tiles, each on or off (the same as Hide / Show on the tile itself).
     var hidden by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(io.github.petebutty.viewarr.ui.launcher.HomeTiles.hidden(context)) }
     io.github.petebutty.viewarr.ui.launcher.HomeTiles.known(context).forEach { (icon, label) ->

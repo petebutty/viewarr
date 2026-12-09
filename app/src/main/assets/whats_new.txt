@@ -1,9 +1,9 @@
 # Shown once, the first time a new version opens (not on a fresh install). Lines starting with "- " are the points;
 # the first other line is the heading.
-# hand-written for 0.30.11
-Viewarr 0.30.11: Looks, a faster TV guide and quicker channel changes.
-- Looks: 16 ready-made colour looks, save and share your own, and a Night look (Settings → Appearance → Looks)
-- Every colour in every place, and a Border colour setting
-- The TV guide draws and scrolls with about a third less work
-- Channel changes start quicker, and backup sources work again
-- Plugin settings are picked from lists instead of typed
+# hand-written for 0.31.0
+Viewarr 0.31.0: audio & subtitles chosen per show, and Hide spoilers.
+- Audio & subtitles on show pages: pick once, used for every episode of that show
+- Hide spoilers (Settings → Playback): unwatched episodes keep their picture and story hidden
+- Back can stop a film or show (Remote buttons → Back)
+- Followed shows is one list with ticks instead of a switch per show
+- Episode pictures fall back to TMDB when your server's are missing

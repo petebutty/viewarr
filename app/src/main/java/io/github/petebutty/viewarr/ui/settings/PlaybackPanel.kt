@@ -3,6 +3,9 @@ package io.github.petebutty.viewarr.ui.settings
 import io.github.petebutty.viewarr.ui.common.GroupNames
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,6 +71,9 @@ private inline fun <reified E> choices(): List<RemoteChoice> where E : Enum<E>, 
 /** Settings → Playback, full screen. Defaults are the safe choice for most TVs; each setting explains itself. */
 @Composable
 fun playbackCategories(vm: PlaybackSettingsViewModel = hiltViewModel(), opts: UiOptsViewModel = hiltViewModel()): List<SettingCategory> {
+    // Settings → Playback → Notifications → Followed shows: the tick list (a pop-up window, so it can open from here).
+    var followedOpen by remember { mutableStateOf(false) }
+    if (followedOpen) FollowedShowsPopup(onClose = { followedOpen = false })
     val s by vm.settings.collectAsStateWithLifecycle()
     // Guide time offset (this Live TV source's; channels' own are set by holding OK in the guide).
     val guideVm: GuideViewModel = hiltViewModel()
@@ -174,9 +180,9 @@ fun playbackCategories(vm: PlaybackSettingsViewModel = hiltViewModel(), opts: Ui
                 item("Skip intros", "A Skip intro button (OK skips it), skipped by itself (with a moment to go back), or off. Where the intro is comes from Plex, Jellyfin or Emby when they marked it, otherwise from online databases (addons, IPTV…; only the title's id and episode are sent).", k.SKIP_INTRO, choices<SkipMode>(), s.skipIntro),
                 item("Skip credits", "When the credits start (where they're marked): a Next episode button (OK plays it straight away; a film just ends), moved on by itself, or off. From the same places as the intros. This is about the credits only: Play next episode automatically (below) is what carries on when an episode reaches its end.", k.SKIP_CREDITS, choices<SkipMode>(), s.skipCredits),
                 item("Play next episode automatically", "When an episode reaches its end, the next one plays, whatever Skip credits is set to. Near the end (as the credits start, if they're marked) a countdown card shows it: OK plays it now, Back hides the card. With this off, a \"Play next episode?\" card shows when the episode ends: OK plays it, Back closes it.", k.AUTO_NEXT, choices<AutoNext>(), s.autoNext),
-                optItem(opts, "After a film or episode", "When it ends, or you stop it (Stop): stay where you were (its page, or wherever you started it), or back to live TV on the channel you were watching. (Back makes it the mini player instead.)", UiOpts.AFTER_FILM),
-                optItem(opts, "Back from a film", "Back on a full-screen film or episode makes it the mini player: over its own page (where you started it, usually its title page), or over the TV guide with the menu open on Live TV. Hold Back still stops it.", UiOpts.FILM_BACK),
+                optItem(opts, "After a film or episode", "When a film or episode ends with nothing playing next, or you stop it: stay where you were (its page, or wherever you started it), or back to live TV on the channel you were watching. An episode with another after it goes on to that instead when Play next episode automatically is on. (What Back does is set in Remote buttons → Back.)", UiOpts.AFTER_FILM),
                 // (No "Keep playing after Home" any more: Android's small window couldn't be reached or closed from the Android home screen with a remote. 2026-12-01.)
+                optItem(opts, "Hide spoilers", "Episodes you haven't watched (or started) don't show their picture or story: on a show's page, its episode list and the next episode card. The show's own picture stands in. Episode names still show.", UiOpts.HIDE_SPOILERS),
                 optSlider(opts, "Next episode countdown", "How long the countdown runs before the next episode plays (Left / Right, 5 seconds at a time). It starts with the credits, or that long before the end, and always finishes before the episode does. No wait: straight on.", UiOpts.UP_NEXT_S, AppColors.palette.upNextSeconds / 5),
             ),
         ),
@@ -205,8 +211,8 @@ fun playbackCategories(vm: PlaybackSettingsViewModel = hiltViewModel(), opts: Ui
                     GroupNames.tidy,
                 ) { on -> appearance.setTitlePart(GroupNames.TIDY_KEY, !on) },
                 optItem(opts, "Inactivity timeout", "After this long without a button press, live TV asks whether you're still there and stops if nobody answers within a minute (frees a provider connection when the TV's left on).", UiOpts.STILL_WATCHING),
-                *(if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled) arrayOf(optItem(opts, "App opens on", "What Previewarr shows when it opens: its home screen, the TV guide, or the channel you watched last, full screen. Back from live TV still goes to the home screen.", UiOpts.LAUNCHER_START),
-                    optItem(opts, "Live TV opens", "What the home screen's Live TV tile opens: the TV guide, or the channel you watched last, full screen (the TV guide until you've watched one).", UiOpts.LIVE_TV_OPENS)) else emptyArray()),
+                *(if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled) arrayOf(optItem(opts, "App opens on", "What Previewarr shows when it opens: its home screen; the TV guide; the channel you watched last, full screen; or the TV guide with the channel you watched last playing in its preview. Back from live TV still goes to the home screen.", UiOpts.LAUNCHER_START),
+                    optItem(opts, "Live TV opens", "What the home screen's Live TV tile opens: the TV guide; the channel you watched last, full screen; or the TV guide with the channel you watched last playing in its preview. (Just the TV guide until you've watched a channel.)", UiOpts.LIVE_TV_OPENS)) else emptyArray()),
                 // Best stream first: the Viewarr plugin's alone (one place, for the house: 2026-12-08).
                 *pluginBestStreamItems().toTypedArray(),
                 optItem(opts, "Time shift", "Pause, rewind and fast-forward live TV from a buffer on your server (Viewarr plugin). Any channel can be paused, rewound and fast-forwarded, not only ones with catch-up. While you watch, the server keeps the last couple of hours of the channel (shared with other TVs on it, no extra provider connection); live TV plays as usual until you pause or rewind. Further back than the server's buffer, catch-up takes over where the channel has it. Off: catch-up only, as without the plugin. The server's own switch and how far back it keeps are in the Viewarr plugin's settings (Dispatcharr plugins, admins).", UiOpts.SERVER_TIMESHIFT).takeIf { io.github.petebutty.viewarr.data.sync.ServerSports.available(io.github.petebutty.viewarr.data.sync.ServerSports.F_TIMESHIFT) },
@@ -276,9 +282,11 @@ fun playbackCategories(vm: PlaybackSettingsViewModel = hiltViewModel(), opts: Ui
                     add(onOffItem("New episodes", "A card when a new episode of a show you follow is in your library (checked when Viewarr opens and every 3 hours), and the episode on the Android home screen's Play next row for a week. Follow a show with the bell on its page.", !AppColors.palette.shows(n.NEW_EPISODES)) { on -> appearance.setTitlePart(n.NEW_EPISODES, !on) })
                     if (!AppColors.palette.shows(n.NEW_EPISODES)) {
                         add(onOffItem("Follow shows you're watching", "Shows in your Continue watching in the last two months are followed without you asking. Off: only the shows you follow yourself.", fs.autoOn()) { on -> appearance.setTitlePart(fs.AUTO_OFF, on) })
-                        fs.followed().forEach { show ->
-                            add(onOffItem(show.title, "Followed. OK: stop following (the bell on its page follows it again).", true) { on -> if (!on) fs.unfollowParts(show.key).forEach { (part, v) -> appearance.setTitlePart(part, v) } })
-                        }
+                        // One row for them all (a switch per show made a long list): OK opens them ticked, untick to stop following.
+                        val shows = fs.followed()
+                        if (shows.isNotEmpty()) add(SettingItem("Followed shows",
+                            "The shows you get new-episode cards for. OK: the list, untick any to stop following them (the bell on a show's page follows it again).",
+                            emptyList(), PlainChoice(if (shows.size == 1) "1 show" else "${shows.size} shows"), action = { followedOpen = true }, onSelect = {}))
                     }
                 }
             },
@@ -337,7 +345,7 @@ private val PlaybackKeys = PlaybackStore.run {
 }
 private val PlaybackOpts = UiOpts.run {
     // (The next episode countdown's older form, UP_NEXT, too: it's read when the newer one isn't set.)
-    listOf(FILM_TIME_RIGHT, CONTROLS_TIME, SEEK_PREVIEWS, PLAY_ORDER, AFTER_FILM, FILM_BACK, UP_NEXT_S, UP_NEXT, MUSIC_LRCLIB, SEND_TO_TRAKT,
+    listOf(FILM_TIME_RIGHT, CONTROLS_TIME, SEEK_PREVIEWS, PLAY_ORDER, AFTER_FILM, UP_NEXT_S, UP_NEXT, HIDE_SPOILERS, MUSIC_LRCLIB, SEND_TO_TRAKT,
         // (Its Advanced and Streams rows too: Reset left Tunnelled playback on, the one most likely to need undoing.)
         TUNNEL, AFR_SOUND_DELAY, AWAY_MAX_MBPS, STREAM_SIGNAL)
 }
@@ -381,4 +389,20 @@ private fun homeScreenMediaRows(appearance: AppearanceViewModel, changed: () -> 
         val n = (seen[name] ?: 0) + 1; seen[name] = n
         if (n == 1) item else SettingItem("$name ($n)", item.description, item.choices, item.current, onSelect = item.onSelect)
     }
+}
+
+/** The shows followed for new-episode cards, all ticked: untick any and Done stops following them. */
+@Composable
+private fun FollowedShowsPopup(onClose: () -> Unit, appearance: AppearanceViewModel = hiltViewModel()) {
+    val fs = io.github.petebutty.viewarr.data.media.FollowedShows
+    val shows = remember { fs.followed() }
+    // (Two shows with the same name get a number, so each line is one show.)
+    val labels = remember(shows) {
+        val seen = mutableMapOf<String, Int>()
+        shows.map { sh -> val n = (seen[sh.title] ?: 0) + 1; seen[sh.title] = n; if (n == 1) sh.title else "${sh.title} ($n)" }
+    }
+    TickPopup("Followed shows", "Untick a show to stop following it.", labels, labels, onDone = { kept ->
+        shows.forEachIndexed { i, sh -> if (labels[i] !in kept) fs.unfollowParts(sh.key).forEach { (part, v) -> appearance.setTitlePart(part, v) } }
+        onClose()
+    }, onClose = onClose)
 }

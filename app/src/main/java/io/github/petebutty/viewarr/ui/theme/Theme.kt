@@ -67,6 +67,8 @@ data class Palette(val main: Color, val highlight: Color, val transparency: Floa
     /** Seek-bar previews: the server's own only (2026-12-08: the box no longer makes its own, which read the film a
      *  second time and held a decoder). */
     val serverPreviews get() = opt(UiOpts.SEEK_PREVIEWS) == 0
+    /** Settings → Playback → Hide spoilers: episodes you haven't watched keep their picture and story hidden. */
+    val hideSpoilers get() = opt(UiOpts.HIDE_SPOILERS) == 1
     /** Settings → Appearance → Info bar size / Preview cards. */
     // (On a touch screen both are drawn bigger, finger-sized: TouchScreen.controls. A TV: unchanged.)
     // (2026-12-01: every size a step down. Small (0.72) was still big, so Normal sits below it; Large and Extra large
@@ -537,6 +539,21 @@ object UiOpts {
     const val HERO_STYLE = "hero_style"
     /** The posters in rows: normal, large or small. */
     const val ROW_POSTERS = "row_posters"
+    /** Previewarr's home screen (Customise home screen): the wallpaper changing by itself while on the tiles, or only the highlighted title's. */
+    const val HOME_WALL = "home_wall"
+    /** Previewarr's home screen: every row, or only the highlighted one at the foot of the screen (mostly wallpaper). */
+    const val HOME_ROWS = "home_rows"
+    const val HOME_WALL_EVERY = "home_wall_every"
+    /** The changing wallpaper's title: its name and story in the banner, and a More info button, or the picture alone. */
+    const val HOME_WALL_INFO = "home_wall_info"
+    /** Where the changing wallpaper's titles come from (each on or off). */
+    const val HOME_WALL_TRENDING = "home_wall_trending"
+    const val HOME_WALL_LIBRARY = "home_wall_library"
+    const val HOME_WALL_RECENT = "home_wall_recent"
+    const val HOME_WALL_SERVICES = "home_wall_services"
+    /** The weather over the home screen's wallpaper: off, subtle or full; and the temperature beside the clock. */
+    const val WEATHER = "weather"
+    const val WEATHER_TEMP = "weather_temp"
     /** Where the guide's programme picture goes: the background ("What's selected" wallpaper), or a banner card in
      *  the info area with the background left alone (2026-11-17). */
     const val GUIDE_ART_PLACE = "guide_art_place"
@@ -569,8 +586,8 @@ object UiOpts {
     const val LIST_ENDS = "list_ends2"
     /** A film or episode ending or stopped: stay where you were, or back to live TV. */
     const val AFTER_FILM = "after_film"
-    /** Back from a full-screen film: the mini player over the page it was started from (0, standard since 0.28.5), or over the TV guide with the menu (1). */
-    const val FILM_BACK = "film_back_v2"
+    /** Settings → Remote buttons → Back → In films & shows: the mini player over the page it was started from (0), or stop (1). (v3: v2's 1 was the TV guide.) */
+    const val FILM_BACK = "film_back_v3"
     /** Settings → Playback → Films and episodes → Keep playing after Home: Android's own small window over its home screen. */
     const val HOME_WINDOW = "home_window"
     /** Settings → Troubleshooting → Touch controls: Automatic (a touch screen that isn't a TV), On, Off. See TouchScreen. */
@@ -619,6 +636,7 @@ object UiOpts {
     /** Live TV info bar: the stream's provider (Dispatcharr's account for the stream playing, e.g. a backup). */
     const val BANNER_SOURCE = "banner_source"
     const val SEEK_PREVIEWS = "seek_previews_server"
+    const val HIDE_SPOILERS = "hide_spoilers"
     const val CONTROLS_TIME = "controls_time"
     const val CONTROLS_SIZE = "controls_size"
     const val UP_NEXT = "up_next"
@@ -649,6 +667,8 @@ object UiOpts {
     const val TIME_FORMAT = "time_format"
     /** Defaults other than the first choice (anyone who never chose). Stored choices are kept as they are. */
     val defaults = mapOf(
+        HOME_WALL_EVERY to 1, // (a new picture each minute)
+        HOME_WALL_RECENT to 1, HOME_WALL_SERVICES to 1, // (Trending and your library to start with)
         EVENT_ONLY_LISTED to 1, // off until switched on (2026-11-19: app-side hiding is opt-in)
         // Off until switched on (2026-12-02): Dispatcharr starts and switches a channel's streams itself unless you ask
         // the app to choose. (On, a tester's channel changes waited while the app counted lines and chose around them.)
@@ -682,8 +702,8 @@ object UiOpts {
         MENU_HIDDEN to listOf("Off", "On"),
         GROUP_ALL to listOf("Shown", "Hidden"),
         BEST_SOURCE to listOf("On", "Off"),
-        LAUNCHER_START to listOf("Home screen", "TV guide", "Last channel, full screen"),
-        LIVE_TV_OPENS to listOf("TV guide", "Last channel, full screen"),
+        LAUNCHER_START to listOf("Home screen", "TV guide", "Last channel, full screen", "TV guide, last channel playing"),
+        LIVE_TV_OPENS to listOf("TV guide", "Last channel, full screen", "TV guide, last channel playing"),
         SERVER_TIMESHIFT to listOf("On", "Off"),
         EVENT_ONLY_LISTED to listOf("On", "Off"),
         LIST_SCROLL to listOf("Instant", "Smooth"),
@@ -729,6 +749,16 @@ object UiOpts {
         TRAILER_GROW to listOf("After 1 second", "After 2 seconds", "After 3 seconds", "After 4 seconds", "After 5 seconds", "Never"),
         HERO_STYLE to listOf("Normal", "Big", "Off"),
         ROW_POSTERS to listOf("Normal", "Large", "Small"),
+        HOME_WALL to listOf("Changing pictures", "Highlighted only"),
+        HOME_ROWS to listOf("All rows", "One row at a time"),
+        HOME_WALL_EVERY to listOf("30 seconds", "1 minute", "5 minutes", "15 minutes"),
+        HOME_WALL_INFO to listOf("On", "Off"),
+        HOME_WALL_TRENDING to listOf("On", "Off"),
+        HOME_WALL_LIBRARY to listOf("On", "Off"),
+        HOME_WALL_RECENT to listOf("On", "Off"),
+        HOME_WALL_SERVICES to listOf("On", "Off"),
+        WEATHER to listOf("Off", "Subtle", "Full"),
+        WEATHER_TEMP to listOf("On", "Off"),
         REMIND_LEAD to listOf("When it starts", "2 minutes before", "5 minutes before", "10 minutes before", "15 minutes before"),
         GUIDE_ART_PLACE to listOf("Background", "Banner"),
         GUIDE_NEXT to listOf("On", "Off"),
@@ -745,7 +775,7 @@ object UiOpts {
         CORNER_FOCUS to listOf("On", "Off"),
         LIST_ENDS to listOf("Jump to the other end", "Stop"),
         AFTER_FILM to listOf("Stay where you were", "Back to live TV"),
-        FILM_BACK to listOf("Its own page", "The TV guide and menu"),
+        FILM_BACK to listOf("Mini player", "Stop"),
         HOME_WINDOW to listOf("Off", "On"),
         TOUCH to listOf("Automatic", "On", "Off"),
         ANIM_FILM to listOf("On", "Off"),
@@ -774,6 +804,7 @@ object UiOpts {
         BUTTON_HINTS to listOf("First few times", "Always", "Off"),
         AGE_RATING to listOf("UK (BBFC: U, PG, 12A, 15, 18)", "US (MPA: G, PG, PG-13, R · TV-14, TV-MA)"),
         SEEK_PREVIEWS to listOf("On", "Off"),
+        HIDE_SPOILERS to listOf("Off", "On"),
         CONTROLS_TIME to listOf("4 seconds", "3 seconds", "6 seconds", "10 seconds"),
         CONTROLS_SIZE to listOf("Medium", "Small", "Large"),
         UP_NEXT to listOf("20 seconds", "10 seconds", "30 seconds", "60 seconds"),
@@ -798,3 +829,4 @@ object ScreenWidth {
         else ((maxOf(dm.widthPixels, dm.heightPixels) / dm.density) / 1280f).coerceIn(0.6f, 1.5f)
     }
 }
+

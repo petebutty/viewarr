@@ -1,0 +1,130 @@
+package io.github.petebutty.viewarr.ui.launcher
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
+import androidx.tv.material3.Text
+import io.github.petebutty.viewarr.ui.common.FocusCard
+import io.github.petebutty.viewarr.ui.theme.AppColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Android apps as home screen tiles (2026-12-09: YouTube, SmartTube… beside Live TV and the services). Added from the
+ * tiles' hold-OK menu (Add an app) or Settings → Home screen → Add an app; each shows the app's own TV banner (its
+ * icon and name where it has none), opens the app on OK, and moves or comes off like any tile. Kept in order of adding;
+ * the tile order (HomeTiles) places them like the others. An app since uninstalled just doesn't show.
+ */
+internal object AppTiles {
+    class App(val pkg: String, val label: String)
+
+    /** The app picker over the home screen. */
+    var picking by mutableStateOf(false)
+    /** The apps on the home screen (package names), state so the tiles redraw when one's added or taken off. */
+    private var saved by mutableStateOf<List<String>?>(null)
+
+    private fun prefs(c: Context) = c.getSharedPreferences("launcher", Context.MODE_PRIVATE)
+    fun added(c: Context): List<String> = saved ?: prefs(c).getString("app_tiles", "").orEmpty().split('\n').filter { it.isNotEmpty() }.also { saved = it }
+    fun set(c: Context, pkgs: List<String>) { saved = pkgs; prefs(c).edit().putString("app_tiles", pkgs.joinToString("\n")).apply() }
+    fun add(c: Context, pkg: String) { if (pkg !in added(c)) set(c, added(c) + pkg) }
+    fun remove(c: Context, pkg: String) = set(c, added(c) - pkg)
+
+    /** The apps the box can open: its TV apps, then phone apps not already there. Previewarr itself left out. */
+    fun installed(c: Context): List<App> {
+        val pm = c.packageManager
+        fun of(cat: String) = runCatching { pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(cat), 0) }.getOrDefault(emptyList())
+        return (of(Intent.CATEGORY_LEANBACK_LAUNCHER) + of(Intent.CATEGORY_LAUNCHER))
+            .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+            .filter { it.first != c.packageName }
+            .distinctBy { it.first }.map { App(it.first, it.second) }.sortedBy { it.label.lowercase() }
+    }
+
+    fun label(c: Context, pkg: String): String? = runCatching { c.packageManager.getApplicationLabel(c.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
+
+    fun open(c: Context, pkg: String) {
+        val pm = c.packageManager
+        val i = pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg)
+        if (i == null || runCatching { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure)
+            android.widget.Toast.makeText(c, "That app couldn't be opened", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    /** The app's TV banner (wide), else null. */
+    private fun banner(c: Context, pkg: String): ImageBitmap? = runCatching {
+        val pm = c.packageManager
+        val d = pm.getLeanbackLaunchIntentForPackage(pkg)?.let { pm.getActivityBanner(it) } ?: pm.getApplicationBanner(pkg) ?: return null
+        d.toBitmap(320, 180).asImageBitmap()
+    }.getOrNull()
+
+    private fun icon(c: Context, pkg: String): ImageBitmap? = runCatching { c.packageManager.getApplicationIcon(pkg).toBitmap(128, 128).asImageBitmap() }.getOrNull()
+
+    /** A tile's face: the banner filling it, else the icon and name. */
+    @Composable
+    fun Face(pkg: String, label: String) {
+        val c = androidx.compose.ui.platform.LocalContext.current
+        val pics by produceState<Pair<ImageBitmap?, ImageBitmap?>?>(null, pkg) { value = withContext(Dispatchers.IO) { banner(c, pkg).let { b -> b to (if (b == null) icon(c, pkg) else null) } } }
+        val (b, i) = pics ?: (null to null)
+        if (b != null) Image(b, label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
+            i?.let { Image(it, null, modifier = Modifier.size(36.dp)) }
+            Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+
+    /** Pick an app to add: every app on the box, those already on the home screen ticked (OK again takes it off). */
+    @Composable
+    fun Picker() {
+        val c = androidx.compose.ui.platform.LocalContext.current
+        val apps by produceState<List<App>?>(null) { value = withContext(Dispatchers.IO) { installed(c) } }
+        io.github.petebutty.viewarr.ui.common.PopupPanel(onClose = { picking = false }, width = 700.dp) {
+            io.github.petebutty.viewarr.ui.common.PopupTitle("Apps on the home screen", "OK adds an app as a tile; OK on a ticked one takes it off. Hold OK on a tile there to move it.")
+            val list = apps
+            if (list == null) Text("Looking…", fontSize = 14.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(top = 12.dp))
+            else list.chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { app ->
+                        val on = app.pkg in added(c)
+                        Column(Modifier.width(148.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            FocusCard(onClick = { if (on) remove(c, app.pkg) else add(c, app.pkg) }, modifier = Modifier.width(148.dp).height(84.dp),
+                                shape = RoundedCornerShape(10.dp), containerColor = AppColors.Panel) {
+                                Face(app.pkg, app.label)
+                                if (on) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(22.dp).background(AppColors.Accent, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+                                    Text("✓", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                }
+                            }
+                            Text(app.label, fontSize = 12.sp, color = AppColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -61,7 +61,8 @@ object NextUp {
             subtitle = null,
             centred = true,
             note = released(ep.airDate),
-            image = ep.still ?: fallbackArt,
+            // (Hide spoilers: the ones still to watch show the show's picture.)
+            image = (if (AppColors.palette.hideSpoilers && current != ep.season to ep.number) null else ep.still) ?: fallbackArt,
             fallbackImage = fallbackArt,
             unreleased = notOut(ep.airDate),
             onClick = { playEpisode(ep) },
@@ -131,6 +132,15 @@ class IntroSkip {
     val nextAsked get() = nextDone && !declined
     // Each marker is skipped by itself once: going back to watch it (or seeking into it) doesn't skip it again.
     private val autoDone = HashSet<Long>()
+    // Pills put away with Back: not offered again for that marked part (a wrong marker can't keep one up).
+    private val dismissed = HashSet<Long>()
+
+    /** Back with a skip pill up: put it away for this marked part (true: there was one). */
+    fun dismissPill(): Boolean {
+        val m = offered ?: return false
+        dismissed += m.startMs; offered = null
+        return true
+    }
 
     private fun mode(m: SkipMarker, intro: SkipMode, credits: SkipMode) = if (m.kind == SkipMarker.Kind.Intro) intro else credits
 
@@ -166,7 +176,7 @@ class IntroSkip {
             } else { nextLeftMs = -1; nextIn = null }
         } else nextIn = null
         // In a marked part (not its last second, where skipping would do nothing).
-        val here = markers.firstOrNull { positionMs >= it.startMs && positionMs < it.endMs - 1_000 && mode(it, intro, credits) != SkipMode.Off }
+        val here = markers.firstOrNull { positionMs >= it.startMs && positionMs < it.endMs - 1_000 && mode(it, intro, credits) != SkipMode.Off && it.startMs !in dismissed }
         if (here == null) { offered = null; return }
         // The countdown is up: it takes the place of the credits button (OK plays the next episode there too).
         if (here.kind == SkipMarker.Kind.Credits && nextIn != null) { offered = null; return }

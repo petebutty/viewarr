@@ -179,8 +179,15 @@ internal fun LauncherLibraryPages() {
     Box(Modifier.fillMaxSize().appBackground(titleArt = false)) {
         val cur = LauncherLibrary.current
         val shelf = LauncherLibrary.shelf
-        if (cur == null && shelf != null) MergedWall(shelf, cornerUp, movies, shows)
+        val context = androidx.compose.ui.platform.LocalContext.current
+        // (Back at the list of libraries: Browse is over, every library opens as rows again.)
+        LaunchedEffect(cur == null && shelf == null) { if (cur == null && shelf == null) LibraryView.browsing = null }
+        // (Rows: a server library, not a collection, a folder gone into or a list of playlists.)
+        val rowsFor = cur?.takeIf { it.first.kind == io.github.petebutty.viewarr.data.media.LibKind.Library && LauncherLibrary.trail.isEmpty() && LauncherLibrary.folders == null }
+        if (cur == null && shelf != null && LibraryView.browsing != shelf.members.joinToString("+") { it.first.key }) LibraryRowsPage(shelf.name, shelf.sources, shelf.members, shelf.type, cornerUp, movies, shows) { LauncherLibrary.index = 0; LauncherLibrary.closeShelf() }
+        else if (cur == null && shelf != null) MergedWall(shelf, cornerUp, movies, shows)
         else if (cur == null) LibraryList(movies, shows, cornerUp)
+        else if (rowsFor != null && LibraryView.browsing != rowsFor.first.key) LibraryRowsPage(rowsFor.first.title, rowsFor.first.source, listOf(rowsFor), rowsFor.second, cornerUp, movies, shows) { LauncherLibrary.index = 0; LauncherLibrary.leave() }
         else LibraryWall(if (cur.second == MediaType.Show) shows else movies, cur.first, cur.second, cornerUp, movies, shows)
         if (liveUp) LiveCorner(playback, Modifier.offset { IntOffset(CornerPicture.inset.first.roundToPx(), CornerPicture.inset.second.roundToPx()) })
     }
@@ -298,7 +305,8 @@ private fun LibraryList(movies: MediaViewModel, shows: MediaViewModel, cornerUp:
             }
         }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
+            // (5 to a row: 4 made them too big, 2026-12-09.)
+            columns = GridCells.Fixed(5),
             state = listState,
             modifier = Modifier.fillMaxSize().onPreviewKeyEvent { e ->
                 val key = carrying ?: return@onPreviewKeyEvent false
@@ -306,8 +314,8 @@ private fun LibraryList(movies: MediaViewModel, shows: MediaViewModel, cornerUp:
                 if (e.type == KeyEventType.KeyDown) when {
                     e.key == Key.DirectionLeft -> move(key, -1)
                     e.key == Key.DirectionRight -> move(key, 1)
-                    e.key == Key.DirectionUp -> move(key, -4)
-                    e.key == Key.DirectionDown -> move(key, 4)
+                    e.key == Key.DirectionUp -> move(key, -5)
+                    e.key == Key.DirectionDown -> move(key, 5)
                     ok -> okDown[0] = true
                     else -> return@onPreviewKeyEvent false
                 } else if (ok) { if (okDown[0]) { okDown[0] = false; carrying = null } }
@@ -470,6 +478,16 @@ internal object LibraryView {
     private const val PREFS = "launcher_library"
     fun details(c: android.content.Context) = c.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getBoolean("details_view", true)
     fun setDetails(c: android.content.Context, on: Boolean) = c.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putBoolean("details_view", on).apply()
+
+    /** Libraries open as rows, as Movies and Shows do (LibraryRows.kt); Browse (top left there) shows this library (its
+     *  key, [LibraryRowsPage]'s page key) as the grid instead, until you leave it for the list of libraries (2026-12-09). */
+    var browsing by androidx.compose.runtime.mutableStateOf<String?>(null)
+    /** The library (its key) handed to Movies / Shows as rows: Back from there arrives once and goes up a level. */
+    var shownAsCatalog: String? = null
+    /** Browse, beside the library's name on its rows page: Up from the first row goes there. */
+    val browseFocus = androidx.compose.ui.focus.FocusRequester()
+    /** Browse has the highlight (the rows mustn't take it back). */
+    var browseLit by androidx.compose.runtime.mutableStateOf(false)
 }
 
 /** The highlighted row comes to rest [inset] px from the wall's top, in the same frame (the glide is drawn apart). */
@@ -624,6 +642,7 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
                     Row(Modifier.padding(horizontal = 48.dp), verticalAlignment = Alignment.Bottom) {
                         Text(lib.title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = AppColors.TextPrimary, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(end = 12.dp))
+                        // (Grid | Rows beside the name. Not inside a folder or a collection: those are the grid only.)
                         Text(
                             when {
                                 b.failed -> "The server didn't answer. Press Back and try again."
@@ -909,12 +928,12 @@ private fun WallBar(
     LazyRow(
         contentPadding = PaddingValues(end = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        item(key = "view") { AppPill(text = if (details) "View: Details" else "View: Wall", selected = false, onClick = onView, height = 34.dp) }
         item(key = "sort") {
             AppPill(text = "Sort" + (sort?.let { ": ${it.label} ${if (b.query.desc) "↓" else "↑"}" } ?: ""), selected = false,
                 onClick = { if (o != null) onPanel("sort") }, modifier = Modifier.focusRequester(first), height = 34.dp)
         }
         // Details (posters with the highlighted one's details beside them) or Wall (more posters at once).
-        item(key = "view") { AppPill(text = if (details) "View: Details" else "View: Wall", selected = false, onClick = onView, height = 34.dp) }
         if (added != null) item(key = "v-added") { AppPill(text = "Recently added", selected = b.query.sort == added && b.query.desc, onClick = { order(added) }, height = 34.dp) }
         if (unwatched != null) item(key = "v-unwatched") { AppPill(text = "Unwatched", selected = unwatched in b.query.toggles, onClick = { changed { vm.toggleFlag(unwatched) } }, height = 34.dp) }
         if (going != null) item(key = "v-going") { AppPill(text = "In progress", selected = going in b.query.toggles, onClick = { changed { vm.toggleFlag(going) } }, height = 34.dp) }

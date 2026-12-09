@@ -664,15 +664,18 @@ class HomeState(
         }
     }
 
-    /** Back to the channel watched last, full screen. False when there's none to go back to. */
-    fun goLive(): Boolean {
+    /**
+     * Back to the channel watched last, full screen ([full] false: playing in the TV guide's preview, the guide open).
+     * False when there's none to go back to.
+     */
+    fun goLive(full: Boolean = true): Boolean {
         val s = session ?: return false
         val id = playing?.id ?: remote.lastChannelId ?: return false
         hs.menuOpen = false
         hs.quickSearch = false
         fromStartScope.launch {
             val ch = vm.channelById(id) ?: return@launch
-            watchChannel(ch, keepIfPlaying = true, s = s)
+            watchChannel(ch, keepIfPlaying = true, s = s, full = full)
         }
         return true
     }

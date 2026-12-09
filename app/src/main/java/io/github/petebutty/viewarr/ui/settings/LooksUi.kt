@@ -89,8 +89,8 @@ fun lookItems(): List<SettingItem> {
             LooksUi.step = LooksUi.Step.Naming
         })
         // My looks: pick one to use it. (One row per look, each with Use / Share / Delete, wasn't seen as a way to choose one.)
-        // (Each row shows the look that's on: a built-in or saved one, else "Your own".)
-        val own = LookChoice("Your own", "")
+        // (Each row shows the look that's on: a built-in or saved one, else "Current".)
+        val own = LookChoice("Current", "")
         val mineOn = saved.firstOrNull(::isOn)
         val mine = saved.map { LookChoice(it.name, it.name) }.ifEmpty { listOf(LookChoice("None saved yet", "")) }
             .let { if (saved.isNotEmpty() && mineOn == null) listOf(own) + it else it }
@@ -111,7 +111,7 @@ fun lookItems(): List<SettingItem> {
         }
         val builtOn = builtIns.firstOrNull(::isOn)
         val built = builtIns.map { LookChoice(if (it.about.isBlank()) it.name else "${it.name}  ·  ${it.about}", it.name) }
-            .let { if (builtOn == null) listOf(LookChoice(if (mineOn != null) "${mineOn.name} (yours)" else "Your own", "")) + it else it }
+            .let { if (builtOn == null) listOf(LookChoice(if (mineOn != null) "${mineOn.name} (yours)" else "Current", "")) + it else it }
         add(SettingItem("Built-in looks", "${builtIns.size} ready-made looks, from Viewarr (as a fresh install) to Night, High contrast, Cinema, Neon and more: pick one to put it on (Undo the last look puts yours back).", built, built.firstOrNull { it.id == builtOn?.name } ?: built[0]) { c ->
             builtIns.firstOrNull { it.name == (c as LookChoice).id }?.let(::use)
         })

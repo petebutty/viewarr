@@ -172,7 +172,7 @@ fun MediaScreen(
     val listState = rememberLazyListState()
     // The page's name over the title: My Library's and a network's pages draw on this screen too (UI review, 2026-11-18).
     val setNow = vm.currentRowSet.collectAsStateWithLifecycle().value
-    val heroLabel = when { setNow == io.github.petebutty.viewarr.ui.media.MyLibrary.SET -> "My Library"; Discover.isSet(setNow) -> Discover.entryOf(setNow); setNow != null && setNow.startsWith("name:") -> setNow.removePrefix("name:"); else -> null }
+    val heroLabel = when { setNow == io.github.petebutty.viewarr.ui.media.MyLibrary.SET -> "My Library"; Discover.isSet(setNow) -> Discover.entryOf(setNow); setNow != null && setNow.startsWith("name:") -> setNow.removePrefix("name:"); setNow != null && setNow.startsWith(MediaViewModel.LIB_SET) -> setNow.removePrefix(MediaViewModel.LIB_SET); else -> null }
     val scope = rememberCoroutineScope()
     val detail by vm.detail.collectAsStateWithLifecycle()
     val playingStream by vm.playing.collectAsStateWithLifecycle()
@@ -268,6 +268,8 @@ fun MediaScreen(
             }
             return@BackHandler
         }
+        // (On a library's Browse: Back goes down to the rows, not out of the library.)
+        if (io.github.petebutty.viewarr.ui.launcher.LibraryView.browseLit && runCatching { focusRequester.requestFocus() }.isSuccess) return@BackHandler
         val top = rows.firstOrNull()
         // (Not with a channel playing small top left: Back enlarges it in one press, it doesn't scroll to the top first.)
         val playingSmall = LiveBehind.preview
@@ -333,11 +335,13 @@ fun MediaScreen(
     // keep the list at its top so the first row (e.g. search's "In your library") is the one you see.
     LaunchedEffect(rows.firstOrNull()?.id) { if (!hasFocus && rows.isNotEmpty()) runCatching { listState.scrollToItem(0) } }
     val upNextShown by vm.upNext.collectAsStateWithLifecycle()
-    LaunchedEffect(hasFocus, focusEnabled, covered, detail == null, quick == null, quickTrailer == null, playing == null, rows.size, upNextShown == null) {
-        if (searchHeader != null || upNextShown != null || hasFocus || !focusEnabled || covered || detail != null || quick != null || quickTrailer != null || playing != null) return@LaunchedEffect
+    // (Not while a library's Browse, beside its name, has the highlight: this took it straight back. 2026-12-09.)
+    val browseLit = io.github.petebutty.viewarr.ui.launcher.LibraryView.browseLit
+    LaunchedEffect(hasFocus, focusEnabled, covered, detail == null, quick == null, quickTrailer == null, playing == null, rows.size, upNextShown == null, browseLit) {
+        if (searchHeader != null || upNextShown != null || hasFocus || browseLit || !focusEnabled || covered || detail != null || quick != null || quickTrailer != null || playing != null) return@LaunchedEffect
         if (rows.isEmpty() || browse != null) return@LaunchedEffect
         delay(400)
-        if (hasFocus) return@LaunchedEffect
+        if (hasFocus || io.github.petebutty.viewarr.ui.launcher.LibraryView.browseLit) return@LaunchedEffect
         // The poster that takes focus has to be on screen: bring its row (and it, along the row) in first.
         focusCard(rows, entryCard, listState, rowStates, cinemaRows || pairRows, scrollRow, focusRequester, lead)
     }
@@ -401,6 +405,8 @@ fun MediaScreen(
                 rows.firstOrNull(), rows.firstOrNull()?.let { rowStates.getOrPut(it.id) { LazyListState() } })
             PageHeader(
                 person = pi, searchHeader = searchHeader, type = type, heroLabel = heroLabel,
+                // (Previewarr: a library shown as rows has Browse beside its name, the library as a grid: LibraryRows.kt.)
+                labelExtra = if (setNow != null && setNow.startsWith(MediaViewModel.LIB_SET)) ({ io.github.petebutty.viewarr.ui.launcher.LibraryBrowseButton() }) else null,
                 item = spot ?: hero ?: rows.firstOrNull()?.items?.firstOrNull(),
                 // Only the poster you've stopped on plays: not the first-row fallback, nor while anything covers the rows.
                 trailerItem = hero,
@@ -487,6 +493,9 @@ fun MediaScreen(
                             if (focused?.let { f -> HeroTrailer.key(e, full = { quickTrailer = f }, watch = { watchNow(vm, f) }) } == true) return@onPreviewKeyEvent true
                             // Down / Up: the list moved to the next row from the key press (see jumpToRow; done from the
                             // focus change it crashed the app, Compose being mid-way through applying that change).
+                            // (A library's rows: Up from the first row goes to Browse, beside the library's name.)
+                            if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp && focusedRow == 0 && setNow?.startsWith(MediaViewModel.LIB_SET) == true &&
+                                runCatching { io.github.petebutty.viewarr.ui.launcher.LibraryView.browseFocus.requestFocus() }.isSuccess) return@onPreviewKeyEvent true
                             if (e.type == KeyEventType.KeyDown && (cinemaRows || pairRows) && !PosterTrailer.panel) when (e.key) {
                                 Key.DirectionDown -> if (focusedRow < rows.lastIndex) jumpChecked(focusedRow + 1)
                                 Key.DirectionUp -> if (focusedRow > 0) jumpChecked(focusedRow - 1)
@@ -601,11 +610,13 @@ fun MediaScreen(
 private fun PageHeader(
     person: PersonInfo?, searchHeader: (@Composable () -> Unit)?, type: MediaType, heroLabel: String?,
     item: MediaItem?, trailerItem: MediaItem?, trailerOk: Boolean, vm: MediaViewModel,
+    labelExtra: (@Composable () -> Unit)? = null,
 ) {
     if (person != null) PersonHeader(person) else if (searchHeader != null) searchHeader() else if (AppColors.palette.heroStyle != 2) Hero(
         item = item,
         type = type,
         label = heroLabel,
+        labelExtra = labelExtra,
         trailerItem = trailerItem,
         trailerActive = trailerOk && !PosterTrailer.on,
         trailers = vm.trailers,
@@ -750,6 +761,8 @@ private fun Hero(
     type: MediaType,
     /** The page's name over the title: "My Library", a network's name; null: Movies / Shows by [type]. */
     label: String? = null,
+    /** Beside [label]: a button for the page (Previewarr's library rows: Browse). */
+    labelExtra: (@Composable () -> Unit)? = null,
     trailerItem: MediaItem? = null,
     trailerActive: Boolean = false,
     trailers: TrailerRepository? = null,
@@ -883,7 +896,11 @@ private fun Hero(
                 else Modifier),
             horizontalAlignment = colAlign,
         ) {
-            Text(label ?: if (type == MediaType.Movie) "Movies" else "Shows", fontSize = 14.sp, color = AppColors.Accent, textAlign = align, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (labelExtra == null) Text(label ?: if (type == MediaType.Movie) "Movies" else "Shows", fontSize = 14.sp, color = AppColors.Accent, textAlign = align, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(label ?: "", fontSize = 14.sp, color = AppColors.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                labelExtra()
+            }
             Spacer(Modifier.height(8.dp))
             val ex = extras
             // (Cinema: the details rise a little as they fade in, eased, for a cleaner change between titles.)
@@ -1616,6 +1633,7 @@ private fun DetailScreen(
     // Other sources: every copy (each Plex server, Jellyfin / Emby, IPTV) and the addon search, to pick one by hand.
     var sourcesOpen by remember { mutableStateOf(false) }
     var tracksOpen by remember { mutableStateOf(false) }
+    var showTracksOpen by remember { mutableStateOf(false) }
     // Closed: back to Play (once the buttons can take focus again, a frame later).
     FocusBackWhenClosed(tracksOpen, playFocus)
     // The "Play from" choice closed: the highlight back on Play (it was made unpickable while open and left nowhere).
@@ -1831,6 +1849,11 @@ private fun DetailScreen(
                         val picked = ui.pickedAudio != null || ui.pickedSubtitle != null
                         IconAction(AppIcons.Subtitles, if (picked) "Audio & subtitles (chosen)" else "Audio & subtitles", { tracksOpen = true }, Modifier.free(), on = picked)
                     }
+                    // Shows: Audio & subtitles kept for every episode (ShowTracks), matched in each episode's file.
+                    if (show && (onPlex || onServer || onProvider || ui.hasAddons)) {
+                        val chosen = ui.showPref != null
+                        IconAction(AppIcons.Subtitles, if (chosen) "Audio & subtitles (chosen)" else "Audio & subtitles", { vm.openShowTracks(); showTracksOpen = true }, Modifier.free(), on = chosen)
+                    }
                     // Films: watched / not, everywhere it is (Trakt, your servers, Viewarr's own record).
                     if (!show && ui.watched != null) {
                         IconAction(if (ui.watched) AppIcons.CheckCircle else AppIcons.Check, if (ui.watched) "Watched (OK: undo)" else "Mark watched", vm::toggleWatched, Modifier.free(), on = ui.watched)
@@ -1884,6 +1907,7 @@ private fun DetailScreen(
         if (ui.episodesOpen) EpisodesPanel(ui, vm)
         else if (ui.streams.isNullOrEmpty()) EpisodeActionsFor(ui, vm)
         ui.streams?.takeIf { it.isNotEmpty() }?.let { StreamPicker(it, onPickStream, Modifier, onClose = { if (ui.episode != null) vm.closeEpisodeStreams() else onCloseStreams() }) }
+        if (showTracksOpen) ShowTracksDialog(item.title, ui.showTracks, ui.showPref, onPick = vm::setShowPref, onDone = { showTracksOpen = false })
         ui.tracks?.takeIf { tracksOpen }?.let { t -> TracksDialog(t, ui.pickedAudio, ui.pickedSubtitle, onPick = { a, sub -> vm.pickTracks(a, sub) }, onDone = { tracksOpen = false }) }
         if (trailerOpen) {
             TrailerPlayer(item = item, trailers = vm.trailers, onClose = { trailerOpen = false })
@@ -1905,6 +1929,8 @@ private fun EpisodesPanel(ui: DetailUi, vm: MediaViewModel) {
     val localEntries by vm.localWatch.entries.collectAsState()
     val localEps = remember(localEntries, item.key) { vm.localWatch.episodesOf(item) }
     fun watched(s: Int, e: Int) = ui.episodeWatched(s to e, localEps)
+    // Settings → Playback → Hide spoilers: not watched or started.
+    fun spoiler(ep: EpisodeInfo) = AppColors.palette.hideSpoilers && !watched(ep.season, ep.number) && ui.episodeBar(ep.season to ep.number, ep.runtimeMin, localEps) <= 0f
     val episodeFocus = remember { FocusRequester() }
     val target = ui.episodes?.let { eps ->
         val next = if (ui.upTo()?.first == ui.season) eps.indexOfFirst { it.number == ui.upTo()?.second } else -1
@@ -1974,7 +2000,7 @@ private fun EpisodesPanel(ui: DetailUi, vm: MediaViewModel) {
                         if (watched(ep.season, ep.number)) "Watched" else null,
                     ).joinToString("  ·  ")
                     if (tags.isNotEmpty()) Text(tags, fontSize = 13.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(top = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    ep.overview?.let { Text(it, fontSize = 15.sp, lineHeight = 21.sp, color = AppColors.TextPrimary, maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp)) }
+                    ep.overview?.takeUnless { spoiler(ep) }?.let { Text(it, fontSize = 15.sp, lineHeight = 21.sp, color = AppColors.TextPrimary, maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp)) }
                 }
                 Spacer(Modifier.height(24.dp))
             }
@@ -2016,7 +2042,8 @@ private fun EpisodesPanel(ui: DetailUi, vm: MediaViewModel) {
                             ) {
                                 Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(width = 128.dp, height = 72.dp).clip(RoundedCornerShape(5.dp)).background(AppColors.PanelAlt)) {
-                                        ep.still?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                                        if (spoiler(ep)) item.backdrop?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                                        else EpisodeStill(ep, item.backdrop)
                                         ui.episodeBar(ep.season to ep.number, ep.runtimeMin, localEps).takeIf { it > 0f }?.let {
                                             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(it).height(3.dp).background(AppColors.Accent))
                                         }
@@ -2030,7 +2057,7 @@ private fun EpisodesPanel(ui: DetailUi, vm: MediaViewModel) {
                                         ).joinToString("  ·  ")
                                         if (tags.isNotEmpty()) Text(tags, fontSize = 12.sp, maxLines = 1)
                                         // A taste of the story, right in the list (the full synopsis is on the left).
-                                        ep.overview?.takeIf { it.isNotBlank() }?.let {
+                                        ep.overview?.takeIf { it.isNotBlank() && !spoiler(ep) }?.let {
                                             Text(it, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha; alpha = 0.85f })
                                         }
                                     }
@@ -2126,6 +2153,9 @@ private fun EpisodeActionsFor(ui: DetailUi, vm: MediaViewModel) {
         searching = ui.searching,
         message = ui.message,
         onPlex = { vm.playPlexEpisode(ep.season, ep.number) },
+        // Two or more Plex servers: a row for each (one "Play on Plex" tried them in turn, so you couldn't pick one).
+        plexServers = ui.copies.orEmpty().filter { it.source == "Plex" && it.ref != null }.distinctBy { it.ref!!.substringAfter('@', "") }.takeIf { it.size > 1 && plex != null }
+            ?.map { c -> "${if (plex!!.viewOffsetMs > 0 && !plex.watched) "Resume" else "Play"} on ${vm.copyLabel(c)}" to { vm.playPlexEpisode(ep.season, ep.number, c) } }.orEmpty(),
         onSearch = { vm.searchEpisode(ep) },
         onClose = { vm.pickEpisode(null) },
     )
@@ -2143,6 +2173,8 @@ private fun InlineEpisodes(ui: DetailUi, vm: MediaViewModel, free: Boolean, entr
     val localEntries by vm.localWatch.entries.collectAsState()
     val localEps = remember(localEntries, item.key) { vm.localWatch.episodesOf(item) }
     fun watched(s: Int, e: Int) = ui.episodeWatched(s to e, localEps)
+    // Settings → Playback → Hide spoilers: not watched or started.
+    fun spoiler(ep: EpisodeInfo) = AppColors.palette.hideSpoilers && !watched(ep.season, ep.number) && ui.episodeBar(ep.season to ep.number, ep.runtimeMin, localEps) <= 0f
     // Opens on the season you're up to (once that's known; a few seconds at most), else the first.
     val latest by androidx.compose.runtime.rememberUpdatedState(ui)
     LaunchedEffect(ui.seasons.size, ui.nextUpChecked) {
@@ -2256,13 +2288,14 @@ private fun InlineEpisodes(ui: DetailUi, vm: MediaViewModel, free: Boolean, entr
                                     }
                                     true
                                 }
-                                .onFocusChanged { focused = it.isFocused; if (it.isFocused) { lastEp = i; episodeSlide.focused = i; onHover(ep) } }
+                                .onFocusChanged { focused = it.isFocused; if (it.isFocused) { lastEp = i; episodeSlide.focused = i; onHover(if (spoiler(ep)) ep.copy(overview = null) else ep) } }
                                 .width(EpisodeCardW),
                             aspect = CardAspect.Wide,
                             containerColor = AppColors.PanelAlt,
                         ) {
                             Box(Modifier.fillMaxSize()) {
-                                (ep.still ?: item.backdrop)?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                                if (spoiler(ep)) item.backdrop?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                                else EpisodeStill(ep, item.backdrop)
                                 if (watched(ep.season, ep.number)) Box(
                                     Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).background(AppColors.Accent, androidx.compose.foundation.shape.CircleShape),
                                     contentAlignment = Alignment.Center,
@@ -2335,6 +2368,7 @@ private fun EpisodeActions(
     searching: Boolean,
     message: String?,
     onPlex: () -> Unit,
+    plexServers: List<Pair<String, () -> Unit>> = emptyList(),
     onSearch: () -> Unit,
     onClose: () -> Unit,
     addonStreams: List<StreamOption>? = null,
@@ -2365,7 +2399,8 @@ private fun EpisodeActions(
             return (if (i == 0) Modifier.focusRequester(first) else Modifier)
                 .onFocusChanged { if (it.isFocused) { if (focusedAt >= 0 && focusedAt != i) moved = true; focusedAt = i } }
         }
-        plexLabel?.let { MenuItem(text = it, selected = false, onClick = onPlex, modifier = m()) }
+        if (plexServers.isNotEmpty()) plexServers.forEach { (label, go) -> MenuItem(text = label, selected = false, onClick = go, modifier = m()) }
+        else plexLabel?.let { MenuItem(text = it, selected = false, onClick = onPlex, modifier = m()) }
         serverLabel?.let { MenuItem(text = it, selected = false, onClick = onServer, modifier = m()) }
         onProvider?.let { MenuItem(text = providerLabel, selected = false, onClick = it, modifier = m()) }
         AddonStreamItems(hasAddons, addonStreams, ::m, onAddon)
@@ -2629,3 +2664,17 @@ internal object PosterFallback {
 
 /** The trailer's Watch button: the film, or the show's next episode (as Play on its page). */
 internal fun watchNow(vm: MediaViewModel, item: MediaItem) = if (item.type == MediaType.Show) vm.quickNextUp(item) else vm.quickPlay(item)
+
+/**
+ * An episode's picture: your server's, else TMDB's when the server's won't load (2026-12-09: a show whose server
+ * pictures failed showed empty cards), else the show's own backdrop.
+ */
+@Composable
+private fun EpisodeStill(ep: EpisodeInfo, backdrop: String?) {
+    val tries = remember(ep.still, ep.stillAlt, backdrop) { listOfNotNull(ep.still, ep.stillAlt, backdrop).distinct() }
+    var at by remember(tries) { mutableStateOf(0) }
+    tries.getOrNull(at)?.let { url ->
+        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+            onError = { at++ })
+    }
+}

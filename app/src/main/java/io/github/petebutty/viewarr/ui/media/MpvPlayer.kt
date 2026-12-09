@@ -213,6 +213,20 @@ fun MpvPlayer(
         // Audio & subtitles picked on the film's page (mpv numbers each kind's tracks from 1).
         stream.audioTrack?.let { mpv.setOptionString("aid", "${it + 1}") }
         stream.subtitleTrack?.let { mpv.setOptionString("sid", if (it < 0) "no" else "${it + 1}") }
+        // A show's choice (ShowTracks): mpv goes by language (a forced-only choice: its "forced" tracks in that language).
+        if (stream.audioTrack == null && stream.subtitleTrack == null) stream.trackPref?.let { p ->
+            p.audio?.let { mpv.setOptionString("alang", io.github.petebutty.viewarr.data.media.ShowTracks.mpvCodes(it)) }
+            when (val s = p.subs) {
+                null -> Unit
+                io.github.petebutty.viewarr.data.media.ShowTracks.OFF -> mpv.setOptionString("sid", "no")
+                else -> {
+                    mpv.setOptionString("sid", "auto")
+                    mpv.setOptionString("slang", io.github.petebutty.viewarr.data.media.ShowTracks.mpvCodes(s.substringBefore('|')))
+                    if (s.endsWith("|forced")) { mpv.setOptionString("subs-with-matching-audio", "forced"); mpv.setOptionString("subs-fallback", "no"); mpv.setOptionString("subs-fallback-forced", "yes") }
+                    else { mpv.setOptionString("subs-with-matching-audio", "yes"); mpv.setOptionString("subs-fallback", "yes") }
+                }
+            }
+        }
         mpv.command(arrayOf("loadfile", Reach.map(stream.url)))
         onDispose {
             gone[0] = true

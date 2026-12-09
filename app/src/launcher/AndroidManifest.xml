@@ -5,12 +5,44 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Android apps as home screen tiles (AppTiles): the box's apps, to list and open. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application>
         <service
             android:name="io.github.petebutty.viewarr.data.cast.PlayOnTvService"
             android:foregroundServiceType="specialUse"
             android:exported="false">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Receives Play on TV requests (play, pause, stop) from the user's own phone on the home network" />
+        </service>
+        <!-- Previewarr as the launcher is opt-in only (2026-12-09): no HOME filter (some boxes would then ask everyone
+             which home app to use); the Home button service below, switched on by the user, opens it instead. -->
+        <activity android:name="io.github.petebutty.viewarr.MainActivity" android:exported="true">
+            <!-- From the Home button service below. -->
+            <intent-filter>
+                <action android:name="io.github.petebutty.viewarr.HOME_BUTTON" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <!-- The remote's Home button opens Previewarr (as Projectivy does it): an accessibility service, key events only. -->
+        <service
+            android:name="io.github.petebutty.viewarr.ui.launcher.HomeButtonService"
+            android:label="@string/home_button_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/home_button_service" />
         </service>
         <receiver android:name="io.github.petebutty.viewarr.data.cast.PlayOnTvBootReceiver" android:exported="true">
             <intent-filter>

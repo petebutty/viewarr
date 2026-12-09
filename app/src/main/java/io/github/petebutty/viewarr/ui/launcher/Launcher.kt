@@ -45,6 +45,9 @@ internal object Launcher {
      */
     private var startChecked = false
     private var lastChannelStart = false
+    /** The last channel at start full screen (App opens on "Last channel, full screen"), or in the TV guide's preview. */
+    var lastChannelFull = true
+        private set
     /** Previewarr went to the background: the next time it's opened counts as opening it. */
     fun leftApp() { startChecked = false }
     fun applyStart(choice: Int) {
@@ -54,17 +57,21 @@ internal object Launcher {
         if (!home) return
         when (choice) {
             1 -> open(Page.Tv)
-            2 -> { lastChannelStart = true; open(Page.Tv) }
+            2 -> { lastChannelStart = true; lastChannelFull = true; open(Page.Tv) }
+            3 -> { lastChannelStart = true; lastChannelFull = false; open(Page.Tv) }
         }
     }
     /**
-     * The home screen's Live TV tile: the TV guide, or with Settings → Live TV → Live TV opens on "Last channel, full
-     * screen" the channel watched last (the guide when there isn't one yet). The home screen stays covered till it's up.
+     * The home screen's Live TV tile (Settings → Live TV → Live TV opens): the TV guide; the channel watched last, full
+     * screen; or the TV guide with the channel watched last playing in its preview (the plain guide when there isn't one
+     * yet). The home screen stays covered till it's up.
      */
     fun openLive() {
-        if (io.github.petebutty.viewarr.ui.theme.AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.LIVE_TV_OPENS) != 1) return open(Page.Tv)
-        var none = false
-        open(Page.Tv, { hs -> none = !hs.goLive() }, readyWhen = { hs -> none || hs.fullscreen })
+        when (io.github.petebutty.viewarr.ui.theme.AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.LIVE_TV_OPENS)) {
+            1 -> { var none = false; open(Page.Tv, { hs -> none = !hs.goLive() }, readyWhen = { hs -> none || hs.fullscreen }) }
+            2 -> open(Page.Tv, { hs -> hs.goLive(full = false) })
+            else -> open(Page.Tv)
+        }
     }
     /** The last channel asked for at start (HomeScreen plays it, as Viewarr's own start page does); taken once. */
     fun takeLastChannelStart(): Boolean = lastChannelStart.also { lastChannelStart = false }
@@ -132,6 +139,39 @@ internal object Launcher {
     fun openTitle(page: Page) {
         open(page, readyWhen = { hs -> hs.moviesVm.detail.value != null || hs.showsVm.detail.value != null })
         titleOnly = true
+    }
+
+    /** The remote's Home button with Previewarr as the box's home app: everything over the home screen put away, a film
+     *  full screen made small (it carries on in the corner, as it does going home any other way). */
+    fun homeButton() {
+        if (!enabled) return
+        settingsOpen = false
+        io.github.petebutty.viewarr.ui.guide.HomeCustomise.open = false
+        LauncherLibrary.close()
+        val vod = io.github.petebutty.viewarr.ui.media.VodHost
+        if (vod.active && !vod.mini) { vod.behind = false; vod.minimise() }
+        goHome()
+    }
+
+    /** The box's own Android settings (Wi-Fi, display, sound, apps…), from the home screen or Settings. */
+    fun openAndroidSettings(c: android.content.Context) {
+        runCatching { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { android.widget.Toast.makeText(c, "This box's settings couldn't be opened", android.widget.Toast.LENGTH_SHORT).show() }
+    }
+
+    /** Whether Previewarr is the box's home app (the one Home goes to). */
+    fun isHomeApp(c: android.content.Context): Boolean = runCatching {
+        c.packageManager.resolveActivity(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME),
+            android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == c.packageName
+    }.getOrDefault(false)
+
+    /** Previewarr is where Home goes: the box's home app, or its Home button service is on (HomeButtonService). */
+    fun isHome(c: android.content.Context) = isHomeApp(c) || HomeButtonService.on(c)
+
+    /** Settings → Home screen → Use as launcher: Android's Accessibility settings, where the service is switched on. */
+    fun openAccessibility(c: android.content.Context) {
+        runCatching { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { openAndroidSettings(c) }
     }
 
     fun goHome() {

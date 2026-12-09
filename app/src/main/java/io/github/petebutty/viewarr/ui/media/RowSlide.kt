@@ -34,7 +34,9 @@ internal class RowSlide(private val state: LazyListState, private val scope: Cor
     private var job: Job? = null
 
     /** For each card: not drawn while it's left of the row's start (the one before the highlighted one). */
-    fun item(index: Int): Modifier = io.github.petebutty.viewarr.ui.common.hiddenLeftOfStart(state, index) { glide.floatValue }
+    fun item(index: Int): Modifier = io.github.petebutty.viewarr.ui.common.hiddenLeftOfStart(state, index, { glide.floatValue })
+    /** As [item], but a card that fits whole in the room before the row's start still shows (the home screen's rows). */
+    fun itemOnScreen(index: Int): Modifier = io.github.petebutty.viewarr.ui.common.hiddenLeftOfStart(state, index, { glide.floatValue }, onScreen = true)
 
     /** The highlighted card's index (-1: the row doesn't have the highlight). */
     var focused = -1

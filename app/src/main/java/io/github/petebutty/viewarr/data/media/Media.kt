@@ -54,6 +54,8 @@ data class EpisodeInfo(
     val still: String?,
     val airDate: String?,
     val runtimeMin: Int?,
+    /** Another picture to try when [still] won't load (your server's picture first, TMDB's here). */
+    val stillAlt: String? = null,
 )
 
 /** One episode on a server (or this box): its key, where you stopped, watched, and when last played ([at], ms; 0 = not known). */
@@ -168,6 +170,8 @@ data class VodStream(
      *  kind; subtitles -1 = off). Null = the usual choice (Settings → Playback). */
     val audioTrack: Int? = null,
     val subtitleTrack: Int? = null,
+    /** A show's Audio & subtitles choice (ShowTracks), matched in this episode's file by language and kind. */
+    val trackPref: TrackPref? = null,
     /** Where the intro and credits are (Plex markers, Jellyfin media segments, Emby chapter markers), for skipping. */
     val markers: List<SkipMarker> = emptyList(),
     /** Where it's playing from, for the info bar: "your library: Living room" (Plex, Jellyfin, Emby), "AIOStreams", "IPTV". */
@@ -193,6 +197,8 @@ data class TrackChoice(
     val label: String, val ordinal: Int, val default: Boolean = false,
     /** Audio: its format for the title page's badges ("Dolby Atmos", "DTS-HD MA", "AAC"…) and channels ("5.1"). */
     val format: String? = null, val channels: String? = null,
+    /** Its language ("eng"), and for subtitles whether the file marks it forced / for the hard of hearing (a show's choice, ShowTracks). */
+    val lang: String? = null, val forced: Boolean = false, val sdh: Boolean = false,
 )
 
 /** A film's tracks on one of your servers ([ref]: that copy), for Audio & subtitles on its page. */

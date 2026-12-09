@@ -96,6 +96,8 @@ object Looks {
     /** Puts [look] on: every look key it has, the rest of the look back to how a fresh install has it. Nothing else changes. */
     private fun write(p: MutablePreferences, look: JsonObject) {
         OPTS.forEach { n ->
+            // (The highlight glow is never a look's: a look turning it off left it off for every look after. 2026-12-09.)
+            if (n == UiOpts.HIGHLIGHT_GLOW) return@forEach
             val key = intPreferencesKey("opt_$n")
             val v = (look["opt_$n"] as? JsonPrimitive)?.intOrNull
             when {
@@ -117,6 +119,7 @@ object Looks {
     /** Whether [now] (this TV's look, [current]) is [look] as [write] would put it on. */
     fun matches(now: JsonObject, look: JsonObject): Boolean {
         for (n in OPTS) {
+            if (n == UiOpts.HIGHLIGHT_GLOW) continue
             val want = (look["opt_$n"] as? JsonPrimitive)?.intOrNull?.coerceIn(0, 999) ?: ViewarrLook[n]
             if (want != (now["opt_$n"] as? JsonPrimitive)?.intOrNull) return false
         }
@@ -175,7 +178,6 @@ object Looks {
             opt(UiOpts.INFOBAR_STYLE, style); opt(UiOpts.INFOBAR_CORNERS, corners); opt(UiOpts.BANNER_BORDER, border)
             opt(UiOpts.BORDER_COLOUR, when (borderColour) { null -> null; "highlight" -> 1; else -> idx(LiveColours.borderColours, borderColour) })
             opt(UiOpts.FONT, font); opt(UiOpts.POPUP_SEE, popup)
-            if (!glow) opt(UiOpts.HIGHLIGHT_GLOW, 1)
         }, about = about)
         // Info bar styles: 0 Glass, 2 Pill, 3 Fade, 4 Full-width bar, 5 Minimal, 6 Faded glass, 8 Side fade, 9 Outline,
         // 11 Floating card, 12 Slim strip, 13 Frosted. Corners: 0 medium, 1 small, 2 large. Border: 0 thin, 1 off, 2 thick,
@@ -193,7 +195,7 @@ object Looks {
             look("Wine bar", "Dark red with sand and serif lettering", bg = "Wine", accent = "Sand", tint = "Ruby", font = 4, style = 11, corners = 2),
             look("Lavender", "Plum glass and lilac, pill info bar", bg = "Plum", accent = "Lavender", tint = "Violet", style = 2),
             look("Rose gold", "Rose with peach, edged in gold", bg = "Rose", accent = "Peach", tint = "Rose", corners = 2, borderColour = "Sand"),
-            look("Graphite", "Plain grey, minimal, no glow", bg = "Graphite", accent = "Silver", style = 5, border = 1, glow = false),
+            look("Graphite", "Plain grey, minimal", bg = "Graphite", accent = "Silver", style = 5, border = 1, glow = false),
             look("Cinema", "Black with amber, faded info bar, more solid", bg = "OLED black", accent = "Amber", style = 3, menu = 0.2f, guide = 0.2f, font = 1),
             look("Retro TV", "Classic blue box, bright cyan, square", bg = "Classic blue", accent = "Bright cyan", style = 4, corners = 1, square = true, font = 6),
             look("Neon", "Black with pink, thick glowing edges", bg = "Black", accent = "Pink", tint = "Plum", style = 9, border = 2, borderColour = "highlight"),

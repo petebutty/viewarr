@@ -33,8 +33,14 @@ class HttpJson @Inject constructor(shared: OkHttpClient, val json: Json) {
      */
     private val client: OkHttpClient = shared.newBuilder().callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build()
 
-    suspend fun get(url: String, headers: Map<String, String> = emptyMap()): JsonResponse =
-        call(Request.Builder().url(url).get(), headers)
+    suspend fun get(url: String, headers: Map<String, String> = emptyMap()): JsonResponse {
+        // The Viewarr plugin's own app-data keys on a Dispatcharr without the plugin (or before it first writes them):
+        // "not found" kept for half an hour, not asked again (each ask logged a warning in Dispatcharr's log, 2026-12-09).
+        // (Only keys the plugin makes: ones another TV or an admin writes are always asked, so nothing waits on them.)
+        val appData = url.contains("/app-data/") && PLUGIN_KEYS.any { url.contains("/app-data/$it/") }
+        if (appData) appDataMissing[url]?.let { at -> if (System.currentTimeMillis() - at < APP_DATA_MISS_MS) return JsonResponse(404, null) else appDataMissing.remove(url) }
+        return call(Request.Builder().url(url).get(), headers).also { r -> if (appData && r.code == 404) appDataMissing[url] = System.currentTimeMillis() }
+    }
 
     suspend fun post(url: String, body: JsonElement? = null, headers: Map<String, String> = emptyMap()): JsonResponse {
         val payload = (body?.toString() ?: "").toRequestBody(JSON_TYPE)
@@ -42,7 +48,7 @@ class HttpJson @Inject constructor(shared: OkHttpClient, val json: Json) {
     }
 
     suspend fun put(url: String, body: JsonElement, headers: Map<String, String> = emptyMap()): JsonResponse =
-        call(Request.Builder().url(url).put(body.toString().toRequestBody(JSON_TYPE)), headers)
+        call(Request.Builder().url(url).put(body.toString().toRequestBody(JSON_TYPE)), headers).also { appDataMissing.remove(url) }
 
     suspend fun patch(url: String, body: JsonElement, headers: Map<String, String> = emptyMap()): JsonResponse =
         call(Request.Builder().url(url).patch(body.toString().toRequestBody(JSON_TYPE)), headers)
@@ -87,6 +93,11 @@ class HttpJson @Inject constructor(shared: OkHttpClient, val json: Json) {
     private companion object {
         val JSON_TYPE = "application/json".toMediaType()
         val BLOCKING = Dispatchers.IO.asExecutor()
+        /** App-data addresses that answered "not found", and when (see [get]). */
+        val appDataMissing = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        const val APP_DATA_MISS_MS = 30 * 60_000L
+        val PLUGIN_KEYS = listOf("viewarr_guide_pictures", "viewarr_just_added", "viewarr_vod_progress", "viewarr_alerts", "viewarr_sports",
+            "viewarr_activity", "viewarr_guide", "viewarr_clock", "viewarr_clock_activity", "viewarr_timeshift", "viewarr_stream_scores")
     }
 }
 

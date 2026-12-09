@@ -162,6 +162,12 @@ class MainActivity : ComponentActivity() {
     /** Already running: a Watch Next card opens its title here; a viewarr://channel link changes channel. */
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        // (Previewarr as the box's home app: the remote's Home button, while it's open, goes to its home screen.)
+        if (BuildConfig.LAUNCHER && (intent.action == io.github.petebutty.viewarr.ui.launcher.HomeButtonService.ACTION ||
+                (intent.action == android.content.Intent.ACTION_MAIN && intent.hasCategory(android.content.Intent.CATEGORY_HOME)))) {
+            io.github.petebutty.viewarr.ui.launcher.Launcher.homeButton()
+            return
+        }
         DeepLink.handle(intent.data)
         voiceRequest(intent)
     }

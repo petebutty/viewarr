@@ -11,3 +11,9 @@ install doesn't run interpreted (on the AM9 that froze the first screen for 0.7â
 3. `adb shell su -c 'cat /data/misc/profman/io.github.petebutty.viewarr-primary.prof.txt' > prof.txt`
 4. `python3 tools/baseline_profile.py prof.txt app/build/outputs/mapping/release/mapping.txt` (the mapping.txt of
    the SAME build that was installed) â†’ rewrites `app/src/main/baseline-prof.txt`.
+
+## Both apps
+The file covers Viewarr and Previewarr (one `src/main` file for both). Previewarr's package is
+`io.github.petebutty.viewarr.launcher` and its mapping is `app/build/outputs/mapping/launcherRelease/mapping.txt`
+(Viewarr's: `viewarrRelease`). The script writes the whole file, so run it in a scratch folder for each app and merge
+the two results (union; per class keep the strongest flag, HSPL over HPL), keeping the header.

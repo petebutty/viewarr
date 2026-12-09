@@ -125,15 +125,13 @@ fun pressFilmButton(
 
 /**
  * Full screen to the mini player (Back's last step, or the remote's minimise): over the page it was started from (its
- * title page, usually), as standard since 0.28.5; or, set so, the menu open on Live TV with the TV guide behind. Buttons that open something over the film (a page, Settings, Search, the guide) go there instead.
+ * title page, usually). (Its old choice of the menu open on Live TV with the TV guide behind is gone: a film or show
+ * doesn't go back to the TV guide.) Buttons that open something over the film (a page, Settings, Search, the guide) go
+ * there instead.
  */
 fun minimiseToLiveTv(onClose: () -> Unit) {
     VodHost.minimise()
     if (!VodHost.active) { onClose(); return }
-    // Settings → Playback → Back from a film: its own page (standard since 0.28.5) leaves the mini
-    // player over the page it was started from (its title page, usually); "The TV guide and menu" opens those.
-    if (AppColors.palette.opt(UiOpts.FILM_BACK) != 1) return
-    PlayerBridge.openMenuOnLiveTv()
 }
 
 /** The TV guide over a film (its button, or a remote button set to TV guide): the film carries on in the mini player. */
@@ -155,6 +153,10 @@ fun filmBackStep(panels: FilmPanels, menu: PlayerMenu, scrub: Scrubber, skip: In
         menu.open -> { menu.open = false; hideOsd() }
         // The next episode's countdown: Back keeps watching this one (after anything open over it).
         skip.cancelNext() -> Unit
+        // A skip pill showing (Skip intro, Next episode…): Back puts it away for that part.
+        skip.dismissPill() -> Unit
+        // Settings → Remote buttons → Back → In films & shows: "Stop" ends the film as Stop does, its place kept.
+        AppColors.palette.opt(UiOpts.FILM_BACK) == 1 -> onClose()
         // (The info bar showing by itself, after the start or a skip, doesn't take a Back: Back shrinks the film.)
         else -> minimiseToLiveTv(onClose)
     }

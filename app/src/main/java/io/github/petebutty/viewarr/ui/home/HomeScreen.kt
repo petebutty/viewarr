@@ -366,7 +366,7 @@ fun HomeScreen(
             StartPage.Recordings -> hs.page = Page.Recordings
             StartPage.LastChannel -> {
                 val ch = remote.lastChannelId?.let { id -> vm.channelById(id) }
-                if (ch != null && session != null) hs.watchChannel(ch)
+                if (ch != null && session != null) hs.watchChannel(ch, full = !io.github.petebutty.viewarr.ui.launcher.Launcher.enabled || io.github.petebutty.viewarr.ui.launcher.Launcher.lastChannelFull)
             }
         }
     }

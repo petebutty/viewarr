@@ -7,6 +7,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -165,6 +167,7 @@ internal fun LauncherHome() {
     // The rows' own order and the hidden ones (Left at the start of a row: Move up / Move down / Hide).
     var rowOrder by remember { mutableStateOf(HomeTiles.rowOrder(context)) }
     var hiddenRows by remember { mutableStateOf(HomeTiles.hiddenRows(context)) }
+    remember { HomeTiles.size(context, "tiles") } // (each row's size read once: HomeTiles.scale)
     /** The row whose menu is up: its key, its name, and the rows on show in their order. */
     var rowMenu by remember { mutableStateOf<Triple<String, String, List<String>>?>(null) }
     // (Move picked from that menu: OK's already been let go there, so the next OK puts the tile down.)
@@ -198,6 +201,10 @@ internal fun LauncherHome() {
         if (io.github.petebutty.viewarr.ui.homeassistant.HaHomeScreen.available) add(Tile("Home", "Home", "Your home from Home Assistant: rooms and lights, scenes and scripts, and the vacuum.") { io.github.petebutty.viewarr.ui.homeassistant.HaHomeScreen.show() })
         if (Access.liveTv) add(Tile("Recordings", "Recordings", "What you've recorded, what's recording now and what's coming up.") { Launcher.open(Page.Recordings) })
         services.forEach { name -> add(Tile("svc:$name", name, "New, originals, popular and top rated on $name.") { openServiceHere(name, movies, shows) }) }
+        // Android apps added to the home screen (AppTiles): uninstalled ones just don't show.
+        AppTiles.added(context).forEach { pkg ->
+            AppTiles.label(context, pkg)?.let { label -> add(Tile("app:$pkg", label, "Opens the $label app.") { AppTiles.open(context, pkg) }) }
+        }
         pins.forEach { p ->
             add(Tile(p.icon, p.name, "Your ${if (p.type == MediaType.Show) "shows" else "films"} library on ${p.sources}: everything in it, sorted and filtered your way.", p) { LauncherLibrary.openPinned(p.key) })
         }
@@ -346,6 +353,8 @@ internal fun LauncherHome() {
             else -> null
         }
         if (target == null) {
+            // (The box's home app: Back on its first tile does nothing; there's nowhere to go back to.)
+            if (Launcher.isHome(context)) return@BackHandler
             if (System.currentTimeMillis() - exitArmed < 2_500) (context as? android.app.Activity)?.finish()
             else { exitArmed = System.currentTimeMillis(); android.widget.Toast.makeText(context, "Press Back again to exit", android.widget.Toast.LENGTH_SHORT).show() }
             return@BackHandler
@@ -393,9 +402,21 @@ internal fun LauncherHome() {
     }
     fun focusKey(row: String, item: String) = "$row|$item"
 
+    // The changing wallpaper (Customise home screen): on the tiles, a film or show from the chosen sources, every so often.
+    val wallPool = remember(all, recent, serviceRows, AppColors.palette) { HomeLook.pool(all, recent, serviceRows.flatMap { it.second }) }
+    val pickState = HomeLook.rotating(wallPool) { item -> (if (item.type == MediaType.Show) shows else movies).publicArt(item)?.first }
+    val rotState = remember { androidx.compose.runtime.derivedStateOf { pickState.value?.item } }
+    HomeLook.WeatherFetcher(context)
+    // (Its page opened as a card's is.)
+    val openTitle: (MediaItem) -> Unit = { item ->
+        val show = item.type == MediaType.Show
+        movies.closeTitlePages(); shows.closeTitlePages()
+        (if (show) shows else movies).open(item)
+        Launcher.openTitle(if (show) Page.Shows else Page.Movies)
+    }
     // The background: the highlighted title's artwork in the top-right corner, faded in (LauncherLook), once you've
-    // stopped on it; a tile shows a picture of what it opens.
-    HomeWallpaper(featuredState, featuredTileState, tiles, movies, shows)
+    // stopped on it; a tile shows a picture of what it opens (or the changing wallpaper's).
+    HomeWallpaper(featuredState, featuredTileState, tiles, movies, shows, pickState)
     // A film in the mini player over the home screen: hold Back closes it (a tap is Back as usual).
     val backHold = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     var backHeld by remember { mutableStateOf(false) }
@@ -432,8 +453,11 @@ internal fun LauncherHome() {
     }) {
         // The highlighted title's trailer, top right over its picture, once you've stopped on it (Settings →
         // Playback → Trailers, as Viewarr's pages), faded into the page at its left and lower edges.
+        // The weather over the wallpaper, behind everything else (not under a full-screen film).
+        HomeLook.WeatherLayer(visible = Launcher.home && !(vod.active && !vod.mini))
         HomeTrailer(featuredState, carrying == null, movies)
-        Banner(featuredState, featuredTileState, movies, beside = (vod.active && vod.mini) || liveUp)
+        Banner(featuredState, featuredTileState, movies, beside = (vod.active && vod.mini) || liveUp,
+            rotState = rotState.takeIf { AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.HOME_WALL_INFO) == 0 }, onOpen = openTitle)
         TopCorner(Modifier.align(Alignment.TopEnd))
         if (liveUp) LiveCorner(playback, Modifier.padding(start = io.github.petebutty.viewarr.ui.theme.CornerPicture.inset.first, top = io.github.petebutty.viewarr.ui.theme.CornerPicture.inset.second))
         fullTrailer?.let { t ->
@@ -477,17 +501,23 @@ internal fun LauncherHome() {
                 options = listOf(
                     io.github.petebutty.viewarr.ui.common.PopupOption("Move") { carrying = t.icon; okLetGoAfterMenu = true },
                     // (A pinned library: Unpin, as on the Library page; the rest hide, and come back in Settings.)
-                    io.github.petebutty.viewarr.ui.common.PopupOption(if (t.pin != null) "Unpin" else "Hide") {
+                    io.github.petebutty.viewarr.ui.common.PopupOption(if (t.pin != null) "Unpin" else if (t.icon.startsWith("app:")) "Remove from home screen" else "Hide") {
                         if (t.pin != null) pins = HomeTiles.setPinned(context, t.pin, false)
+                        else if (t.icon.startsWith("app:")) AppTiles.remove(context, t.icon.removePrefix("app:"))
                         else hiddenTiles = HomeTiles.setHidden(context, t.icon, true)
                         scope.launch { awaitFrame(); awaitFrame(); runCatching { firstTile.requestFocus() } }
                     },
+                    // (Android apps as tiles: YouTube, SmartTube…)
+                    io.github.petebutty.viewarr.ui.common.PopupOption("Add an app…") { AppTiles.picking = true },
                 ) + (if (hiddenRows.isEmpty()) emptyList() else listOf(
                     // (Here too, in case every row has been hidden: there'd be no row left to ask from.)
                     io.github.petebutty.viewarr.ui.common.PopupOption("Show hidden rows (${hiddenRows.size})") { hiddenRows = HomeTiles.setRowHidden(context, null, false) })),
                 onClose = { tileMenu = null },
             )
         }
+        // Customise home screen (Settings → Appearance → Customise → Home screen): its panel over the home screen.
+        if (io.github.petebutty.viewarr.ui.guide.HomeCustomise.open && Launcher.home && !Launcher.settingsOpen) io.github.petebutty.viewarr.ui.guide.HomeCustomisePanel()
+        if (AppTiles.picking && Launcher.home && !Launcher.settingsOpen) AppTiles.Picker()
         // A row's gear (Left from its first card): hide it, or bring the hidden ones back. (Moving it is the control
         // one more Left along: Up / Down there.)
         rowMenu?.let { (key, title, _) ->
@@ -528,12 +558,71 @@ internal fun LauncherHome() {
         // (As Viewarr's rows: the row you're on comes up to the top place; the highlight keeps its place in each row
         // and the cards slide under it, RowSlide.)
         val rowTitleRoom = with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toPx() }
-        val topRow = remember(rowTitleRoom) { topRow(rowTitleRoom) }
+        // One row at a time (Customise home screen → Rows): only the highlighted row shows, at the foot of the screen, so the
+        // home screen is mostly wallpaper. The others are there (Up / Down go to them) but not drawn; the list has room
+        // above its first row so even that one can come down to the foot.
+        val oneRow = HomeLook.oneRow
+        // (The row's foot this far above the screen's bottom edge: 30 dp was too low, the tiles cut off on a TV. 2026-12-09.)
+        val footGap = 64.dp
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        // (One row: the list is moved here, not by the highlight's own bring-into-view, which with quick presses went by
+        // the old row and the new one together: the rows crept up the screen going up, and off it going down. 2026-12-09.)
+        val topRow = remember(rowTitleRoom, oneRow) { if (oneRow) io.github.petebutty.viewarr.ui.media.NoRowScroll else topRow(rowTitleRoom) }
+        // (The rows in their order, as last laid out: the tiles, then each row's key and name. For the hint under a row
+        // and for moving to a row.)
+        val rowNames = remember { arrayOf<List<Pair<String, String>>>(emptyList()) }
+        val hintHeight = 22.dp
+        val focusRow = remember { mutableStateOf("tiles") }
+        // (The row moved to fades in as the one left fades out: switched in one go, the row above showed for a frame in
+        // its old place before the list moved it down, and going up the rows felt jerky. 2026-12-09.)
+        @Composable fun Modifier.rowShown(key: String): Modifier {
+            val shown = !oneRow || focusRow.value == key
+            // (In over 220 ms; out at once: a 100 ms fade still left a ghost of the row sliding away. 2026-12-09.)
+            val a by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f,
+                if (!oneRow || !shown) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(220), label = "row")
+            return onFocusChanged { if (it.hasFocus) focusRow.value = key }.graphicsLayer { alpha = if (shown) a else 0f }
+        }
+        // (Switched on with the highlight on the tiles (or in the Customise panel): the tiles brought to their place at once.)
+        LaunchedEffect(oneRow) { if (focusRow.value == "tiles") runCatching { Launcher.columnState.scrollToItem(0) } }
+        // One row: the row you're on put at the foot, its cards [footGap] above the bottom edge, the hint under them.
+        // Worked out afresh from where the rows are now on each move, so quick presses can't add up.
+        LaunchedEffect(focusRow.value, oneRow) {
+            if (!oneRow) return@LaunchedEffect
+            val key = focusRow.value
+            val st = Launcher.columnState
+            var info = st.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+            if (info == null) {
+                val at = (listOf("tiles") + rowNames[0].map { it.first }).indexOf(key)
+                if (at < 0) return@LaunchedEffect
+                runCatching { st.scrollToItem(at) }; awaitFrame()
+                info = st.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return@LaunchedEffect
+            }
+            // (A row's foot: its cards, the 14 dp under them, then the hint.)
+            val target = st.layoutInfo.viewportEndOffset - with(density) { (footGap - 14.dp - hintHeight).toPx() }
+            val by = info.offset + info.size - target
+            if (kotlin.math.abs(by) < 1f) return@LaunchedEffect
+            runCatching {
+                if (io.github.petebutty.viewarr.ui.common.ListScroll.instant) st.scrollBy(by)
+                else st.animateScrollBy(by, androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+            }
+        }
+        /** One row: under a row, the name of the one below it (so you know there's more), or room for it. */
+        @Composable fun NextHint(key: String) {
+            if (!oneRow) return
+            val keys = listOf("tiles" to "") + rowNames[0]
+            val next = keys.getOrNull(keys.indexOfFirst { it.first == key } + 1)?.second
+            Box(Modifier.height(hintHeight).padding(start = 48.dp), contentAlignment = Alignment.CenterStart) {
+                if (next != null) Text("▾  $next", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextSecondary)
+            }
+        }
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides topRow) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(top = 240.dp)) {
         LazyColumn(
             state = Launcher.columnState,
-            modifier = Modifier.fillMaxSize().padding(top = 240.dp),
-            contentPadding = PaddingValues(bottom = 40.dp),
+            modifier = Modifier.fillMaxSize(),
+            // (One row: room above the tiles so they rest at the foot, [footGap] up, before anything's highlighted; the
+            // tiles' row is 14 dp of space above the tile and the tile itself.)
+            contentPadding = PaddingValues(top = if (oneRow) (maxHeight - footGap - 14.dp - 88.dp * HomeTiles.scale("tiles")).coerceAtLeast(0.dp) else 0.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             item(key = "tiles") {
@@ -543,7 +632,7 @@ internal fun LauncherHome() {
                 var dropOnRelease by remember { mutableStateOf(false) }
                 var okLetGo by remember { mutableStateOf(false) }
                 LaunchedEffect(okLetGoAfterMenu) { if (okLetGoAfterMenu) { okLetGo = true; okLetGoAfterMenu = false } }
-                Box(Modifier.onPreviewKeyEvent { e ->
+                Box(Modifier.rowShown("tiles").onPreviewKeyEvent { e ->
                     val c = carrying ?: return@onPreviewKeyEvent if (dropOnRelease && e.type == KeyEventType.KeyUp) { dropOnRelease = false; true } else false
                     val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
                     // (The hold's own release goes on to the tile: it ends the tile's long press there, which otherwise
@@ -558,11 +647,14 @@ internal fun LauncherHome() {
                     true
                 }) {
                 rowItems["tiles"] = tiles.map { it.icon }
+                Column {
                 SlideRow("tiles", tiles, { it.icon }) { i, t, m ->
                     val fk = focusKey("tiles", t.icon)
                     TileCard(t, movies, lifted = carrying == t.icon, onLongClick = { if (t.icon != "playing") tileMenu = t }, modifier = m.then(if (i == 0) Modifier.focusRequester(firstTile) else Modifier)
                         .focusRequester(requesters.getOrPut(fk) { FocusRequester() })
                         .onFocusChanged { if (it.isFocused) { featuredState.value = null; featuredTileState.value = t; Launcher.lastFocus = fk } })
+                }
+                NextHint("tiles")
                 }
                 }
             }
@@ -575,7 +667,7 @@ internal fun LauncherHome() {
                 // (The row rests on its first card, after its two controls.)
                 rowLead[key] = 2
                 item(key = key) {
-                    Column {
+                    Column(Modifier.rowShown(key)) {
                         Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary,
                             modifier = Modifier.padding(start = 48.dp))
                         // (A service's row starts on the service's own card, in view (2026-12-01): it started on the first title with the
@@ -585,18 +677,18 @@ internal fun LauncherHome() {
                         SlideRow(key, listOf<Any>(RowControl.Move, RowControl.Gear) + listOfNotNull<Any>(lead) + items,
                             { when (it) { is RowControl -> "ctl-" + it.name; is Tile -> "lead"; else -> (it as MediaItem).key } }, start = 2) { _, entry, m ->
                             if (entry is RowControl) {
-                                RowControlCard(entry, m, onGear = { rowMenu = Triple(key, title, rowsShown) }, onMove = { by -> moveRow(key, by) })
+                                RowControlCard(entry, key, m, onGear = { rowMenu = Triple(key, title, rowsShown) }, onMove = { by -> moveRow(key, by) })
                                 return@SlideRow
                             }
                             if (entry is Tile) {
                                 val fk = focusKey(key, "lead")
-                                LeadCard(entry, movies, m.focusRequester(requesters.getOrPut(fk) { FocusRequester() })
+                                LeadCard(entry, key, movies, m.focusRequester(requesters.getOrPut(fk) { FocusRequester() })
                                     .onFocusChanged { if (it.isFocused) { featuredState.value = null; featuredTileState.value = entry; Launcher.lastFocus = fk } })
                                 return@SlideRow
                             }
                             val item = entry as MediaItem
                             val fk = focusKey(key, item.key)
-                            TitleCard(item, if (item.type == MediaType.Show) shows else movies, m.focusRequester(requesters.getOrPut(fk) { FocusRequester() })
+                            TitleCard(item, key, if (item.type == MediaType.Show) shows else movies, m.focusRequester(requesters.getOrPut(fk) { FocusRequester() })
                                 .onFocusChanged { if (it.isFocused) { featuredState.value = item; featuredTileState.value = null; Launcher.lastFocus = fk } },
                                 onLongClick = { cardMenu = item to (key == "next") }) {
                                 // (The title opened first, on the view model Viewarr's screens use, so its page is what
@@ -607,6 +699,7 @@ internal fun LauncherHome() {
                                 Launcher.openTitle(if (show) Page.Shows else Page.Movies)
                             }
                         }
+                        NextHint(key)
                     }
                 }
             }
@@ -630,7 +723,11 @@ internal fun LauncherHome() {
             val shownRows = specs.filter { it.items.isNotEmpty() && it.key !in hiddenRows }
                 .withIndex().sortedWith(compareBy({ placed[it.value.key] ?: Int.MAX_VALUE }, { it.index })).map { it.value }
             rowsShown = shownRows.map { it.key }
+            // (For Settings → Home screen's size sliders: saved only when it changes.)
+            HomeTiles.rememberRows(context, shownRows.map { it.key to it.title })
+            rowNames[0] = shownRows.map { it.key to it.title }
             shownRows.forEach { row(it.key, it.title, it.items, it.lead) }
+        }
         }
         }
     }
@@ -708,7 +805,7 @@ private fun <T> SlideRow(rowKey: String, items: List<T>, key: (T) -> Any, start:
                 .then(slide.modifier),
         ) {
             itemsIndexed(items, key = { _, it -> key(it) }) { i, it ->
-                card(i, it, Modifier.then(slide.item(i)).then(if (i == start) Modifier.focusRequester(firstCard) else Modifier)
+                card(i, it, Modifier.then(slide.itemOnScreen(i)).then(if (i == start) Modifier.focusRequester(firstCard) else Modifier)
                     .onFocusChanged { f -> if (f.isFocused) { slide.focused = i; focusedKey[0] = key(it) } })
             }
         }
@@ -755,11 +852,14 @@ private fun interleave(rows: List<MediaRow>): List<MediaItem> {
  * arrives after you've stopped on it still shows).
  */
 @Composable
-private fun HomeWallpaper(itemState: androidx.compose.runtime.State<MediaItem?>, tileState: androidx.compose.runtime.State<Tile?>, tiles: List<Tile>, movies: MediaViewModel, shows: MediaViewModel) {
+private fun HomeWallpaper(itemState: androidx.compose.runtime.State<MediaItem?>, tileState: androidx.compose.runtime.State<Tile?>, tiles: List<Tile>, movies: MediaViewModel, shows: MediaViewModel,
+    pickState: androidx.compose.runtime.State<HomeLook.Pick?>) {
     val f = itemState.value
     val icon = tileState.value?.icon
-    // (A service's card standing in for a tile hidden from the top row isn't among the tiles: its own picture.)
-    val tileArt = if (f == null && icon != null) (tiles.firstOrNull { it.icon == icon } ?: tileState.value)?.art?.invoke() else null
+    val rot = pickState.value
+    // (A service's card standing in for a tile hidden from the top row isn't among the tiles: its own picture. The
+    // changing wallpaper, when it's on, in place of the tiles' own pictures.)
+    val tileArt = if (f == null && icon != null) rot?.art ?: (tiles.firstOrNull { it.icon == icon } ?: tileState.value)?.art?.invoke() else null
     LaunchedEffect(f?.key, icon, tileArt) {
         if (f == null && icon == null) return@LaunchedEffect
         // (Nothing to show for it, e.g. Now playing or a title with no artwork: no picture, not the last one's.)
@@ -783,8 +883,11 @@ private fun HomeTrailer(itemState: androidx.compose.runtime.State<MediaItem?>, a
 
 /** The top of the screen: the highlighted title's picture faded into the background, its name, facts and story. */
 @Composable
-private fun Banner(itemState: androidx.compose.runtime.State<MediaItem?>, tileState: androidx.compose.runtime.State<Tile?>, vm: MediaViewModel, beside: Boolean = false) {
-    val item = itemState.value
+private fun Banner(itemState: androidx.compose.runtime.State<MediaItem?>, tileState: androidx.compose.runtime.State<Tile?>, vm: MediaViewModel, beside: Boolean = false,
+    rotState: androidx.compose.runtime.State<MediaItem?>? = null, onOpen: (MediaItem) -> Unit = {}) {
+    // (On the tiles with the changing wallpaper: its film or show, with a More info button (Up from the tiles).)
+    val rot = if (itemState.value == null) rotState?.value else null
+    val item = itemState.value ?: rot
     val tile = tileState.value
     // (As Viewarr's own banner: the details slide in from the left, easing to a stop, once you've settled on something;
     // the picture fades from one to the next.)
@@ -807,7 +910,7 @@ private fun Banner(itemState: androidx.compose.runtime.State<MediaItem?>, tileSt
         // (The picture itself is the page's background, appBackground: the same corner artwork as every page.)
         // ([beside]: a channel or film in the corner window: the details start right of it, not underneath it.
         // 2026-11-28.)
-        Column(Modifier.padding(start = if (beside) io.github.petebutty.viewarr.ui.theme.Tokens.BesideWindowStart else 48.dp, top = 54.dp).width(460.dp).graphicsLayer {
+        Column(Modifier.padding(start = if (beside) io.github.petebutty.viewarr.ui.theme.Tokens.BesideWindowStart else 48.dp, top = if (rot != null) 40.dp else 54.dp).width(460.dp).graphicsLayer {
             val t = anim.value
             compositingStrategy = CompositingStrategy.ModulateAlpha
             alpha = (t * 2.5f).coerceAtMost(1f)
@@ -826,8 +929,14 @@ private fun Banner(itemState: androidx.compose.runtime.State<MediaItem?>, tileSt
             }
             if (item != null) Text(listOfNotNull(item.subtitle, metaLine(item)).joinToString("  ·  "), fontSize = 13.sp,
                 color = AppColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // (Two lines when the More info button is under it: three pushed the button down under the tiles. 2026-12-09.)
             Text(item?.overview ?: tile?.about ?: "", fontSize = 14.sp, color = AppColors.TextPrimary.copy(alpha = 0.85f),
-                maxLines = 3, overflow = TextOverflow.Ellipsis)
+                maxLines = if (rot != null) 2 else 3, overflow = TextOverflow.Ellipsis)
+            if (rot != null) FocusCard(onClick = { onOpen(rot) }, modifier = Modifier.padding(top = 4.dp).height(30.dp), shape = RoundedCornerShape(50),
+                containerColor = Color.White.copy(alpha = 0.12f)) {
+                Text("More info", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary,
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp))
+            }
         }
     }
 }
@@ -841,14 +950,30 @@ private fun TopCorner(modifier: Modifier) {
         RoundIcon(AppIcons.Mic) { VoiceBar.ask() }
         RoundIcon(AppIcons.Search) { Launcher.openSearch() }
         RoundIcon(AppIcons.Settings) { Launcher.settingsOpen = true }
-        Text(Dates.time(now), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary)
+        // (The box's own Android settings, as a launcher has: Wi-Fi, display, sound, apps. Only with Previewarr as the
+        // launcher (Home button service on): used as an app, the home screen is as it was. Looked at again on coming back.)
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val asLauncher = remember(Launcher.home, Launcher.settingsOpen) { Launcher.isHome(ctx) }
+        if (asLauncher) RoundIcon(AppIcons.Tune) { Launcher.openAndroidSettings(ctx) }
+        // (The weather beside the clock: Customise home screen → Temperature by the clock.)
+        val w = HomeLook.now
+        // (The temperature and clock on a dark pill of their own, readable on any wallpaper.)
+        Row(Modifier.background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (HomeLook.showTemp && w != null) Text("${w.temp}°  ${HomeLook.word(w.code)}", fontSize = 15.sp, color = Color.White.copy(alpha = 0.85f))
+            Text(Dates.time(now), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        }
     }
 }
 
 @Composable
 private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    FocusCard(onClick = onClick, modifier = Modifier.size(36.dp), shape = RoundedCornerShape(50), containerColor = Color.White.copy(alpha = 0.08f)) {
-        androidx.compose.material3.Icon(icon, null, tint = AppColors.TextPrimary, modifier = Modifier.align(Alignment.Center).size(18.dp))
+    // (A dark round behind each, as behind the clock: a faint white one was lost on bright wallpapers. 2026-12-09.)
+    // (Highlighted: filled white with a dark icon, and a little bigger: the glow alone was lost on bright wallpapers.)
+    var lit by remember { mutableStateOf(false) }
+    FocusCard(onClick = onClick, modifier = Modifier.size(36.dp).onFocusChanged { lit = it.isFocused }, shape = RoundedCornerShape(50),
+        containerColor = Color.Black.copy(alpha = 0.45f), focusedContainerColor = Color.White, focusedScale = 1.18f, smoothScale = true) {
+        androidx.compose.material3.Icon(icon, null, tint = if (lit) Color.Black else AppColors.TextPrimary, modifier = Modifier.align(Alignment.Center).size(18.dp))
     }
 }
 
@@ -860,7 +985,7 @@ private fun TileCard(t: Tile, vm: MediaViewModel, lifted: Boolean, onLongClick: 
     Box {
     // (Picked up to move: raised a little, with arrows either side.)
     Box(Modifier.graphicsLayer { translationY = if (lifted) -10.dp.toPx() else 0f }) {
-    FocusCard(onClick = t.open, onLongClick = onLongClick, modifier = modifier.width(156.dp).height(88.dp).onFocusChanged { lit = it.isFocused }, shape = RoundedCornerShape(12.dp),
+    FocusCard(onClick = t.open, onLongClick = onLongClick, modifier = modifier.width(156.dp * HomeTiles.scale("tiles")).height(88.dp * HomeTiles.scale("tiles")).onFocusChanged { lit = it.isFocused }, shape = RoundedCornerShape(12.dp),
         containerColor = AppColors.Panel, focusedScale = AppColors.palette.posterZoom) {
         @Composable fun iconAndName(iconSize: androidx.compose.ui.unit.Dp) =
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
@@ -872,6 +997,7 @@ private fun TileCard(t: Tile, vm: MediaViewModel, lifted: Boolean, onLongClick: 
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { MenuIcons.Entry(t.icon, vm, size = 54.dp, tint = AppColors.TextPrimary) }
         } else if (t.icon == "playing") NowPlayingFace(t.art())
         else if (t.pin != null) PinnedLibraryFace(t.pin)
+        else if (t.icon.startsWith("app:")) AppTiles.Face(t.icon.removePrefix("app:"), t.label)
         else LauncherTiles.Face(t.icon, t.label) { iconAndName(28.dp) }
     }
     if (lifted) {
@@ -903,14 +1029,15 @@ private fun NowPlayingFace(art: String?) {
     }
 }
 
-/** A home card's size: the same as the pages' wide cards (Settings → Row cards → Wide), so home fits as many rows. */
+/** A home card's size: the same as the pages' wide cards (Settings → Row cards → Wide), so home fits as many rows; times
+ *  [row]'s own size (Settings → Home screen). */
 @Composable
-private fun cardWidth(): androidx.compose.ui.unit.Dp = AppColors.palette.rowPosterWidth.dp * 16f / 9f * 1.05f
+private fun cardWidth(row: String): androidx.compose.ui.unit.Dp = AppColors.palette.rowPosterWidth.dp * 16f / 9f * 1.05f * HomeTiles.scale(row)
 
 /** A service's tile at the start of its row: card sized, its logo filling it (LauncherBrands); OK opens it. */
 @Composable
-private fun LeadCard(t: Tile, vm: MediaViewModel, modifier: Modifier) {
-    val w = cardWidth()
+private fun LeadCard(t: Tile, row: String, vm: MediaViewModel, modifier: Modifier) {
+    val w = cardWidth(row)
     FocusCard(onClick = t.open, modifier = modifier.width(w).height(w * 9f / 16f),
         shape = RoundedCornerShape(10.dp), containerColor = AppColors.Panel, focusedScale = AppColors.palette.posterZoom) {
         LauncherBrands.TileFace(t.label, vm) {
@@ -931,8 +1058,8 @@ private enum class RowControl { Move, Gear }
  * move control (Up / Down move the row past the one above or below; nothing else to press).
  */
 @Composable
-private fun RowControlCard(c: RowControl, modifier: Modifier, onGear: () -> Unit, onMove: (Int) -> Unit) {
-    val w = cardWidth()
+private fun RowControlCard(c: RowControl, row: String, modifier: Modifier, onGear: () -> Unit, onMove: (Int) -> Unit) {
+    val w = cardWidth(row)
     Box(Modifier.width(72.dp).height(w * 9f / 16f), contentAlignment = Alignment.Center) {
         if (c == RowControl.Gear) io.github.petebutty.viewarr.ui.common.RoundIconButton(AppIcons.Settings, "Options", onGear, modifier, width = 46.dp, columnWidth = 72.dp)
         else io.github.petebutty.viewarr.ui.common.RoundIconButton(null, "▲ ▼ move", {}, modifier.onPreviewKeyEvent { e ->
@@ -947,11 +1074,11 @@ private fun RowControlCard(c: RowControl, modifier: Modifier, onGear: () -> Unit
 }
 
 @Composable
-private fun TitleCard(item: MediaItem, vm: MediaViewModel, modifier: Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun TitleCard(item: MediaItem, row: String, vm: MediaViewModel, modifier: Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     // No picture of its own (a new-episode card): the show's from TMDB.
     val ownArt = item.backdrop ?: item.poster
     val art by androidx.compose.runtime.produceState(ownArt, item.key) { if (ownArt == null) value = runCatching { vm.publicArt(item)?.first }.getOrNull() }
-    val w = cardWidth()
+    val w = cardWidth(row)
     FocusCard(onClick = onClick, onLongClick = onLongClick, modifier = modifier.width(w).height(w * 9f / 16f), shape = RoundedCornerShape(10.dp),
         containerColor = AppColors.Panel, focusedScale = AppColors.palette.posterZoom) {
         Box(Modifier.fillMaxSize()) {

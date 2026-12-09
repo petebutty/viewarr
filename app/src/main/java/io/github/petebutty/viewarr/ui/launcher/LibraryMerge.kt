@@ -465,13 +465,13 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
                         }
                         LazyRow(contentPadding = PaddingValues(end = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
                             // The order: by title, or the newest / the best of all of them together.
+                            item(key = "view") { AppPill(text = if (details) "View: Details" else "View: Wall", selected = false, onClick = { details = !details; LibraryView.setDetails(context, details) }, height = 34.dp) }
                             item(key = "all") {
                                 AppPill(text = "A to Z", selected = m.order == MergedOrder.AZ, onClick = { reorder(MergedOrder.AZ) },
                                     modifier = Modifier.focusRequester(barFocus), height = 34.dp)
                             }
                             item(key = "added") { AppPill(text = "Recently added", selected = m.order == MergedOrder.Added, onClick = { reorder(MergedOrder.Added) }, height = 34.dp) }
                             item(key = "rated") { AppPill(text = "Top rated", selected = m.order == MergedOrder.Rated, onClick = { reorder(MergedOrder.Rated) }, height = 34.dp) }
-                            item(key = "view") { AppPill(text = if (details) "View: Details" else "View: Wall", selected = false, onClick = { details = !details; LibraryView.setDetails(context, details) }, height = 34.dp) }
                             if (m.query.active > 0) item(key = "clear") {
                                 AppPill(text = "Clear filters  ✕", selected = false, outlined = true, height = 34.dp,
                                     onClick = { narrow(m.query.copy(toggles = emptySet(), picks = emptyMap())) })

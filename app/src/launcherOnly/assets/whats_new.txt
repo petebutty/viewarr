@@ -1,9 +1,9 @@
 # Shown once, the first time a new version opens (not on a fresh install). Lines starting with "- " are the points;
 # the first other line is the heading.
-# hand-written for 0.30.11
-Previewarr 0.30.11: Looks, Trending and What's new, and a faster TV guide.
-- Trending and What's new tiles on the home screen
-- Looks: 16 ready-made colour looks, save and share your own, and a Night look (Settings → Appearance → Looks)
-- The TV guide draws and scrolls with about a third less work
-- Channel changes start quicker, and backup sources work again
-- Plugin settings are picked from lists instead of typed
+# hand-written for 0.31.0
+Previewarr 0.31.0: be your launcher, customise the home screen, and libraries as rows.
+- Use as launcher (Settings → Home screen): the remote's Home button opens Previewarr. Optional
+- Customise home screen: row sizes, a changing wallpaper, weather over it, one row at a time
+- Android apps as tiles: hold OK on a tile → Add an app
+- Libraries open as rows, like Movies and Shows; Browse shows the whole library as a grid
+- Audio & subtitles chosen per show, and Hide spoilers
