@@ -928,6 +928,8 @@ private fun WallBar(
     LazyRow(
         contentPadding = PaddingValues(end = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // (Browsing: back to the library's rows, without going home first. 2026-12-09.)
+        if (LibraryView.browsing != null) item(key = "rows") { AppPill(text = "Rows", selected = false, onClick = { LibraryView.browsing = null; LauncherLibrary.keep() }, height = 34.dp) }
         item(key = "view") { AppPill(text = if (details) "View: Details" else "View: Wall", selected = false, onClick = onView, height = 34.dp) }
         item(key = "sort") {
             AppPill(text = "Sort" + (sort?.let { ": ${it.label} ${if (b.query.desc) "↓" else "↑"}" } ?: ""), selected = false,

@@ -45,6 +45,10 @@ object LooksUi {
     var communityNote by mutableStateOf<String?>(null)
     var night by mutableStateOf<Looks.Night?>(null)
     var undo by mutableStateOf<Boolean?>(null)
+    /** Your own setup is kept (a look was tried since): Back to my own setup shows. */
+    var own by mutableStateOf<Boolean?>(null)
+    /** The looks this box shared with everyone, each with how it's getting on. */
+    var mine by mutableStateOf<List<String>?>(null)
     /** This TV's look now (which built-in or saved look is on). */
     var current by mutableStateOf<kotlinx.serialization.json.JsonObject?>(null)
     /** Work started from a pop-up: not tied to the pop-up, which closing would cancel (Save this look saved nothing, 2026-12-08). */
@@ -68,7 +72,14 @@ fun lookItems(): List<SettingItem> {
         LooksUi.saved = Looks.saved(context)
         LooksUi.night = Looks.night(context)
         LooksUi.undo = Looks.hasUndo(context)
-        if (LooksUi.community == null) Looks.community().fold({ LooksUi.community = it }, { LooksUi.communityNote = it.message })
+        LooksUi.own = io.github.petebutty.viewarr.data.settings.LooksFull.hasOwn(context)
+        LooksUi.mine = io.github.petebutty.viewarr.data.settings.LooksCloud.mine(context).reversed().map { m ->
+            val st = io.github.petebutty.viewarr.data.settings.LooksCloud.status(m.id)
+            m.name + "  ·  " + when (st?.first) {
+                "pending" -> "waiting for approval"; "approved" -> "in Community looks"; "removed" -> "taken down"
+                "rejected" -> "not approved" + (st.second.ifBlank { null }?.let { ": $it" } ?: ""); else -> "status unknown"
+            }
+        }
     }
     // (Read again whenever the look changes: a look picked here, Night look switching, or a colour changed elsewhere.)
     val palette = io.github.petebutty.viewarr.ui.theme.AppColors.palette
@@ -77,15 +88,38 @@ fun lookItems(): List<SettingItem> {
     fun isOn(look: Looks.Look) = now != null && Looks.matches(now, look.values)
     val saved = LooksUi.saved.orEmpty()
     val builtIns = remember { Looks.builtIns() }
-    fun refresh() = scope.launch { LooksUi.saved = Looks.saved(context); LooksUi.undo = Looks.hasUndo(context); LooksUi.night = Looks.night(context) }
+    fun refresh() = scope.launch {
+        LooksUi.saved = Looks.saved(context); LooksUi.undo = Looks.hasUndo(context); LooksUi.night = Looks.night(context)
+        LooksUi.own = io.github.petebutty.viewarr.data.settings.LooksFull.hasOwn(context)
+    }
     fun use(look: Looks.Look) = scope.launch {
-        Looks.use(context, look.values); refresh()
+        io.github.petebutty.viewarr.data.settings.LooksFull.keepOwn(context)
+        Looks.use(context, look.values)
+        io.github.petebutty.viewarr.data.settings.LooksFull.apply(context, look.values, withHome = false)
+        refresh()
         Toast.makeText(context, "${look.name} is on (Undo the last look puts yours back)", Toast.LENGTH_SHORT).show()
     }
     fun action(title: String, description: String, run: () -> Unit) =
         SettingItem(title, description, listOf(PlainChoice("")), PlainChoice(""), action = run, onSelect = {})
     return buildList {
-        add(action("Save this look", "Saves how the app looks now (colours, glass, borders, corners, the info bar's style, the guide's colours, the font) under a name, to switch back to in one go or share.") {
+        if (LooksUi.own == true) add(action("Back to my own setup", "Puts back your setup as it was before the first look you tried: its style and home layout, however many looks you've tried since.") {
+            scope.launch {
+                val home = io.github.petebutty.viewarr.data.settings.LooksFull.backToOwn(context)
+                refresh(); Toast.makeText(context, if (home) "Your own setup is back" else "Nothing to put back", Toast.LENGTH_SHORT).show()
+                if (home) LooksCommunity.recreate(context)
+            }
+        })
+        add(action("Community looks", "Looks other people made and shared, with screenshots: OK to browse them, see each one full screen, and try it (it goes back by itself unless you keep it).") {
+            LooksCommunity.open = true
+        })
+        add(action("Share with everyone", "Shares how your app looks with everyone who uses it: you name it, the app takes screenshots of it (you check them first), and once approved it's in Community looks. You choose whether your home layout goes too.") {
+            LooksCommunity.share = LooksCommunity.Share.Name
+        })
+        LooksUi.mine?.takeIf { it.isNotEmpty() }?.let { mine ->
+            val ch = mine.map { LookChoice(it, it) }
+            add(SettingItem("My shared looks", "The looks you've shared with everyone, and how each is getting on.", ch, ch[0]) { })
+        }
+        add(action("Save this look", "Saves how the app looks now (colours, glass, borders, corners, the font, the layout of cards, rows, the guide and info bars, the tile style) under a name, to switch back to in one go or share.") {
             LooksUi.step = LooksUi.Step.Naming
         })
         // My looks: pick one to use it. (One row per look, each with Use / Share / Delete, wasn't seen as a way to choose one.)
@@ -99,13 +133,16 @@ fun lookItems(): List<SettingItem> {
         })
         if (saved.isNotEmpty()) {
             val manage = saved.flatMap { listOf(LookChoice("Share ${it.name}", "share:" + it.name), LookChoice("Delete ${it.name}", "delete:" + it.name)) }
-            add(SettingItem("Share or delete a look", "Share gives a code for another TV or the community looks; Delete removes it from My looks.", manage, manage[0]) { c ->
+            add(SettingItem("Share or delete a look", "Share gives a code (it lasts 30 days) for another TV or a friend; Delete removes it from My looks.", manage, manage[0]) { c ->
                 val id = (c as LookChoice).id
                 val look = saved.firstOrNull { it.name == id.substringAfter(':') }
                 if (look == null) Unit
                 else if (id.startsWith("share:")) {
                     LooksUi.step = LooksUi.Step.Busy("Sharing ${look.name}…")
-                    LooksUi.scope.launch { LooksUi.step = Looks.share(look).fold({ LooksUi.Step.Shared(look.name, it) }, { LooksUi.Step.Failed(it.message ?: "Couldn't share it.") }) }
+                    LooksUi.scope.launch {
+                        LooksUi.step = io.github.petebutty.viewarr.data.settings.LooksCloud.send(context, false, look.name, "", "", listOf("style"), look.values, emptyList())
+                            .fold({ LooksUi.Step.Shared(look.name, "VLW-$it") }, { LooksUi.Step.Failed(it.message ?: "Couldn't share it.") })
+                    }
                 } else scope.launch { Looks.delete(context, look.name); refresh(); Toast.makeText(context, "${look.name} deleted", Toast.LENGTH_SHORT).show() }
             })
         }
@@ -115,16 +152,7 @@ fun lookItems(): List<SettingItem> {
         add(SettingItem("Built-in looks", "${builtIns.size} ready-made looks, from Viewarr (as a fresh install) to Night, High contrast, Cinema, Neon and more: pick one to put it on (Undo the last look puts yours back).", built, built.firstOrNull { it.id == builtOn?.name } ?: built[0]) { c ->
             builtIns.firstOrNull { it.name == (c as LookChoice).id }?.let(::use)
         })
-        val community = LooksUi.community
-        val comChoices = community?.takeIf { it.isNotEmpty() }?.map { LookChoice(it.name + (if (it.by.isNotBlank()) " · ${it.by}" else ""), it.name) }
-            ?: listOf(LookChoice(if (community == null) (LooksUi.communityNote ?: "Loading…") else "None yet", ""))
-        add(SettingItem("Community looks", "Looks other people made and shared, kept for good. Picking one puts it on so you can see it, then Keep, Save to my looks or Undo. " +
-            "To add yours: Share it, then post the code at ${Looks.SUBMIT}.", comChoices, comChoices[0]) { c ->
-            community?.firstOrNull { it.name == (c as LookChoice).id }?.let { look ->
-                scope.launch { Looks.use(context, look.values); LooksUi.undo = true; LooksUi.step = LooksUi.Step.Trying(look) }
-            }
-        })
-        add(action("Use a look code", "Type a look's code (it starts VL, like VLT-aB12c) to try it here.") { LooksUi.step = LooksUi.Step.Entering })
+        add(action("Use a look code", "Type a look's code (it starts VL, like VLW-aB12c3) to try it here.") { LooksUi.step = LooksUi.Step.Entering })
         if (LooksUi.undo == true) add(action("Undo the last look", "Puts back how the app looked before the last look was used.") {
             scope.launch { val ok = Looks.undo(context); refresh(); Toast.makeText(context, if (ok) "Your look is back" else "Nothing to undo", Toast.LENGTH_SHORT).show() }
         })
@@ -149,6 +177,8 @@ fun lookItems(): List<SettingItem> {
 
 @Composable
 fun LooksHost() {
+    CommunityHost()
+    if (LookShots.capturing) return
     val step = LooksUi.step ?: return
     val context = LocalContext.current
     val scope = LooksUi.scope
@@ -157,13 +187,13 @@ fun LooksHost() {
         is LooksUi.Step.Busy -> Busy(step.text, close)
         is LooksUi.Step.Failed -> Message("Couldn't do that", null, step.message, close)
         is LooksUi.Step.Shared -> Message("${step.name}: its code", step.code,
-            "Valid for at least 3 days: on another TV, Settings → Appearance → Looks → Use a look code. To put it in the community looks for good, post the code at ${Looks.SUBMIT}.", close)
+            "Valid for 30 days: on another TV, Settings → Appearance → Looks → Use a look code. To put it in Community looks for everyone, use Share with everyone instead.", close)
         LooksUi.Step.Naming -> TextEntryDialog(
             title = "Save this look", subtitle = "A name for it, like Night or Sport.", placeholder = "Name", initial = "", optional = false,
             onDone = { name ->
                 close()
                 if (name.isNotBlank()) scope.launch {
-                    Looks.saveCurrent(context, name); LooksUi.saved = Looks.saved(context)
+                    Looks.save(context, Looks.Look(name.trim().take(40), io.github.petebutty.viewarr.data.settings.LooksFull.style(context))); LooksUi.saved = Looks.saved(context)
                     Toast.makeText(context, "Saved as ${name.trim()}: it's in My looks", Toast.LENGTH_SHORT).show()
                 }
             }, onClose = close)
@@ -171,7 +201,13 @@ fun LooksHost() {
             title = "Use a look code", subtitle = "Type it as shown, capitals too, like VLT-aB12c.", placeholder = "VL", initial = "", optional = false,
             onDone = { code ->
                 LooksUi.step = LooksUi.Step.Busy("Loading the look…")
-                scope.launch {
+                val w = Regex("(?i)^vlw-?([A-Za-z0-9]{4,12})$").find(code.filterNot { it.isWhitespace() })
+                if (w != null) scope.launch {
+                    io.github.petebutty.viewarr.data.settings.LooksCloud.look(w.groupValues[1], code = true).fold({ (e, v) ->
+                        LooksUi.step = null
+                        LooksCommunity.tryLook(context, e.name, e.by, v, io.github.petebutty.viewarr.data.settings.LooksFull.homeOf(v) != null, null)
+                    }, { LooksUi.step = LooksUi.Step.Failed(it.message ?: "Couldn't load that look.") })
+                } else scope.launch {
                     LooksUi.step = Looks.fetch(code).fold({ look -> Looks.use(context, look.values); LooksUi.undo = true; LooksUi.Step.Trying(look) },
                         { LooksUi.Step.Failed(it.message ?: "Couldn't load that look.") })
                 }

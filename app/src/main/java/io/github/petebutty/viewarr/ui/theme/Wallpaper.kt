@@ -214,6 +214,8 @@ fun WallpaperLoader() {
                 // (The artwork's decoded copy is only an ingredient of the shaded one: kept out of the picture cache, where
                 // each 3.6 MB copy pushed out a dozen posters that then had to load again.)
                 .apply { if (titleArt) memoryCachePolicy(coil.request.CachePolicy.DISABLED) }
+                // (A wallpaper photo from the internet: not saved to the box's picture cache either. WallSources.)
+                .apply { if (io.github.petebutty.viewarr.ui.launcher.WallSources.isPhoto(url)) diskCachePolicy(coil.request.CachePolicy.DISABLED) }
                 .build())
         }.getOrNull() as? SuccessResult
         // (A picture that won't load, e.g. a broken address on the server: the title artwork goes too, rather than
@@ -279,12 +281,9 @@ fun WallpaperLoader() {
  * Shows pages, whose background is always the highlighted title's artwork.
  */
 fun Modifier.appBackground(titleArt: Boolean = false, readable: Boolean = false): Modifier = drawBehind {
-    // A film or live TV full screen: plain black edge to edge, never artwork. The picture spreads over Overscan
-    // correction's border and a letterboxed one left the background showing in its bars (2026-12-08); this way
-    // nothing behind any video can show, whichever player or view it is. (Less to draw on weak boxes too.)
-    if (io.github.petebutty.viewarr.ui.media.VodHost.covering || io.github.petebutty.viewarr.ui.common.LiveBehind.fullScreen) {
-        drawRect(Color.Black); return@drawBehind
-    }
+    // (Full-screen video's black bars come from the players' own black behind the picture, VodPlayer / MpvPlayer /
+    // LiveVideo. The whole background painted black as well went black too early: Back from the guide flashed the
+    // guide black as it went (a tester, 2026-12-10), so that was taken out.)
     // (Viewarr launcher: always the highlighted title's artwork in the corner, faded in: its one look, LauncherLook.)
     // (Its TV guide: just its own background colour, Settings → Appearance → Colours.)
     val titleArt = titleArt || (io.github.petebutty.viewarr.ui.launcher.LauncherLook.on && !io.github.petebutty.viewarr.ui.launcher.LauncherLook.liveUp)

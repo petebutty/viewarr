@@ -169,7 +169,8 @@ fun VodHostLayer() {
     var target by androidx.compose.runtime.remember { mutableStateOf(if (mini) 1f else 0f) }
     val shrinkAnim = androidx.compose.animation.core.animateFloatAsState(
         target,
-        if (animate) androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing) else androidx.compose.animation.core.snap(),
+        // (350 ms, 2026-12-10, with the picture scaled rather than resized. 450 with resizing showed the black longer.)
+        if (animate) androidx.compose.animation.core.tween(350, easing = androidx.compose.animation.core.FastOutSlowInEasing) else androidx.compose.animation.core.snap(),
         label = "pip",
         finishedListener = { VodHost.gliding = false },
     )
@@ -203,7 +204,10 @@ fun VodHostLayer() {
         val wPx = with(density) { w.roundToPx() }
         val hPx = with(density) { h.roundToPx() }
         Box(
-            if (surfaceView) Modifier
+            // (Trial 2026-12-10: the standard view is scaled too (SCALE_SURFACE), not resized. Resizing made the box
+            // redraw the picture at every new size, and the part not yet filled showed black as it grew. Scaled, the
+            // display hardware stretches the same full-size picture. false = the old resize, if a box won't scale it.)
+            if (surfaceView && !SCALE_SURFACE) Modifier
                 .fillMaxSize()
                 .layout { measurable, constraints ->
                     val p = shrinkAnim.value
@@ -261,7 +265,7 @@ fun VodHostLayer() {
             // A new film or episode gets a fresh player and picture surface. Without this the old screen's
             // surface stayed attached to the old player: the picture froze and only the new one's sound played.
             // (Scaled into the corner rather than resized: the picture's spread over Picture size's border goes with it.)
-            val bleed: () -> Float = androidx.compose.runtime.remember(surfaceView) { { if (surfaceView) 1f else 1f - shrinkAnim.value } }
+            val bleed: () -> Float = androidx.compose.runtime.remember(surfaceView) { { if (surfaceView && !SCALE_SURFACE) 1f else 1f - shrinkAnim.value } }
             androidx.compose.runtime.CompositionLocalProvider(io.github.petebutty.viewarr.ui.common.LocalBleedAmount provides bleed) {
                 androidx.compose.runtime.key(s) {
                     PlayerHost(stream = s, onClose = { src.onClose(); VodHost.afterStop() }, art = art, onProgress = { st, p, d -> src.onProgress(s, st, p, d); io.github.petebutty.viewarr.data.homeassistant.HaPlayback.vod(s, st, p, d, !VodHost.mini) })
@@ -271,3 +275,6 @@ fun VodHostLayer() {
         }
     }
 }
+
+// The film's glide into the corner scales the standard video view (SurfaceView) as well, instead of resizing it.
+private const val SCALE_SURFACE = true

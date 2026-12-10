@@ -2665,6 +2665,8 @@ class MediaViewModel @Inject constructor(
     suspend fun networkLogo(id: Int) = repo.networkLogo(id)
     /** TMDB's backdrop (else poster) for [item], for cards that came without a picture (new-episode cards). */
     suspend fun publicArt(item: MediaItem) = repo.publicArt(item)
+    /** The TMDB key set up in the app, if any (the home wallpaper's Coming soon, Top rated and genre: WallSources). */
+    suspend fun tmdbKey(): String? = runCatching { store.current().tmdbKey }.getOrNull()
     /** A library as rows, as its server lays it out (the library page's Rows view). */
     suspend fun libraryRows(lib: io.github.petebutty.viewarr.data.media.MediaLibrary, type: MediaType) = repo.libraryRows(lib, type)
     suspend fun tmdbPoster(item: MediaItem) = repo.tmdbPoster(item)

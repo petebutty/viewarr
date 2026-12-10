@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
@@ -80,7 +81,7 @@ internal fun LibraryRowsPage(name: String, sources: String, members: List<Pair<M
         if (value == null) value = fresh.await()
         else LibraryRowCache.app.launch {
             val got = fresh.await()
-            if (got.isNotEmpty() && mvm.currentRowSet.value == MediaViewModel.LIB_SET + name) mvm.showRowSet(MediaViewModel.LIB_SET + name, distinctShows(got))
+            if (got.isNotEmpty() && mvm.currentRowSet.value == MediaViewModel.LIB_SET + name) LibRowEdit.show(context, mvm, name, pageKey, got)
         }
     }
     var order by remember(pageKey) { mutableStateOf(LibraryRowPrefs.order(context, pageKey)) }
@@ -98,7 +99,7 @@ internal fun LibraryRowsPage(name: String, sources: String, members: List<Pair<M
         val show = type == MediaType.Show
         val mvm = if (show) shows else movies
         mvm.closeTitlePages(); mvm.openLibrary(null, type); mvm.jumpTo(null)
-        mvm.showRowSet(MediaViewModel.LIB_SET + name, distinctShows(got))
+        LibRowEdit.show(context, mvm, name, pageKey, got)
         Launcher.open(if (show) Page.Shows else Page.Movies)
         LauncherLibrary.keep()
     }
@@ -248,6 +249,121 @@ internal object LibraryRowCache {
 
 /** A show once per row: two of its episodes, or the same show on two servers, came out as two cards. */
 private fun distinctShows(rows: List<MediaRow>) = rows.map { r -> r.copy(items = r.items.distinctBy { i -> i.tmdbId?.let { "t$it" } ?: (i.title.lowercase() + "|" + i.year) }) }
+
+/**
+ * A library's rows on the Movies / Shows page: moved or hidden from there (Left at the start of a row, as on the home
+ * screen; 2026-12-09, lost when libraries moved onto that page). Keeps the rows as they came, to lay out again after
+ * each change.
+ */
+internal object LibRowEdit {
+    private var name: String? = null
+    private var page: String? = null
+    private var raw: List<MediaRow> = emptyList()
+    var menuFor by mutableStateOf<MediaRow?>(null)
+
+    fun show(c: android.content.Context, vm: MediaViewModel, name: String, page: String, rows: List<MediaRow>) {
+        this.name = name; this.page = page; raw = rows
+        vm.showRowSet(MediaViewModel.LIB_SET + name, laidOut(c))
+    }
+
+    private fun laidOut(c: android.content.Context): List<MediaRow> {
+        val p = page ?: return emptyList()
+        val order = LibraryRowPrefs.order(c, p); val hidden = LibraryRowPrefs.hidden(c, p)
+        val placed = order.withIndex().associate { it.value to it.index }
+        return distinctShows(raw).filter { it.title.lowercase() !in hidden }.withIndex()
+            .sortedWith(compareBy({ placed[it.value.title.lowercase()] ?: Int.MAX_VALUE }, { it.index })).map { it.value }
+    }
+
+    /** The row whose controls are out (Left from its first poster), and whether one of them has the highlight. */
+    var controlsFor by mutableStateOf<String?>(null)
+    var controlsLit by mutableStateOf(false)
+
+    /** [row] moved up (-1) or down (+1) past the row next to it. */
+    fun move(c: android.content.Context, vm: MediaViewModel, row: MediaRow, by: Int) {
+        val p = page ?: return; val n = name ?: return
+        val shown = laidOut(c).map { it.title.lowercase() }
+        val at = shown.indexOf(row.title.lowercase()); val to = at + by
+        if (at < 0 || to !in shown.indices) return
+        val list = shown.toMutableList(); list.add(to, list.removeAt(at))
+        LibraryRowPrefs.setOrder(c, p, list + LibraryRowPrefs.order(c, p).filter { it !in list })
+        vm.showRowSet(MediaViewModel.LIB_SET + n, laidOut(c))
+    }
+
+    /**
+     * A row's own controls, as on the home screen: the move control (Up / Down move the row), then the gear (OK: hide
+     * it, or bring hidden rows back). They come in at the row's start with Left from its first poster, the gear lit;
+     * Right goes back to the posters, and they go away once neither has the highlight.
+     */
+    @Composable
+    fun Controls(vm: MediaViewModel, row: MediaRow) {
+        val c = androidx.compose.ui.platform.LocalContext.current
+        val gear = remember { FocusRequester() }
+        val arrows = remember { FocusRequester() }
+        val fm = androidx.compose.ui.platform.LocalFocusManager.current
+        val had = remember { booleanArrayOf(false) }
+        LaunchedEffect(Unit) { awaitFrame(); runCatching { gear.requestFocus() } }
+        androidx.compose.foundation.layout.Row(
+            Modifier.padding(start = 40.dp, end = 4.dp, bottom = 24.dp)
+                .onFocusChanged { f ->
+                    controlsLit = f.hasFocus
+                    if (f.hasFocus) had[0] = true else if (had[0]) { controlsFor = null }
+                },
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // (Left from the gear: the move control, and Left there stays on it. Left from the gear went off to the
+            // library's Browse button. 2026-12-10.)
+            io.github.petebutty.viewarr.ui.common.RoundIconButton(null, "▲ ▼ move", {}, Modifier.focusRequester(arrows)
+                .focusProperties { left = arrows }.onPreviewKeyEvent { e ->
+                when (e.key) {
+                    androidx.compose.ui.input.key.Key.DirectionUp, androidx.compose.ui.input.key.Key.DirectionDown -> {
+                        if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) move(c, vm, row, if (e.key == androidx.compose.ui.input.key.Key.DirectionUp) -1 else 1)
+                        true
+                    }
+                    androidx.compose.ui.input.key.Key.Back -> { if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) { fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Right); fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Right) }; true }
+                    else -> false
+                }
+            }, width = 46.dp, columnWidth = 72.dp, face = { lit ->
+                androidx.tv.material3.Icon(io.github.petebutty.viewarr.ui.common.AppIcons.Swap, contentDescription = null,
+                    tint = if (lit) AppColors.OnAccent else AppColors.TextPrimary,
+                    modifier = Modifier.align(Alignment.Center).size(24.dp).graphicsLayer { rotationZ = 90f })
+            })
+            io.github.petebutty.viewarr.ui.common.RoundIconButton(io.github.petebutty.viewarr.ui.common.AppIcons.Settings, "Options",
+                { controlsFor = null; menuFor = row },
+                Modifier.focusRequester(gear).focusProperties { left = arrows }.onPreviewKeyEvent { e ->
+                    if (e.key != androidx.compose.ui.input.key.Key.Back) return@onPreviewKeyEvent false
+                    if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Right)
+                    true
+                }, width = 46.dp, columnWidth = 72.dp)
+        }
+    }
+
+    /** The menu for [menuFor], over the Movies / Shows page (MediaScreen). */
+    @Composable
+    fun Menu(vm: MediaViewModel) {
+        val row = menuFor ?: return
+        val c = androidx.compose.ui.platform.LocalContext.current
+        val p = page ?: return
+        val n = name ?: return
+        val shown = laidOut(c).map { it.title.lowercase() }
+        val at = shown.indexOf(row.title.lowercase())
+        val hidden = LibraryRowPrefs.hidden(c, p)
+        io.github.petebutty.viewarr.ui.common.OptionsPopup(
+            title = row.title,
+            description = "This row in $n.",
+            options = listOfNotNull(
+                if (shown.size > 1) io.github.petebutty.viewarr.ui.common.PopupOption("Hide this row") {
+                    LibraryRowPrefs.setHidden(c, p, row.title.lowercase(), true)
+                    vm.showRowSet(MediaViewModel.LIB_SET + n, laidOut(c))
+                } else null,
+                if (hidden.isEmpty()) null else io.github.petebutty.viewarr.ui.common.PopupOption("Show hidden rows (${hidden.size})") {
+                    LibraryRowPrefs.setHidden(c, p, null, false)
+                    vm.showRowSet(MediaViewModel.LIB_SET + n, laidOut(c))
+                },
+            ),
+            onClose = { menuFor = null },
+        )
+    }
+}
 
 /** Library rows moved or hidden, per library page (its libraries' keys); rows known by their names (lower case). */
 internal object LibraryRowPrefs {

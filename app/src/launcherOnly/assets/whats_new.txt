@@ -1,9 +1,8 @@
 # Shown once, the first time a new version opens (not on a fresh install). Lines starting with "- " are the points;
 # the first other line is the heading.
-# hand-written for 0.31.0
-Previewarr 0.31.0: be your launcher, customise the home screen, and libraries as rows.
-- Use as launcher (Settings → Home screen): the remote's Home button opens Previewarr. Optional
-- Customise home screen: row sizes, a changing wallpaper, weather over it, one row at a time
-- Android apps as tiles: hold OK on a tile → Add an app
-- Libraries open as rows, like Movies and Shows; Browse shows the whole library as a grid
-- Audio & subtitles chosen per show, and Hide spoilers
+# hand-written for 0.32.0
+Previewarr 0.32.0: Community looks, tile styles, more wallpapers and a weather forecast.
+- Community looks (Settings → Appearance → Looks): try looks others have shared, or share yours
+- Tile styles and icon packs for the home screen
+- More wallpapers: Coming soon, Top rated, a genre, photos of the day, space, your own photos
+- Press the temperature for the weather forecast; Home twice closes background apps

@@ -18,9 +18,23 @@ internal fun homeLookEntries(): List<SettingsMap.Entry> {
     fun add(section: String, item: SettingItem) { out += SettingsMap.Entry("Links", section, item) }
 
     // Layout.
+    add(HomeSections.LAYOUT, optItem(opts, "Tile style", "How Previewarr's own tiles look (Live TV, Movies, TV Shows, Sports, Library, Music…). Colours: a colour and symbol each. " +
+        "The others are cinematic covers made from your own films and shows, the name in film-title lettering: Clean, Blockbuster, Epic, Hero (one big scene), Poster stack, Marquee (neon sign) and Film strip. " +
+        "The highlighted tile moves a little. Streaming services and apps get the same style, their name in their own colour (Colours: their own logos).", UiOpts.TILE_STYLE))
+    // Icon packs (as in Projectivy): the app tiles' pictures from a pack app, matched to each app by itself.
+    run {
+        val packs = io.github.petebutty.viewarr.ui.launcher.IconPacks.installed(context)
+        val now = io.github.petebutty.viewarr.ui.launcher.IconPacks.chosen(context)
+        val choices = listOf(PlainChoice("None")) + packs.map { PlainChoice(it.label) }
+        add(HomeSections.LAYOUT, SettingItem("Icon pack",
+            if (packs.isEmpty()) "Pictures for the app tiles from an icon pack (the same packs other TV launchers use). None on this box yet: install one from the Play Store (search \"icon pack\"; TV banner packs suit the tiles best), then come back here."
+            else "Pictures for the app tiles from an icon pack: each app gets the pack's picture for it by itself (even with a cinematic tile style), and one the pack doesn't have keeps its own banner, or the tile style's cover. None: every app's own banner.",
+            choices, choices.firstOrNull { c -> packs.firstOrNull { it.pkg == now }?.label == c.label } ?: choices.first(),
+            onSelect = { c -> io.github.petebutty.viewarr.ui.launcher.IconPacks.choose(context, packs.firstOrNull { it.label == c.label }?.pkg) }))
+    }
     add(HomeSections.LAYOUT, optItem(opts, "Rows on screen", "All rows: the tiles and the rows under them, as many as fit. One row at a time: only the row you're on, at the foot of the screen, so the home screen is mostly wallpaper (Up / Down go to the other rows).", UiOpts.HOME_ROWS))
 
-    // Sizes: a slider each (the tiles along the top first, then the rows as the home screen last had them).
+    // Sizes: the tiles along the top, and every row below them (one size for all rows).
     val sizeChoices = HomeTiles.SIZES.map { PlainChoice("$it%") }
     fun sizeSlider(key: String, title: String, about: String) {
         val now = HomeTiles.size(context, key)
@@ -29,7 +43,7 @@ internal fun homeLookEntries(): List<SettingsMap.Entry> {
         }.also { it.changed = now != 100; it.default = PlainChoice("100%") })
     }
     sizeSlider("tiles", "Tiles", "Left / Right: how big the tiles along the top of the home screen are, from 70% to 150%. Bigger tiles scroll along when they don't all fit.")
-    HomeTiles.knownRows(context).forEach { (key, title) -> sizeSlider(key, title, "Left / Right: how big the cards in the $title row are, from 70% to 150%.") }
+    sizeSlider("rows", "Rows", "Left / Right: how big the cards in every row below the tiles are, from 70% to 150% (all rows the same).")
 
     // Wallpaper.
     val w = HomeSections.WALLPAPER
@@ -41,6 +55,18 @@ internal fun homeLookEntries(): List<SettingsMap.Entry> {
         add(w, optItem(opts, "Your library", "Films and shows on your Plex, Jellyfin or Emby.", UiOpts.HOME_WALL_LIBRARY))
         add(w, optItem(opts, "Recently added", "What's new on your servers.", UiOpts.HOME_WALL_RECENT))
         add(w, optItem(opts, "Streaming services", "What's new on the streaming services you've chosen.", UiOpts.HOME_WALL_SERVICES))
+        add(w, optItem(opts, "Coming soon", "Films coming to cinemas. (Uses the TMDB key from Setup.)", UiOpts.HOME_WALL_SOON))
+        add(w, optItem(opts, "Top rated", "The best rated films and shows of all time. (Uses the TMDB key from Setup.)", UiOpts.HOME_WALL_TOP))
+        add(w, optItem(opts, "A genre", "Popular films of the genre you pick. (Uses the TMDB key from Setup.)", UiOpts.HOME_WALL_GENRE))
+        add(w, optItem(opts, "Photos of the day", "Landscapes, cities and wildlife: Bing's and Wikimedia's pictures of the day, new ones daily. Each photo's name and photographer show small at the bottom.", UiOpts.HOME_WALL_PHOTOS))
+        add(w, optItem(opts, "Space", "Nebulas, galaxies and Earth from space, from NASA.", UiOpts.HOME_WALL_SPACE))
+        add(w, optItem(opts, "Your photos", "Pictures from a folder on this box or a USB drive (choose it below). They stay on the box.", UiOpts.HOME_WALL_OWN))
+        if (io.github.petebutty.viewarr.ui.theme.AppColors.palette.opt(UiOpts.HOME_WALL_OWN) == 0) {
+            androidx.compose.runtime.remember(context) { io.github.petebutty.viewarr.ui.launcher.WallSources.readFolder(context) }
+            add(w, SettingItem("Photos folder", "OK: choose the folder your photos come from (the app asks to see your pictures first).",
+                emptyList(), PlainChoice(io.github.petebutty.viewarr.ui.launcher.WallSources.folderName ?: "Not chosen"),
+                action = { io.github.petebutty.viewarr.ui.launcher.WallSources.choosing = true }, onSelect = {}))
+        }
     }
 
     // Weather.

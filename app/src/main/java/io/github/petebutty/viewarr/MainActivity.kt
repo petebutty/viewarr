@@ -27,6 +27,8 @@ class MainActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         // What the remote sent, in the log (a report shows it): before anything here drops or changes a press.
         io.github.petebutty.viewarr.ui.common.KeyLog.note(event)
+        // A shared look's screenshots being taken (LookShots): the app is showing its screens by itself, presses wait.
+        if (io.github.petebutty.viewarr.ui.settings.LookShots.capturing) return true
         // A stuttering remote's extra presses (KeyBounce), when that's switched on: dropped before anything sees them.
         if (io.github.petebutty.viewarr.ui.common.KeyBounce.drop(event)) return true
         // A held arrow's repeats that waited while the app was busy: dropped, so a list stops when the button's let go

@@ -49,6 +49,8 @@ fun BoxScope.FadedTrailer(item: MediaItem?, active: Boolean, trailers: TrailerRe
                           hideStill: Boolean = true,
                           /** How far down from the top it starts (the pages: level with the header's text). */
                           top: Dp = androidx.compose.ui.unit.Dp(0f)) {
+    // (No trailer while a shared look's screenshots are taken: it held up the pages. 2026-12-10.)
+    @Suppress("NAME_SHADOWING") val active = active && !io.github.petebutty.viewarr.ui.settings.LookShots.capturing
     var showing by remember { mutableStateOf(false) }
     // The still corner picture out while the trailer shows, back when it stops (or this page goes).
     LaunchedEffect(showing && active) {

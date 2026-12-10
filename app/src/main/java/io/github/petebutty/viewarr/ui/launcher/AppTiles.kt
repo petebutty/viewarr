@@ -54,6 +54,8 @@ internal object AppTiles {
 
     private fun prefs(c: Context) = c.getSharedPreferences("launcher", Context.MODE_PRIVATE)
     fun added(c: Context): List<String> = saved ?: prefs(c).getString("app_tiles", "").orEmpty().split('\n').filter { it.isNotEmpty() }.also { saved = it }
+    /** Read again from the prefs (a look put a whole home layout on: Looks). */
+    fun reload() { saved = null }
     fun set(c: Context, pkgs: List<String>) { saved = pkgs; prefs(c).edit().putString("app_tiles", pkgs.joinToString("\n")).apply() }
     fun add(c: Context, pkg: String) { if (pkg !in added(c)) set(c, added(c) + pkg) }
     fun remove(c: Context, pkg: String) = set(c, added(c) - pkg)
@@ -77,24 +79,54 @@ internal object AppTiles {
             android.widget.Toast.makeText(c, "That app couldn't be opened", android.widget.Toast.LENGTH_SHORT).show()
     }
 
+    private fun clearBanner(pm: android.content.pm.PackageManager, pkg: String): ImageBitmap? = runCatching {
+        val res = pm.getResourcesForApplication(pkg)
+        val id = res.getIdentifier("banner_clear", "drawable", pkg)
+        if (id == 0) null else androidx.core.content.res.ResourcesCompat.getDrawable(res, id, null)?.toBitmap(320, 180)?.asImageBitmap()
+    }.getOrNull()
+
     /** The app's TV banner (wide), else null. */
     private fun banner(c: Context, pkg: String): ImageBitmap? = runCatching {
         val pm = c.packageManager
+        // Viewarr and Previewarr: their see-through banner (banner_clear), made for tiles like these; the banner the TV's
+        // own home shows has a dark background (2026-12-10).
+        if (pkg.startsWith("io.github.petebutty.viewarr")) clearBanner(pm, pkg)?.let { return it }
         val d = pm.getLeanbackLaunchIntentForPackage(pkg)?.let { pm.getActivityBanner(it) } ?: pm.getApplicationBanner(pkg) ?: return null
         d.toBitmap(320, 180).asImageBitmap()
     }.getOrNull()
 
     private fun icon(c: Context, pkg: String): ImageBitmap? = runCatching { c.packageManager.getApplicationIcon(pkg).toBitmap(128, 128).asImageBitmap() }.getOrNull()
 
+    /** An app's tile as a cinematic cover (Customise home screen → Tile style): its name, in its icon's colour. */
+    @Composable
+    fun CoverFace(pkg: String, label: String, lit: Boolean) {
+        val c = androidx.compose.ui.platform.LocalContext.current
+        // (An icon pack with a picture for it wins: choosing a pack should show, whatever the tile style.)
+        val pack = IconPacks.chosen(c)
+        val packed by produceState<Boolean?>(null, pkg, pack) { value = withContext(Dispatchers.IO) { IconPacks.covers(c, pkg) } }
+        if (packed == true) { Face(pkg, label); return }
+        val colour by produceState<androidx.compose.ui.graphics.Color?>(null, pkg) { value = withContext(Dispatchers.IO) {
+            runCatching { LauncherCovers.colourOf(c.packageManager.getApplicationIcon(pkg).toBitmap(96, 96)) }.getOrNull()
+                ?: LauncherCovers.colourFor(label)
+        } }
+        LauncherCovers.Face(LauncherCovers.style, label, colour ?: LauncherCovers.colourFor(label), emptyList(), null, lit)
+    }
+
     /** A tile's face: the banner filling it, else the icon and name. */
     @Composable
     fun Face(pkg: String, label: String) {
         val c = androidx.compose.ui.platform.LocalContext.current
-        val pics by produceState<Pair<ImageBitmap?, ImageBitmap?>?>(null, pkg) { value = withContext(Dispatchers.IO) { banner(c, pkg).let { b -> b to (if (b == null) icon(c, pkg) else null) } } }
+        // (The chosen icon pack's picture first (IconPacks): wide fills the tile as a banner would, an icon shows with the
+        // name; not in the pack, the app's own banner, else its icon.)
+        val pack = IconPacks.chosen(c)
+        val pics by produceState<Pair<ImageBitmap?, ImageBitmap?>?>(null, pkg, pack) { value = withContext(Dispatchers.IO) {
+            IconPacks.picture(c, pkg)?.let { (pic, wide) -> if (wide) pic to null else null to pic }
+                ?: banner(c, pkg).let { b -> b to (if (b == null) icon(c, pkg) else null) }
+        } }
         val (b, i) = pics ?: (null to null)
         if (b != null) Image(b, label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
-            i?.let { Image(it, null, modifier = Modifier.size(36.dp)) }
+            i?.let { Image(it, null, modifier = Modifier.size(if (pack != null) 44.dp else 36.dp)) }
             Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

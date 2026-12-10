@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="home_button_service_label">Previewarr launcher</string>
-    <string name="home_button_service_about">Makes Previewarr your launcher: the remote\'s Home button opens Previewarr\'s home screen. It only listens for the Home button: nothing on screen is read or sent anywhere.</string>
+    <string name="home_button_service_about">Makes Previewarr your launcher: the remote\'s Home button opens Previewarr\'s home screen. It only listens for the Home button, and notices which app is in front (so closing the recent apps comes back to Previewarr): nothing on screen is read or sent anywhere.</string>
 </resources>

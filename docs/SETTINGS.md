@@ -48,7 +48,8 @@ How the pages are split: **Appearance** is how things look, **Live TV** and **Pl
 **Looks** (0.30.11 and later): the whole look in one go: colours, glass, borders, corners, the info bar's style, the TV guide's colours and the font.
 - **Save this look**: saves how it looks now under a name. Pick one under **My looks** to use it; **Share or delete a look** has Share and Delete for each.
 - **Built-in looks**: 16 ready-made looks: Viewarr (as a fresh install), Night, High contrast, Midnight, Ocean, Forest, Wine bar, Lavender, Rose gold, Graphite, Cinema, Retro TV, Neon, Sunset, Arctic and Terminal.
-- **Community looks**: looks other people shared, kept for good. Picking one puts it on to try, then **Keep it**, **Keep it and save to my looks** or **Undo**. To add yours, **Share** it and post the code with the [Share a look](https://github.com/petebutty/viewarr/issues/new?template=look.yml) form.
+- **Community looks** (0.32.0 and later): looks other people shared, with screenshots. Browse them, see each one full screen, and try one: it goes back by itself unless you keep it. **Back to my own setup** puts back your setup as it was before the first look you tried.
+- **Share with everyone**: name your look (and yourself, if you like), choose style only or style and home layout, check the screenshots (Previewarr takes them for you in about 15 seconds, with made-up channel names and nothing personal) and send it. Once it's approved it's in Community looks for everyone. **My shared looks** shows how yours are getting on. No addresses, accounts or library names are sent.
 - **Use a look code**: a code like `VLT-aB12c` from Share, valid for at least 3 days.
 - **Undo the last look** puts back how it looked before.
 - **Night look**: a look used from **Night starts** to **Night ends** (22:00 to 07:00 to start); your own look comes back after. Changes made at night last until the morning.

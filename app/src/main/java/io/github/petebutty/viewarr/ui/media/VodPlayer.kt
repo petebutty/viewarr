@@ -515,8 +515,10 @@ fun VodPlayer(
                     }
                 }
             },
-            // (Black over Overscan correction's border too: the letterbox bars of a wide film showed the home background there.)
-            modifier = Modifier.fillMaxSize().videoBleed().background(Color.Black),
+            // (Black over Overscan correction's border too: the letterbox bars of a wide film showed the home background there.
+            // Only once full screen and still: while growing from the mini player the black filled out ahead of the
+            // picture, which follows a moment later. 2026-12-10.)
+            modifier = Modifier.fillMaxSize().videoBleed().background(if (VodHost.covering && !VodHost.gliding) Color.Black else Color.Transparent),
         )
         var started by remember(stream) { mutableStateOf(false) }
         if (!buffering && durationMs > 0) started = true

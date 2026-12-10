@@ -200,6 +200,30 @@ internal fun HomeCustomisePanel() {
                 }
             }, onClose = { HomeCustomise.askTown = false })
     }
+    if (io.github.petebutty.viewarr.ui.launcher.WallSources.choosing) WallFolderChooser()
+}
+
+/** Customise home screen → Wallpaper → Photos folder: asks to see the box's pictures, then lists the folders with some. */
+@Composable
+private fun WallFolderChooser() {
+    val W = io.github.petebutty.viewarr.ui.launcher.WallSources
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var allowed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(W.allowed(context)) }
+    var folders by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<Triple<String, String, Int>>?>(null) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        allowed = ok
+        if (!ok) { W.choosing = false; android.widget.Toast.makeText(context, "The app can't see your pictures without that", android.widget.Toast.LENGTH_SHORT).show() }
+    }
+    androidx.compose.runtime.LaunchedEffect(allowed) {
+        if (!allowed) ask.launch(W.permission) else folders = W.folders(context)
+    }
+    val list = folders ?: return
+    io.github.petebutty.viewarr.ui.common.OptionsPopup(
+        title = "Photos folder",
+        description = if (list.isEmpty()) "No pictures found on this box. Copy some to it, or plug in a USB drive with some, then try again." else "Where the wallpaper's photos come from.",
+        options = list.map { (id, name, n) -> io.github.petebutty.viewarr.ui.common.PopupOption("$name ($n)") { W.setFolder(context, id, name) } },
+        onClose = { W.choosing = false },
+    )
 }
 
 /** Over full-screen live TV: a shorter panel at the top right, so the whole info bar shows under it. */

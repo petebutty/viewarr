@@ -396,7 +396,7 @@ fun MpvPlayer(
                 }
             },
             // (Black over Overscan correction's border too: the letterbox bars of a wide film showed the home background there.)
-            modifier = Modifier.fillMaxSize().videoBleed().background(Color.Black),
+            modifier = Modifier.fillMaxSize().videoBleed().background(if (VodHost.covering && !VodHost.gliding) Color.Black else Color.Transparent),
         ) else AndroidView(
             factory = { ctx ->
                 TextureView(ctx).apply {
@@ -424,7 +424,7 @@ fun MpvPlayer(
                 }
             },
             // (Black over Overscan correction's border too: the letterbox bars of a wide film showed the home background there.)
-            modifier = Modifier.fillMaxSize().videoBleed().background(Color.Black),
+            modifier = Modifier.fillMaxSize().videoBleed().background(if (VodHost.covering && !VodHost.gliding) Color.Black else Color.Transparent),
         )
 
         if (direct && subText.isNotBlank()) Text(

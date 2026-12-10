@@ -47,7 +47,14 @@ internal object LauncherTiles {
 
     /** [id]'s tile face; [plain] for a tile without a look of its own. */
     @Composable
-    fun Face(id: String, label: String, plain: @Composable () -> Unit) {
+    fun Face(id: String, label: String, items: () -> List<io.github.petebutty.viewarr.data.media.MediaItem> = { emptyList() }, art: () -> String? = { null },
+             lit: Boolean = false, plain: @Composable () -> Unit) {
+        // Customise home screen → Tile style: a cinematic cover (LauncherCovers), made from the tile's own titles.
+        val style = LauncherCovers.style
+        if (style > 0 && (id == "Sports" || looks.containsKey(id))) {
+            val colour = if (id == "Sports") Color(0xFF22A04B) else looks.getValue(id).from
+            return LauncherCovers.Face(style, label, colour, items(), art(), lit, background = if (id == "Sports") ({ Pitch() }) else null)
+        }
         if (id == "Sports") return SportsFace(label)
         val look = looks[id] ?: return plain()
         val icon = MenuIcons.vector(id)
@@ -76,6 +83,18 @@ internal object LauncherTiles {
     /** Sports: a football pitch from above, striped grass and white lines, a ball on the centre spot, and the name. */
     @Composable
     private fun SportsFace(label: String) {
+        Box(Modifier.fillMaxSize()) {
+            Pitch()
+            // A shade at the foot so the name reads.
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))))
+            Text(label, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1, letterSpacing = 0.2.sp,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 10.dp))
+        }
+    }
+
+    /** A football pitch from above (the Sports tile's picture, and its cover's). */
+    @Composable
+    private fun Pitch() {
         Box(Modifier.fillMaxSize()) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                 val w = size.width; val h = size.height
@@ -115,10 +134,6 @@ internal object LauncherTiles {
                     }
                 }
             }
-            // A shade at the foot so the name reads.
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))))
-            Text(label, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1, letterSpacing = 0.2.sp,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 10.dp))
         }
     }
 }

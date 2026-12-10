@@ -543,6 +543,8 @@ object UiOpts {
     const val HOME_WALL = "home_wall"
     /** Previewarr's home screen: every row, or only the highlighted one at the foot of the screen (mostly wallpaper). */
     const val HOME_ROWS = "home_rows"
+    /** Previewarr's own home tiles: Colours (as before), or one of the cinematic covers (LauncherCovers). */
+    const val TILE_STYLE = "tile_style"
     const val HOME_WALL_EVERY = "home_wall_every"
     /** The changing wallpaper's title: its name and story in the banner, and a More info button, or the picture alone. */
     const val HOME_WALL_INFO = "home_wall_info"
@@ -551,6 +553,14 @@ object UiOpts {
     const val HOME_WALL_LIBRARY = "home_wall_library"
     const val HOME_WALL_RECENT = "home_wall_recent"
     const val HOME_WALL_SERVICES = "home_wall_services"
+    /** More wallpaper sources (2026-12-10, WallSources): photos of the day (Bing, Wikimedia), space (NASA), films coming
+     *  to cinemas, top rated, a genre's films, and your own photos (a folder on the box or a USB drive). */
+    const val HOME_WALL_PHOTOS = "home_wall_photos"
+    const val HOME_WALL_SPACE = "home_wall_space"
+    const val HOME_WALL_SOON = "home_wall_soon"
+    const val HOME_WALL_TOP = "home_wall_top"
+    const val HOME_WALL_GENRE = "home_wall_genre"
+    const val HOME_WALL_OWN = "home_wall_own"
     /** The weather over the home screen's wallpaper: off, subtle or full; and the temperature beside the clock. */
     const val WEATHER = "weather"
     const val WEATHER_TEMP = "weather_temp"
@@ -669,6 +679,7 @@ object UiOpts {
     val defaults = mapOf(
         HOME_WALL_EVERY to 1, // (a new picture each minute)
         HOME_WALL_RECENT to 1, HOME_WALL_SERVICES to 1, // (Trending and your library to start with)
+        HOME_WALL_PHOTOS to 1, HOME_WALL_SPACE to 1, HOME_WALL_SOON to 1, HOME_WALL_TOP to 1, HOME_WALL_OWN to 1,
         EVENT_ONLY_LISTED to 1, // off until switched on (2026-11-19: app-side hiding is opt-in)
         // Off until switched on (2026-12-02): Dispatcharr starts and switches a channel's streams itself unless you ask
         // the app to choose. (On, a tester's channel changes waited while the app counted lines and chose around them.)
@@ -751,12 +762,19 @@ object UiOpts {
         ROW_POSTERS to listOf("Normal", "Large", "Small"),
         HOME_WALL to listOf("Changing pictures", "Highlighted only"),
         HOME_ROWS to listOf("All rows", "One row at a time"),
+        TILE_STYLE to listOf("Colours", "Clean", "Blockbuster", "Epic", "Hero", "Poster stack", "Marquee", "Film strip"),
         HOME_WALL_EVERY to listOf("30 seconds", "1 minute", "5 minutes", "15 minutes"),
         HOME_WALL_INFO to listOf("On", "Off"),
         HOME_WALL_TRENDING to listOf("On", "Off"),
         HOME_WALL_LIBRARY to listOf("On", "Off"),
         HOME_WALL_RECENT to listOf("On", "Off"),
         HOME_WALL_SERVICES to listOf("On", "Off"),
+        HOME_WALL_PHOTOS to listOf("On", "Off"),
+        HOME_WALL_SPACE to listOf("On", "Off"),
+        HOME_WALL_SOON to listOf("On", "Off"),
+        HOME_WALL_TOP to listOf("On", "Off"),
+        HOME_WALL_GENRE to listOf("Off") + io.github.petebutty.viewarr.ui.launcher.WallSources.GENRES.map { it.first },
+        HOME_WALL_OWN to listOf("On", "Off"),
         WEATHER to listOf("Off", "Subtle", "Full"),
         WEATHER_TEMP to listOf("On", "Off"),
         REMIND_LEAD to listOf("When it starts", "2 minutes before", "5 minutes before", "10 minutes before", "15 minutes before"),

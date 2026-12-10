@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Previewarr's app tiles read Viewarr's and Previewarr's see-through banner by name (AppTiles.banner). -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/banner_clear" />

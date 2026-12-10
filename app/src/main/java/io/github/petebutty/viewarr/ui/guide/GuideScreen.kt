@@ -185,7 +185,9 @@ fun GuideScreen(
     vm.shiftVersion.collectAsStateWithLifecycle().value
     val okPending = remember { mutableStateOf(false) }
     val remote = LocalRemote.current
-    val channels by vm.channels.collectAsStateWithLifecycle()
+    val realChannels by vm.channels.collectAsStateWithLifecycle()
+    // (Stand-ins while a shared look's screenshots are taken: no channel names, numbers, logos or groups. Privacy.)
+    val channels = if (io.github.petebutty.viewarr.ui.settings.Privacy.on) io.github.petebutty.viewarr.ui.settings.Privacy.channels(realChannels) else realChannels
     val programs by vm.programs.collectAsStateWithLifecycle()
     // The highlight. Held as a state and read only where it's needed (the info panel, the rows' own "highlighted?",
     // the times along the top), not here: read here, every move of the highlight rebuilt the whole guide, the list

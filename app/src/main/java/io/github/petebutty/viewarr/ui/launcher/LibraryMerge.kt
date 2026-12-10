@@ -465,6 +465,8 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
                         }
                         LazyRow(contentPadding = PaddingValues(end = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
                             // The order: by title, or the newest / the best of all of them together.
+                            // (Browsing: back to the library's rows, without going home first. 2026-12-09.)
+                            if (LibraryView.browsing != null) item(key = "rows") { AppPill(text = "Rows", selected = false, onClick = { LibraryView.browsing = null; LauncherLibrary.keep() }, height = 34.dp) }
                             item(key = "view") { AppPill(text = if (details) "View: Details" else "View: Wall", selected = false, onClick = { details = !details; LibraryView.setDetails(context, details) }, height = 34.dp) }
                             item(key = "all") {
                                 AppPill(text = "A to Z", selected = m.order == MergedOrder.AZ, onClick = { reorder(MergedOrder.AZ) },

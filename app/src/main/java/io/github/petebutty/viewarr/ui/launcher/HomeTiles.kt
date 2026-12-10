@@ -51,12 +51,17 @@ internal object HomeTiles {
             val f = l.split('\t'); if (f.size == 2) f[1].toIntOrNull()?.let { sizes[f[0]] = it }
         }
     }
-    fun size(c: Context, key: String): Int { readSizes(c); return sizes[key] ?: 100 }
+    /** Read again from the prefs (a look put a whole home layout on: Looks). */
+    fun reload() { sizesRead = false; sizes.clear() }
+    // (Two sizes since 2026-12-10: the tiles along the top, and one for every row below them. Peter: "a slider for the
+    // top tiles, and a slider for every other row". Any key but "tiles" is a row.)
+    private fun group(key: String) = if (key == "tiles") "tiles" else "rows"
+    fun size(c: Context, key: String): Int { readSizes(c); return sizes[group(key)] ?: 100 }
     /** [key]'s size as a multiplier (1 = usual); call [size] once first so they're read. */
-    fun scale(key: String): Float = (sizes[key] ?: 100) / 100f
+    fun scale(key: String): Float = (sizes[group(key)] ?: 100) / 100f
     fun setSize(c: Context, key: String, percent: Int) {
         readSizes(c)
-        if (percent == 100) sizes.remove(key) else sizes[key] = percent
+        if (percent == 100) sizes.remove(group(key)) else sizes[group(key)] = percent
         prefs(c).edit().putString("row_sizes", sizes.entries.joinToString("\n") { "${it.key}\t${it.value}" }).apply()
     }
     /** Every size back to 100%. */

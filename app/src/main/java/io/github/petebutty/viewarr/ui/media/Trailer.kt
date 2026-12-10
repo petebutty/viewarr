@@ -113,9 +113,9 @@ fun TrailerPreview(item: MediaItem?, active: Boolean, trailers: TrailerRepositor
     if (pb.trailerPreview == TrailerPreview.Off || !AppColors.palette.heavyExtras) return
     // No trailer while the mini player is on (a live channel or a film in the corner): one picture and one sound at a
     // time. Every trailer that starts by itself comes through here (home's corner, the pages' headers, the posters).
-    // 2026-11-28.
+    // 2026-11-28. (Nor while a shared look's screenshots are taken: it held up the pages. 2026-12-10.)
     @Suppress("NAME_SHADOWING")
-    val active = active && !miniPlayerUp()
+    val active = active && !miniPlayerUp() && !io.github.petebutty.viewarr.ui.settings.LookShots.capturing
     val context = LocalContext.current
     var showing by remember { mutableStateOf(false) }
     var currentId by remember { mutableStateOf<String?>(null) }
@@ -438,6 +438,7 @@ fun PosterTrailerHost() {
     // being made again for each. UI review, 2026-11-18.)
     val item = PosterTrailer.item
     val repo = PosterTrailer.repo ?: return
+    if (io.github.petebutty.viewarr.ui.settings.LookShots.capturing) return
     // Stage 2 after it has played in the card a while (Settings → Playback → Trailers → Then the big panel).
     LaunchedEffect(item?.key, PosterTrailer.showing) {
         if (item == null) return@LaunchedEffect

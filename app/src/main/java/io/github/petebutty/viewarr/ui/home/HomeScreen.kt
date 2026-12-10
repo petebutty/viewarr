@@ -799,7 +799,7 @@ private fun BoxScope.LiveTvLayer(
     // SurfaceView, scaled by the box's display hardware). Settings → Playback → Picture-in-picture → Live TV animation.
     val liveShrink = animateFloatAsState(
         if (hs.fullscreen || hs.liveBehind) 0f else 1f,
-        tween(300, easing = FastOutSlowInEasing),
+        tween(350, easing = FastOutSlowInEasing), // (350 ms, was 300: TiviMate-like pace, 2026-12-10)
         label = "live",
     )
     // (Read as a yes / no, so the glide doesn't redraw everything every frame.)
@@ -826,21 +826,20 @@ private fun BoxScope.LiveTvLayer(
             // Read in the layout and draw steps only, so the glide doesn't rebuild the screen every frame.
             // (A library over live TV: the picture drawn first, under the page, so the see-through page is on top.)
             modifier = Modifier.zIndex(if (hs.liveBehind) -1f else 0f).fillMaxSize()
-                .layout { measurable, constraints ->
+                // The small window: the guide's preview place (320 x 180, top left), and in between on the way.
+                // Scaled, not resized (trial 2026-12-10): resized, the box redrew the picture at every new size and
+                // the part not yet filled showed black as it grew; scaled, the same full-size picture is stretched.
+                .graphicsLayer {
                     val p = liveShrink.value
-                    val fw = constraints.maxWidth
-                    val fh = constraints.maxHeight
-                    // The small window: the guide's preview place (320 x 180, top left), and in between on the way.
-                    val sw = 320.dp.roundToPx()
-                    val sh = 180.dp.roundToPx()
-                    val sx = 12.dp.roundToPx()
-                    val sy = 20.dp.roundToPx()
-                    val cw = (fw + (sw - fw) * p).toInt().coerceAtLeast(1)
-                    val ch = (fh + (sh - fh) * p).toInt().coerceAtLeast(1)
-                    val placeable = measurable.measure(Constraints.fixed(cw, ch))
-                    layout(fw, fh) { placeable.place((sx * p).toInt() + (guidePush.value * p).toInt(), (sy * p).toInt()) }
-                }
-                .graphicsLayer { clip = liveShrink.value > 0.99f; shape = RoundedCornerShape(8.dp) },
+                    val k = 1f + (320.dp.toPx() / size.width.coerceAtLeast(1f) - 1f) * p
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                    scaleX = k
+                    scaleY = k
+                    translationX = (12.dp.toPx() + guidePush.value) * p
+                    translationY = 20.dp.toPx() * p
+                    clip = p > 0.99f
+                    shape = RoundedCornerShape(8.dp / k)
+                },
         )
     }
 
@@ -1287,7 +1286,8 @@ private fun BoxScope.MenuLayer(
     // (Read here as HomeScreen reads them, so this part redraws on its own when they change.)
     val vm = hs.vm; val session = hs.session; val moviesVm = hs.moviesVm; val showsVm = hs.showsVm
     val playing by hs.playback.channel.collectAsStateWithLifecycle()
-    if (hs.menuOpen) Box(Modifier.fillMaxSize().offset { IntOffset(if (!hs.fullscreen && !hs.liveBehind && !hs.menuFullPage && !VodHost.behind) guidePush.value - hs.menuWidth else 0, 0) }) {
+    // (Hidden while a shared look's screenshots are taken: the screen behind it is the picture. LookShots.)
+    if (hs.menuOpen) Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (io.github.petebutty.viewarr.ui.settings.LookShots.capturing) 0f else 1f }.offset { IntOffset(if (!hs.fullscreen && !hs.liveBehind && !hs.menuFullPage && !VodHost.behind) guidePush.value - hs.menuWidth else 0, 0) }) {
         MenuOverlay(
             onPlayRecording = { hs.menuOpen = false; hs.recordingPlayback = it },
             // Glass only over full-screen video (live TV, a film); over a page it takes the page's own background.

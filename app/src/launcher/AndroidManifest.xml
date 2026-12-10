@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Your own photos as the home screen's wallpaper (WallSources): asked for only when a photos folder is chosen. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- Android apps as home screen tiles (AppTiles): the box's apps, to list and open. -->
     <queries>
         <intent>
@@ -15,6 +18,18 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- The box's own launcher: closing the recent apps comes back to Previewarr instead (HomeButtonService). -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <!-- Icon packs (Settings → Home screen → Icon pack: IconPacks.kt). -->
+        <intent><action android:name="org.adw.launcher.THEMES" /></intent>
+        <intent><action android:name="com.novalauncher.THEME" /></intent>
+        <intent><action android:name="com.teslacoilsw.launcher.THEME" /></intent>
+        <intent><action android:name="com.gau.go.launcherex.theme" /></intent>
+        <intent><action android:name="com.anddoes.launcher.THEME" /></intent>
+        <intent><action android:name="com.fede.launcher.THEME_ICONPACK" /></intent>
     </queries>
 
     <application>
@@ -26,7 +41,9 @@
         </service>
         <!-- Previewarr as the launcher is opt-in only (2026-12-09): no HOME filter (some boxes would then ask everyone
              which home app to use); the Home button service below, switched on by the user, opens it instead. -->
-        <activity android:name="io.github.petebutty.viewarr.MainActivity" android:exported="true">
+        <!-- Not in Android's recent apps (2026-12-10): a launcher isn't, and swiping it away there closed Previewarr,
+             so it came back from a fresh start. -->
+        <activity android:name="io.github.petebutty.viewarr.MainActivity" android:exported="true" android:excludeFromRecents="true">
             <!-- From the Home button service below. -->
             <intent-filter>
                 <action android:name="io.github.petebutty.viewarr.HOME_BUTTON" />

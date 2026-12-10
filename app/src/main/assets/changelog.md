@@ -1,5 +1,27 @@
 # Viewarr changelog (built by tools/changelog.py from the GitHub releases; don't edit by hand)
 
+## 0.32.0 · 10 Dec 2026
+
+Viewarr 0.32.0 and Previewarr 0.32.0: Community looks, cinematic tile styles, more wallpapers, a weather forecast, and smoother picture-in-picture.
+
+### Viewarr and Previewarr
+- **Community looks** (Settings → Appearance → Looks): browse looks other people have shared, see their screenshots full screen, and try one with a press. **Share with everyone** sends your own look (style only, or style and home layout). Nothing private goes with it: no addresses, accounts or library names. Shared looks appear once they're approved
+- **Smoother picture-in-picture**: live TV growing out of the guide's preview, and a film growing out of the mini player, no longer show black edges ahead of the picture
+- Back from the TV guide no longer flashes black for a moment
+
+### Previewarr
+- **Tile style** (Customise → Home screen): Colours, or cinematic covers: Clean, Blockbuster, Epic, Hero, Poster stack, Marquee and Film strip. Streaming services and apps get them too
+- **Icon packs** for app tiles (Settings → Home screen → Icon pack)
+- **More wallpapers** for the home screen (Customise → Home screen), each switched on or off: Coming soon, Top rated, a genre, Photos of the day (Bing and Wikimedia), Space (NASA), and **Your photos** from a folder on the box. Online pictures aren't saved to the box. Photos show their credit
+- **Weather forecast**: press the temperature on the home screen for the next 24 hours and 7 days
+- **Library rows**: Left from a row's gear goes to its move arrows. The **Rows** pill and a gear on each row to move or hide it
+- Films started from the home screen get the info bar's rows (Continue watching, More like this, Cast)
+- **Recent apps**: press Home twice to close apps in the background. Closing them comes back to Previewarr, and Previewarr isn't listed there, so it can't be swiped away
+- App banners are dark again
+
+Viewarr: Downloader code **7623981**, or download `viewarr.apk` below.
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+
 ## 0.31.0 · 9 Dec 2026
 
 Viewarr 0.31.0 and Previewarr 0.31.0: Previewarr can be your launcher, a home screen you can customise, libraries as rows, and audio & subtitles chosen per show.

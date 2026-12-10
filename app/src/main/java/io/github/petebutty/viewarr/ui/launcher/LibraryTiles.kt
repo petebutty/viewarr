@@ -79,9 +79,10 @@ internal object LibraryTiles {
 
     /** The tile's face: [art] (a picture from the library) faintly behind its colours, its symbol, name and server. */
     @Composable
-    fun Face(name: String, source: String, type: MediaType, art: String?, count: Int?) {
-        val style = styleOf(name, type)
-        val badge = badgeOf(name)
+    fun Face(realName: String, source: String, type: MediaType, art: String?, count: Int?) {
+        val name = io.github.petebutty.viewarr.ui.settings.Privacy.library(realName)
+        val style = styleOf(realName, type)
+        val badge = badgeOf(realName)
         Box(Modifier.fillMaxSize().background(style.to)) {
             art?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().alpha(0.55f)) }
             // The library's colours over the picture: strong at the top left, letting it through at the right.

@@ -227,7 +227,8 @@ fun MediaScreen(
     val topAligned = remember(titleSpace) { insetSpec(titleSpace) }
 
     // (A row with nothing in it isn't drawn: it left an empty gap with a title that the highlight couldn't reach.)
-    val rows = remember(state.rows) { state.rows.filter { it.items.isNotEmpty() } }
+    val privacy = io.github.petebutty.viewarr.ui.settings.Privacy.on
+    val rows = remember(state.rows, privacy) { io.github.petebutty.viewarr.ui.settings.Privacy.rows(state.rows.filter { it.items.isNotEmpty() }) }
     // Cinema: one page-tall row at a time; Viewarr style: two rows a page (the list below says how they turn).
     val cinemaRows = AppColors.palette.heroStyle == 1 && searchHeader == null
     // (Live TV behind the page too, as My Library opens: it fell back to Android's own slow scroll there. 2026-11-20.)
@@ -413,6 +414,7 @@ fun MediaScreen(
                 trailerOk = spot == null && onHero && focusEnabled && !covered && hasFocus && detail == null && playing == null && quiet,
                 vm = vm,
             )
+            if (setNow != null && setNow.startsWith(MediaViewModel.LIB_SET)) io.github.petebutty.viewarr.ui.launcher.LibRowEdit.Menu(vm)
             // Cinema: one page-tall row at a time, the posters along the bottom. Moving to another row turns the
             // page: the list glides so that row's top is at the top (its posters at the bottom), eased over a third of
             // a second; nothing else ever scrolls it (Left / Right along a row pulled the rows up, 2026-11-18).
@@ -490,12 +492,19 @@ fun MediaScreen(
                         .onPreviewKeyEvent { e ->
                             // The window trailer's buttons first: Watch (the title) and Full screen (the trailer). A key
                             // they use (Up onto them, Up / Down back to the card) mustn't move the rows too. 2026-12-07.
+                            // (A library row's own controls have the highlight: their keys are theirs.)
+                            if (io.github.petebutty.viewarr.ui.launcher.LibRowEdit.controlsLit) return@onPreviewKeyEvent false
                             if (focused?.let { f -> HeroTrailer.key(e, full = { quickTrailer = f }, watch = { watchNow(vm, f) }) } == true) return@onPreviewKeyEvent true
                             // Down / Up: the list moved to the next row from the key press (see jumpToRow; done from the
                             // focus change it crashed the app, Compose being mid-way through applying that change).
                             // (A library's rows: Up from the first row goes to Browse, beside the library's name.)
                             if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp && focusedRow == 0 && setNow?.startsWith(MediaViewModel.LIB_SET) == true &&
                                 runCatching { io.github.petebutty.viewarr.ui.launcher.LibraryView.browseFocus.requestFocus() }.isSuccess) return@onPreviewKeyEvent true
+                            // (A library's rows: Left at the start of a row moves or hides it, as on the home screen.)
+                            if (e.key == Key.DirectionLeft && focusedIndex == 0 && setNow?.startsWith(MediaViewModel.LIB_SET) == true) {
+                                if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) io.github.petebutty.viewarr.ui.launcher.LibRowEdit.controlsFor = rows.getOrNull(focusedRow)?.id
+                                return@onPreviewKeyEvent true
+                            }
                             if (e.type == KeyEventType.KeyDown && (cinemaRows || pairRows) && !PosterTrailer.panel) when (e.key) {
                                 Key.DirectionDown -> if (focusedRow < rows.lastIndex) jumpChecked(focusedRow + 1)
                                 Key.DirectionUp -> if (focusedRow > 0) jumpChecked(focusedRow - 1)
@@ -527,6 +536,11 @@ fun MediaScreen(
                         } else 0.dp
                         Box(if (cinemaRows) Modifier.fillParentMaxHeight().padding(bottom = 10.dp) else Modifier.padding(bottom = pairGap), contentAlignment = Alignment.BottomStart) {
                         Box(if (pairRows) Modifier.onSizeChanged { rowHeightsPx[index] = it.height } else Modifier) {
+                        // (A library's row: its controls in at its start, Left from its first poster; LibRowEdit.)
+                        Row(verticalAlignment = Alignment.Bottom) {
+                        if (io.github.petebutty.viewarr.ui.launcher.LibRowEdit.controlsFor == row.id && setNow?.startsWith(MediaViewModel.LIB_SET) == true)
+                            io.github.petebutty.viewarr.ui.launcher.LibRowEdit.Controls(vm, row)
+                        Box(Modifier.weight(1f)) {
                         PosterRow(
                             row = row,
                             rowSpec = rowSpec,
@@ -554,6 +568,8 @@ fun MediaScreen(
                             },
                             onOpen = { openedCard = lastCard; vm.open(it) },
                         )
+                        }
+                        }
                         }
                         }
                     }

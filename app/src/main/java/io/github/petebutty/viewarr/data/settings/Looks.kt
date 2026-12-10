@@ -94,6 +94,9 @@ object Looks {
     }
 
     /** Puts [look] on: every look key it has, the rest of the look back to how a fresh install has it. Nothing else changes. */
+    /** [write] for LooksFull. */
+    internal fun writeLook(p: MutablePreferences, look: JsonObject) = write(p, look)
+
     private fun write(p: MutablePreferences, look: JsonObject) {
         OPTS.forEach { n ->
             // (The highlight glow is never a look's: a look turning it off left it off for every look after. 2026-12-09.)

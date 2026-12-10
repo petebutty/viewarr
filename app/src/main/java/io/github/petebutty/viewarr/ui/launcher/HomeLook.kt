@@ -60,8 +60,8 @@ internal object HomeLook {
         return out.filter { it.backdrop != null }.distinctBy { it.tmdbId?.let { id -> "${it.type}:$id" } ?: it.key }
     }
 
-    /** The changing wallpaper's title and the wide picture shown for it. */
-    class Pick(val item: MediaItem, val art: String)
+    /** The changing wallpaper's title (or a photo: no title, its name and credit instead) and the picture shown for it. */
+    class Pick(val item: MediaItem?, val art: String, val photo: WallSources.Photo? = null)
 
     /**
      * The changing wallpaper's title now (null: off, or nothing to show); a new one every so often. Only a wide
@@ -69,21 +69,27 @@ internal object HomeLook {
      * over (2026-12-09: a film whose server "backdrop" was its poster showed as a small poster in the corner).
      */
     @Composable
-    fun rotating(pool: List<MediaItem>, publicArt: suspend (MediaItem) -> String?): androidx.compose.runtime.State<Pick?> {
+    fun rotating(pool: List<MediaItem>, photos: List<WallSources.Photo>, publicArt: suspend (MediaItem) -> String?): androidx.compose.runtime.State<Pick?> {
         val state = remember { mutableStateOf<Pick?>(null) }
         val context = androidx.compose.ui.platform.LocalContext.current
-        val on = changing && pool.isNotEmpty()
+        val on = changing && (pool.isNotEmpty() || photos.isNotEmpty())
         val every = everyMs
-        LaunchedEffect(on, pool.size, every) {
+        LaunchedEffect(on, pool.size, photos.size, every) {
             if (!on) { state.value = null; return@LaunchedEffect }
-            val order = pool.shuffled()
+            // (Titles and photos mixed: each a Pick still to check, a photo's picture as it is. 2026-12-10.)
+            val order: List<Any> = (pool + photos).shuffled()
             var i = 0
             var misses = 0
             while (true) {
-                val item = order[i % order.size]; i++
-                val art = item.backdrop?.takeIf { wide(context, it) }
-                    ?: runCatching { publicArt(item) }.getOrNull()?.takeIf { wide(context, it) }
-                if (art != null) { state.value = Pick(item, art); misses = 0; delay(every) }
+                val next = order[i % order.size]; i++
+                val pick = when (next) {
+                    is MediaItem -> (next.backdrop?.takeIf { wide(context, it) }
+                        ?: runCatching { publicArt(next) }.getOrNull()?.takeIf { wide(context, it) })?.let { Pick(next, it) }
+                    // (Your own photos may be upright: shown as they are, cropped to the corner like any picture.)
+                    is WallSources.Photo -> Pick(null, next.art, next).takeIf { next.title == null || wide(context, next.art) }
+                    else -> null
+                }
+                if (pick != null) { state.value = pick; misses = 0; delay(every) }
                 // (Nothing wide for any of them: stop asking.)
                 else if (++misses >= order.size) return@LaunchedEffect
             }
@@ -95,7 +101,8 @@ internal object HomeLook {
     private suspend fun wide(c: Context, url: String): Boolean {
         val r = runCatching {
             coil.Coil.imageLoader(c).execute(coil.request.ImageRequest.Builder(c).data(url).size(240, 240)
-                .precision(coil.size.Precision.INEXACT).build())
+                .precision(coil.size.Precision.INEXACT)
+                .apply { if (WallSources.isPhoto(url)) diskCachePolicy(coil.request.CachePolicy.DISABLED) }.build())
         }.getOrNull() as? coil.request.SuccessResult ?: return false
         val d = r.drawable
         return d.intrinsicWidth > 0 && d.intrinsicWidth >= d.intrinsicHeight * 1.3f
@@ -161,14 +168,51 @@ internal object HomeLook {
             else listOf("United States", "Liberia", "Myanmar").any { p.first.endsWith(it) }
         val got = withContext(Dispatchers.IO) {
             runCatching {
-                val c = org.json.JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=${p.second}&longitude=${p.third}" +
-                    "&current=temperature_2m,weather_code,is_day" + if (fahrenheit) "&temperature_unit=fahrenheit" else "")).getJSONObject("current")
-                Now(c.getInt("weather_code"), c.optInt("is_day", 1) == 1, Math.round(c.getDouble("temperature_2m")).toInt())
+                // (The forecast in the same request: the next 24 hours and 7 days, for the weather pill's forecast. 2026-12-10.)
+                val o = org.json.JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=${p.second}&longitude=${p.third}" +
+                    "&current=temperature_2m,weather_code,is_day,apparent_temperature,wind_speed_10m" +
+                    "&hourly=temperature_2m,weather_code,precipitation_probability,is_day&forecast_hours=24" +
+                    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=7&timezone=auto" +
+                    (if (fahrenheit) "&temperature_unit=fahrenheit&wind_speed_unit=mph" else "&wind_speed_unit=mph")))
+                val c = o.getJSONObject("current")
+                val n = Now(c.getInt("weather_code"), c.optInt("is_day", 1) == 1, Math.round(c.getDouble("temperature_2m")).toInt())
+                n to runCatching { forecastOf(o, c) }.getOrNull()
             }.getOrNull()
         }
         // (A failed fetch is tried again in 30 minutes, not straight away.)
         fetchedAt = System.currentTimeMillis(); fetchedFor = p
-        if (got != null) now = got
+        if (got != null) { now = got.first; got.second?.let { forecast = it } }
+    }
+
+    // ---- The forecast (OK on the weather pill, top right) ----
+    class Hour(val time: String, val code: Int, val day: Boolean, val temp: Int, val rain: Int)
+    class Day(val date: java.time.LocalDate, val code: Int, val high: Int, val low: Int, val rain: Int, val sunrise: String, val sunset: String)
+    class Forecast(val feels: Int, val windMph: Int, val hours: List<Hour>, val days: List<Day>)
+    var forecast by mutableStateOf<Forecast?>(null)
+        private set
+    /** The forecast is showing. */
+    var forecastOpen by mutableStateOf(false)
+
+    private fun forecastOf(o: org.json.JSONObject, c: org.json.JSONObject): Forecast {
+        val h = o.getJSONObject("hourly"); val d = o.getJSONObject("daily")
+        fun arr(j: org.json.JSONObject, k: String) = j.optJSONArray(k) ?: org.json.JSONArray()
+        val hTime = arr(h, "time"); val hT = arr(h, "temperature_2m"); val hC = arr(h, "weather_code"); val hR = arr(h, "precipitation_probability"); val hD = arr(h, "is_day")
+        val hours = (0 until hTime.length()).map { i ->
+            Hour(hTime.optString(i).substringAfter('T'), hC.optInt(i), hD.optInt(i, 1) == 1, Math.round(hT.optDouble(i)).toInt(), hR.optInt(i))
+        }
+        val dTime = arr(d, "time")
+        val days = (0 until dTime.length()).map { i ->
+            Day(java.time.LocalDate.parse(dTime.optString(i)), arr(d, "weather_code").optInt(i), Math.round(arr(d, "temperature_2m_max").optDouble(i)).toInt(),
+                Math.round(arr(d, "temperature_2m_min").optDouble(i)).toInt(), arr(d, "precipitation_probability_max").optInt(i),
+                arr(d, "sunrise").optString(i).substringAfter('T'), arr(d, "sunset").optString(i).substringAfter('T'))
+        }
+        return Forecast(Math.round(c.optDouble("apparent_temperature")).toInt(), Math.round(c.optDouble("wind_speed_10m")).toInt(), hours, days)
+    }
+
+    /** A small picture of the weather (an emoji), for the forecast. */
+    fun glyph(code: Int, day: Boolean = true): String = when (code) {
+        0, 1 -> if (day) "☀️" else "🌙"; 2 -> if (day) "⛅" else "☁️"; 3 -> "☁️"; 45, 48 -> "🌫️"
+        in 51..57 -> "🌦️"; in 61..67, in 80..82 -> "🌧️"; in 71..77, 85, 86 -> "❄️"; in 95..99 -> "⛈️"; else -> "🌡️"
     }
 
     /** Keeps the weather fresh while the home screen is up and the weather is on. */
