@@ -2442,7 +2442,7 @@ private fun StreamPicker(streams: List<StreamOption>, onPick: (StreamOption) -> 
         PopupTitle("${streams.size} stream${if (streams.size == 1) "" else "s"} found", "Back to close")
         streams.forEachIndexed { i, s ->
             MenuItem(
-                text = StreamLabel.summary(s), selected = false, trailing = StreamLabel.from(s),
+                text = StreamLabel.summary(s), selected = false, trailing = StreamLabel.from(s), detail = s.file,
                 onClick = { onPick(s) }, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
             )
         }

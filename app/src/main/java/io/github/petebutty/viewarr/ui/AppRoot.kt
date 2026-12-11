@@ -350,7 +350,8 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
                         io.github.petebutty.viewarr.ui.launcher.LauncherVoice()
                         io.github.petebutty.viewarr.ui.launcher.LauncherLinks()
                         // (Its Settings: a page of its own over the home screen, not Viewarr's side menu.)
-                        if (io.github.petebutty.viewarr.ui.launcher.Launcher.settingsOpen) io.github.petebutty.viewarr.ui.launcher.LauncherSettings(s.session, vm::signOut)
+                        if (io.github.petebutty.viewarr.ui.launcher.Launcher.settingsOpen) io.github.petebutty.viewarr.ui.launcher.SafetyLock.Gated(onCancel = { io.github.petebutty.viewarr.ui.launcher.Launcher.settingsOpen = false }) {
+                            io.github.petebutty.viewarr.ui.launcher.LauncherSettings(s.session, vm::signOut) }
                         // (Its Library pages: every library as a tile, and one library's wall of posters.)
                         else if (io.github.petebutty.viewarr.ui.launcher.LauncherLibrary.open) io.github.petebutty.viewarr.ui.launcher.LauncherLibraryPages()
                         // (The Home page: Home Assistant's rooms, lights, scenes and vacuum. HaHomePage.)

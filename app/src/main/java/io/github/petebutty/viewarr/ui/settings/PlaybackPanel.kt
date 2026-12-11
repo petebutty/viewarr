@@ -293,13 +293,15 @@ fun playbackCategories(vm: PlaybackSettingsViewModel = hiltViewModel(), opts: Ui
         ),
         // Low-memory mode: no trailer previews (a second player while you browse): locked.
         SettingCategory(
-            "Trailers", "YouTube trailers for films and shows.",
+            "Trailers", "YouTube trailers for films and shows, and YouTube in search.",
             listOf(
                 // (In the order you'd set them: on, where, when, then the big panel. 2026-11-18: they were muddled.)
                 item("Trailer previews", "When you rest on a poster in Movies or Shows, its trailer plays.", k.TRAILER_PREVIEW, choices<TrailerPreview>(), s.trailerPreview),
                 item("Trailer delay", "How long to rest on a poster before its trailer starts.", k.TRAILER_DELAY, choices<TrailerDelay>(), s.trailerDelay),
                 item("Trailer sound", "Off plays previews silently. The Trailer button on a title page always has sound.", k.TRAILER_SOUND, choices<TrailerSound>(), s.trailerSound),
-            ).map { it.locked(lowLock) },
+            ).map { it.locked(lowLock) } + listOf(
+                optItem(opts, "YouTube in search", "Search shows a row of YouTube videos for what you typed (no account needed), played in SmartTube or the YouTube app, then More on YouTube for the full results. Also Search in … for other apps on this box that take a search. Off: none of these.", UiOpts.SEARCH_YOUTUBE),
+            ),
         ),
         SettingCategory(
             "Music", "Now Playing: the artwork, lyrics, the visualiser and the screensaver.",

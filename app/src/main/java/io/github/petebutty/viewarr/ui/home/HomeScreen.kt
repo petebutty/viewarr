@@ -1048,7 +1048,7 @@ private fun BoxScope.DialogsLayer(
         if (customise.showGroups && customise.open) { customise.groupsUp = true; hs.menuOnMain = false; hs.menuOnGroups = true; hs.menuOpen = true }
         else if (customise.groupsUp) { hs.menuOpen = false; customise.groupsUp = false }
     }
-    if (customise.open && hs.page == Page.Tv && !hs.fullscreen && (!hs.menuOpen || customise.showGroups || customise.groupsUp) && !io.github.petebutty.viewarr.ui.launcher.Launcher.arriving) io.github.petebutty.viewarr.ui.guide.GuideCustomisePanel()
+    if (customise.open && hs.page == Page.Tv && !hs.fullscreen && (!hs.menuOpen || customise.showGroups || customise.groupsUp) && !io.github.petebutty.viewarr.ui.launcher.Launcher.arriving) io.github.petebutty.viewarr.ui.launcher.SafetyLock.Gated({ customise.open = false }) { io.github.petebutty.viewarr.ui.guide.GuideCustomisePanel() }
     // Customise Movies & shows: its panel over the Movies (or Shows) page, opened for it if another page is up.
     val mediaLook = io.github.petebutty.viewarr.ui.guide.MediaCustomise
     LaunchedEffect(mediaLook.open) { if (mediaLook.open) { if (hs.page != Page.Movies && hs.page != Page.Shows) hs.openPage(Page.Movies); hs.menuOpen = false } }
@@ -1064,7 +1064,7 @@ private fun BoxScope.DialogsLayer(
             if (lib != null && mvm.browse.value == null) { mvm.openLibrary(lib, type); lookLibrary = true }
         } else if (lookLibrary) { mvm.openLibrary(null, type); lookLibrary = false }
     }
-    if (mediaLook.open && (hs.page == Page.Movies || hs.page == Page.Shows) && !hs.menuOpen && !io.github.petebutty.viewarr.ui.launcher.Launcher.arriving) io.github.petebutty.viewarr.ui.guide.MediaCustomisePanel()
+    if (mediaLook.open && (hs.page == Page.Movies || hs.page == Page.Shows) && !hs.menuOpen && !io.github.petebutty.viewarr.ui.launcher.Launcher.arriving) io.github.petebutty.viewarr.ui.launcher.SafetyLock.Gated({ mediaLook.open = false }) { io.github.petebutty.viewarr.ui.guide.MediaCustomisePanel() }
     CustomiseInfoBarHost(hs)
     CustomiseChannelListHost(hs)
     val connectionNote by playback.connectionNote.collectAsStateWithLifecycle()

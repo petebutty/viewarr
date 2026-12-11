@@ -870,6 +870,7 @@ class GuideRepository @Inject constructor(
             prefs.edit().putLong(k(KEY_LAST_SYNC), now).putLong(k(KEY_SYNCED_FROM), now - back).apply()
             _generation.value++
             _sync.value = SyncState.Idle
+            io.github.petebutty.viewarr.data.accounts.AccountAlerts.working("iptv")
         } catch (e: CancellationException) {
             _sync.value = SyncState.Idle // (stopped part-way: the "Updating…" note mustn't stay up)
             throw e
@@ -877,6 +878,9 @@ class GuideRepository @Inject constructor(
             _sync.value = SyncState.Failed("Couldn't load the TV guide (${e.cause?.message ?: "no answer"}); the last one is kept.")
         } catch (e: Exception) {
             _sync.value = SyncState.Failed("Couldn't update channels from your provider: ${e.message ?: e.javaClass.simpleName}")
+            // (The provider turned the username and password down: the (i) button's sign-in problems.)
+            if (e is io.github.petebutty.viewarr.data.xtream.XtreamException && e.message?.contains("didn't accept") == true)
+                io.github.petebutty.viewarr.data.accounts.AccountAlerts.raise("iptv", "Your IPTV provider", "Your provider (${session.label}) didn't accept the username and password, so channels can't be updated. The account may have ended or its password changed.")
         }
     }
 
@@ -939,6 +943,7 @@ class GuideRepository @Inject constructor(
             prefs.edit().putLong(k(KEY_LAST_SYNC), now).putLong(k(KEY_SYNCED_FROM), now - LOOKBACK_MS).apply()
             _generation.value++
             _sync.value = SyncState.Idle
+            io.github.petebutty.viewarr.data.accounts.AccountAlerts.working("iptv")
         } catch (e: CancellationException) {
             _sync.value = SyncState.Idle // (stopped part-way: the "Updating…" note mustn't stay up)
             throw e
@@ -946,6 +951,8 @@ class GuideRepository @Inject constructor(
             _sync.value = SyncState.Failed("Couldn't load the TV guide (${e.cause?.message ?: "no answer"}); the last one is kept.")
         } catch (e: Exception) {
             _sync.value = SyncState.Failed("Couldn't load your playlist: ${e.message ?: e.javaClass.simpleName}")
+            if (e is io.github.petebutty.viewarr.data.m3u.M3uException && e.message?.contains("refused") == true)
+                io.github.petebutty.viewarr.data.accounts.AccountAlerts.raise("iptv", "Your IPTV playlist", "Your provider (${session.label}) refused the playlist link, so channels can't be updated. The account may have ended or the link changed.")
         }
     }
 

@@ -821,7 +821,7 @@ fun UsersPage(onClose: () -> Unit, vm: ProfilesViewModel = hiltViewModel()) {
             "backups" -> BackupsDialog(vm, onClose = { dialog = null })
             "sendall" -> ConfirmDialog(
                 "Send my setup to everyone?",
-                "Your look, home rows, menus, playback and remote settings, and the services and addons you gave each person, as they are on this TV now. Their own Plex, music and Trakt stay theirs. Their TVs update when Viewarr next starts.",
+                "Your theme, home rows, menus, playback and remote settings, and the services and addons you gave each person, as they are on this TV now. Their own Plex, music and Trakt stay theirs. Their TVs update when Viewarr next starts.",
                 "Send", onCancel = { dialog = null },
             ) { vm.sendSetup(list.orEmpty().filter { it.level < 10 }); dialog = null }
             "send" -> if (u != null) { LaunchedEffect(u.id) { vm.sendSetup(listOf(u)); dialog = null } }

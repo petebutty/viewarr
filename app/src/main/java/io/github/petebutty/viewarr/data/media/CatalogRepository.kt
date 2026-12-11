@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.data.media
 
+import io.github.petebutty.viewarr.data.accounts.AccountAlerts
 import android.util.Log
 import io.github.petebutty.viewarr.data.accounts.AccountStore
 import io.github.petebutty.viewarr.data.accounts.Accounts
@@ -610,6 +611,8 @@ class CatalogRepository @Inject constructor(
 
     private suspend fun tmdbList(key: String, type: MediaType, path: String, id: String, title: String, extra: Map<String, String> = emptyMap()): MediaRow? {
         val r = http.get(tmdb.url(path, key, mapOf("language" to "en-GB") + extra), tmdb.headers(key))
+        if (r.code == 401) AccountAlerts.raise("tmdb", "TMDB", "TMDB no longer accepts your API key, so trending rows, pictures and details from TMDB are missing.")
+        else if (r.ok) AccountAlerts.working("tmdb")
         if (!r.ok) return null
         val items = r.body.array("results").mapNotNull { tmdbItem(it, type) }
         items.forEach { tmdbCache[it.key] = it }
@@ -829,9 +832,12 @@ class CatalogRepository @Inject constructor(
             traktRefreshWait = (traktRefreshWait * 2).coerceIn(10 * 60_000L, 6 * 3_600_000L)
             traktRefreshFailedAt = System.currentTimeMillis()
             Log.w(TAG, "trakt refresh failed (${answer.getOrNull()?.code?.let { "HTTP $it" } ?: answer.exceptionOrNull()?.javaClass?.simpleName ?: "no answer"}); next try in ${traktRefreshWait / 60_000} min")
+            // Trakt turned the login down (not a network fault): say so, or Continue watching quietly empties (2026-12-11).
+            if (answer.getOrNull()?.code in listOf(400, 401, 403)) AccountAlerts.raise("trakt", "Trakt", TRAKT_REFUSED)
             return auth
         }
         traktRefreshWait = 0L
+        AccountAlerts.working("trakt")
         val access = r.body.str("access_token") ?: return auth
         val created = r.body.long("created_at") ?: (System.currentTimeMillis() / 1000)
         val fresh = auth.copy(
@@ -875,6 +881,8 @@ class CatalogRepository @Inject constructor(
     private suspend fun traktPlaybackRow(a: Accounts, t: TraktAuth, type: MediaType): MediaRow? {
         val kind = if (type == MediaType.Movie) "movies" else "episodes"
         val r = http.get("https://api.trakt.tv/sync/playback/$kind?limit=60", trakt.headers(t.accessToken))
+        // (Refused before its renewal was due (unlinked on trakt.tv): the (i) button. The renewal's own no is in refreshTrakt.)
+        if (r.code == 401) AccountAlerts.raise("trakt", "Trakt", TRAKT_REFUSED)
         if (!r.ok) return null
         val entries = r.body.asArray().sortedByDescending { it.str("paused_at").orEmpty() }
         rememberTraktPlayback(type, entries)
@@ -1584,7 +1592,12 @@ class CatalogRepository @Inject constructor(
 
     /** A Plex reply's MediaContainer, or null when the server says no or can't be reached (it never throws). */
     private suspend fun plexGet(a: Accounts, p: PlexAuth, path: String): JsonElement? = try {
-        http.get(p.serverUrl + path, plex.headers(a.deviceId, p.token)).takeIf { it.ok }?.body.child("MediaContainer")
+        http.get(p.serverUrl + path, plex.headers(a.deviceId, p.token)).also { r ->
+            // (A 401: the server no longer takes this TV's sign-in (signed out everywhere, or no longer shared): the (i) button.)
+            if (r.code == 401) AccountAlerts.raise("plex:${p.machineId}", "Plex (${p.serverName})",
+                "${p.serverName} no longer accepts this TV's Plex sign-in, so its films, shows and Continue watching are missing. If it's someone else's server, they may have stopped sharing it.")
+            else if (r.ok) AccountAlerts.working("plex:${p.machineId}")
+        }.takeIf { it.ok }?.body.child("MediaContainer")
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
@@ -1968,6 +1981,10 @@ class CatalogRepository @Inject constructor(
             "${s.serverUrl}/Users/${s.userId}/Items/Resume?IncludeItemTypes=$kind&Limit=20&Fields=ProviderIds,Overview,ProductionYear",
             mediaServers.headers(emby, a.deviceId, s.token),
         )
+        // (401 only: a 403 can be a parental or library limit, not the sign-in. The (i) button.)
+        if (r.code == 401) AccountAlerts.raise(name.lowercase(), name,
+            "$name (${s.serverName}) no longer accepts this TV's sign-in for ${s.userName}, so its films, shows and Continue watching are missing.")
+        else if (r.ok) AccountAlerts.working(name.lowercase())
         if (!r.ok) return null
         val items = r.body.array("Items").mapNotNull { j ->
             val pct = (j.child("UserData").child("PlayedPercentage") as? JsonPrimitive)?.doubleOrNull?.toFloat()?.div(100f)
@@ -3687,7 +3704,11 @@ class CatalogRepository @Inject constructor(
                         val headers = st.child("behaviorHints").child("proxyHeaders").child("request").let { h ->
                             (h as? JsonObject)?.mapValues { (it.value as? JsonPrimitive)?.content.orEmpty() }.orEmpty()
                         }
+                        val rawDesc = (st.str("description") ?: st.str("title")).orEmpty()
                         StreamOption(
+                            file = st.child("behaviorHints").str("filename")?.trim()?.takeIf { it.isNotEmpty() }
+                                ?: rawDesc.lineSequence().map { l -> l.trim().trimStart { !it.isLetterOrDigit() }.trim() }
+                                    .firstOrNull { l -> FILE_LIKE.containsMatchIn(l) },
                             addon = addon.name,
                             name = st.str("name")?.replace('\n', ' ')?.trim() ?: addon.name,
                             description = (st.str("description") ?: st.str("title")).orEmpty().replace('\n', ' ').trim(),
@@ -3977,7 +3998,11 @@ class CatalogRepository @Inject constructor(
     private suspend fun fetchMdblist(key: String, item: MediaItem): List<RatingBadge>? {
         val kind = if (item.type == MediaType.Movie) "movie" else "show"
         val (provider, id) = item.imdbId?.let { "imdb" to it } ?: item.tmdbId?.let { "tmdb" to it.toString() } ?: return null
-        val r = runCatching { http.get("https://api.mdblist.com/$provider/$kind/$id?apikey=${enc(key)}") }.getOrNull()?.takeIf { it.ok } ?: return null
+        val answer = runCatching { http.get("https://api.mdblist.com/$provider/$kind/$id?apikey=${enc(key)}") }.getOrNull()
+        // (401/403: the key; 429 is only the day's limit.)
+        if (answer?.code == 401 || answer?.code == 403) AccountAlerts.raise("mdblist", "MDBList", "MDBList no longer accepts your API key, so the extra ratings are missing.")
+        val r = answer?.takeIf { it.ok } ?: return null
+        AccountAlerts.working("mdblist")
         val values = r.body.array("ratings").mapNotNull { x ->
             val v = (x.child("value") as? JsonPrimitive)?.doubleOrNull?.takeIf { it > 0 } ?: return@mapNotNull null
             val votes = x.int("votes")?.takeIf { it > 0 }?.let(::compactCount)
@@ -4518,3 +4543,9 @@ private val SERVICE_NETWORKS = mapOf(
     "bbc one" to 4, "bbc two" to 332, "itv1" to 9, "channel 4" to 26, "channel 5" to 99, "sky atlantic" to 1063,
     "hbo" to 49, "fx" to 88, "amc" to 174, "fox" to 19, "nbc" to 6, "cbs" to 16, "abc" to 2,
 )
+
+/** A line that is a release's file name: "Show.Name.S01E02.1080p.WEB-DL.mkv" (dotted words with a resolution, episode or video extension). */
+private val FILE_LIKE = Regex("^\\S+\\.(mkv|mp4|avi|m2ts|ts|webm)$|^[\\w'\\-\\[\\]()]+(\\.[\\w'\\-\\[\\]()+]+){3,}$", RegexOption.IGNORE_CASE)
+
+/** Trakt's sign-in refused (the (i) button's text). */
+private const val TRAKT_REFUSED = "Trakt turned down this TV's sign-in, so Continue watching, watched ticks and your history from Trakt are missing."

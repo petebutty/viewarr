@@ -8,6 +8,10 @@
     <!-- Your own photos as the home screen's wallpaper (WallSources): asked for only when a photos folder is chosen. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- Other apps' channels as home rows (AppChannels): "read TV listings", a normal permission (no prompt). -->
+    <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" />
+    <!-- (And this one, asked for once: without it Android shows an app only its own channels. Projectivy holds both.) -->
+    <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
     <!-- Android apps as home screen tiles (AppTiles): the box's apps, to list and open. -->
     <queries>
         <intent>
@@ -43,6 +47,17 @@
              which home app to use); the Home button service below, switched on by the user, opens it instead. -->
         <!-- Not in Android's recent apps (2026-12-10): a launcher isn't, and swiping it away there closed Previewarr,
              so it came back from a fresh start. -->
+        <!-- Android's Accessibility → Previewarr → Settings: opens Previewarr's Settings (MainActivity sees this name). -->
+        <activity-alias android:name="io.github.petebutty.viewarr.HomeButtonSettings" android:targetActivity="io.github.petebutty.viewarr.MainActivity"
+            android:exported="true" android:excludeFromRecents="true" />
+        <!-- Previewarr as the box's screensaver (Android's Screensaver setting): ScreensaverDream. -->
+        <service android:name="io.github.petebutty.viewarr.ui.launcher.ScreensaverDream" android:exported="true"
+            android:label="Previewarr" android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
         <activity android:name="io.github.petebutty.viewarr.MainActivity" android:exported="true" android:excludeFromRecents="true">
             <!-- From the Home button service below. -->
             <intent-filter>

@@ -1,8 +1,8 @@
 # Shown once, the first time a new version opens (not on a fresh install). Lines starting with "- " are the points;
 # the first other line is the heading.
-# hand-written for 0.32.0
-Previewarr 0.32.0: Community looks, tile styles, more wallpapers and a weather forecast.
-- Community looks (Settings → Appearance → Looks): try looks others have shared, or share yours
-- Tile styles and icon packs for the home screen
-- More wallpapers: Coming soon, Top rated, a genre, photos of the day, space, your own photos
-- Press the temperature for the weather forecast; Home twice closes background apps
+# hand-written for 0.32.1
+Previewarr 0.32.1: app channels, folders, a screensaver, and live TV that carries on through stream breaks.
+- Live TV no longer freezes for seconds when a provider's stream jumps in time
+- An (i) button on the home screen when a sign-in stops working (Trakt, Plex, Dispatcharr…)
+- App channels as rows (Customise → Home screen), and folders: hold OK on a tile
+- Screensaver, Safety lock and Quick settings (Settings → Home screen; the sliders button by the clock)

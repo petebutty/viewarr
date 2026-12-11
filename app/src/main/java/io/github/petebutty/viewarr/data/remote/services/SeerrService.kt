@@ -60,6 +60,9 @@ class SeerrService @Inject constructor(private val http: HttpJson) {
     suspend fun status(a: SeerrAuth, type: MediaType, tmdbId: Int): Status {
         val path = if (type == MediaType.Movie) "movie" else "tv"
         val r = runCatching { http.get("${a.url}/api/v1/$path/$tmdbId", h(a)) }.getOrNull() ?: return Status.None
+        // (401 only: a 403 on requests is a Seerr permission, not the key. The (i) button.)
+        if (r.code == 401) io.github.petebutty.viewarr.data.accounts.AccountAlerts.raise("seerr", "Seerr", "Seerr no longer accepts this TV's API key, so requests and their status are missing.")
+        else if (r.code in 200..299) io.github.petebutty.viewarr.data.accounts.AccountAlerts.working("seerr")
         if (r.code !in 200..299) return Status.None
         val info = r.body.child("mediaInfo") ?: return Status.None
         return statusOf(info.int("status")).takeIf { it != Status.None }

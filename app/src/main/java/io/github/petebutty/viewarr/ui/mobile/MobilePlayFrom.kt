@@ -58,7 +58,7 @@ internal fun PlayFromSheet(ui: DetailUi, vm: MediaViewModel, onClose: () -> Unit
         PlayOrder.ordered().forEach { src ->
             when (src) {
                 PlayOrder.Source.Iptv -> copies(iptv)
-                PlayOrder.Source.Addons -> streams?.take(25)?.forEach { s -> add(PlayRow(StreamLabel.summary(s), StreamLabel.from(s)) { onClose(); vm.playStream(s) }) }
+                PlayOrder.Source.Addons -> streams?.take(25)?.forEach { s -> add(PlayRow(StreamLabel.summary(s), listOfNotNull(StreamLabel.from(s), s.file).joinToString(" · ")) { onClose(); vm.playStream(s) }) }
                 else -> copies(servers.filter { it.place == src })
             }
         }
@@ -89,7 +89,7 @@ internal fun EpisodeFromSheet(ui: DetailUi, vm: MediaViewModel, ep: EpisodeInfo,
             add(PlayRow(if (se.viewOffsetMs > 0 && !se.watched) "Resume on $name" else "Play on $name", null) { onClose(); vm.playServerEpisode(ep.season, ep.number) })
         }
         if (k in ui.providerEpisodes) add(PlayRow("Play from IPTV", null) { onClose(); vm.playProviderEpisode(ep.season, ep.number) })
-        streams?.take(25)?.forEach { s -> add(PlayRow(StreamLabel.summary(s), StreamLabel.from(s)) { onClose(); vm.playStream(s) }) }
+        streams?.take(25)?.forEach { s -> add(PlayRow(StreamLabel.summary(s), listOfNotNull(StreamLabel.from(s), s.file).joinToString(" · ")) { onClose(); vm.playStream(s) }) }
         add(PlayRow(if (seen) "Mark as not watched" else "Mark as watched", null) { onClose(); vm.markEpisode(ep.season, ep.number, !seen) })
         // Download it (on one of your servers): MobileDownloads.kt.
         addAll(episodeDownloadRows(context, ui, vm, ep.season, ep.number, onClose))

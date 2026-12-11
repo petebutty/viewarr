@@ -1456,10 +1456,11 @@ class PlaybackViewModel @Inject constructor(
             // Optional for Dispatcharr's proxy, but attributes the stream to this user (limits, "who's watching").
             .setDefaultRequestProperties(if (session.isDirect) emptyMap() else mapOf("X-API-Key" to session.apiKey))
         val httpSource = reachOf(http)
-        val extractors = DefaultExtractorsFactory().setTsExtractorFlags(
+        // (A stream whose timestamps jump part-way is carried through: TsJumpSmoother.)
+        val extractors = TsJumpSmoother.Factory(DefaultExtractorsFactory().setTsExtractorFlags(
             DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
                 DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
-        )
+        ))
         // Small start buffer so channel changes feel quick; live TV doesn't need a long one. (Half a second to start:
         // Dispatcharr sends a few seconds it already has straight away, so that's there almost at once.)
         val loadControl = DefaultLoadControl.Builder()

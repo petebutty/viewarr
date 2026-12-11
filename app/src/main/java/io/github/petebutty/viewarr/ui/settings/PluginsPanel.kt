@@ -113,7 +113,21 @@ class PluginsViewModel @Inject constructor(
 
     fun setEnabled(p: InstalledPlugin, on: Boolean) = act({ repo.setEnabled(p.key, on) })
     fun run(p: InstalledPlugin, actionId: String) = act({ repo.run(p.key, actionId) }, reload = false)
-    fun setting(p: InstalledPlugin, f: PluginField, value: kotlinx.serialization.json.JsonElement) = act({ repo.saveSetting(p, f.id, value) })
+    /** Saves one setting and changes just that value on the page (no reload: the whole page and the store were
+     *  fetched again on every change, and focus jumped). */
+    fun setting(p: InstalledPlugin, f: PluginField, value: kotlinx.serialization.json.JsonElement) {
+        if (_ui.value.busy) return
+        _ui.value = _ui.value.copy(busy = true, message = "Working…")
+        viewModelScope.launch {
+            val r = repo.saveSetting(p, f.id, value)
+            _ui.value = _ui.value.copy(
+                busy = false, message = r.message,
+                installed = if (!r.ok) _ui.value.installed else _ui.value.installed.map {
+                    if (it.key == p.key) it.copy(settings = kotlinx.serialization.json.JsonObject(it.settings + (f.id to value))) else it
+                },
+            )
+        }
+    }
     fun install(p: StorePlugin) = act({ repo.install(p) })
     /** Reads the Viewarr plugin's "What it did last" again. */
     fun refreshActivity() {
@@ -224,6 +238,8 @@ private val LocalFocusMemory = androidx.compose.runtime.staticCompositionLocalOf
 
 @Composable
 private fun PluginDetail(p: InstalledPlugin, storeEntry: StorePlugin?, vm: PluginsViewModel, activity: List<io.github.petebutty.viewarr.data.sync.ActivityItem> = emptyList()) {
+    // Long runs of sub-settings (Best stream first's points) sit behind one row, opened on OK.
+    var openRuns by remember(p.key) { mutableStateOf(setOf<String>()) }
     LazyColumn(Modifier.offset(x = (-10).dp, y = (-10).dp), verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 40.dp)) { // (glow room)
         item(key = "head") {
             Column(Modifier.padding(start = 4.dp, bottom = 8.dp)) {
@@ -253,12 +269,88 @@ private fun PluginDetail(p: InstalledPlugin, storeEntry: StorePlugin?, vm: Plugi
         }
         if (loose.isNotEmpty()) item(key = "ah") { Header("Actions" + if (!p.enabled) " (turn the plugin on first)" else "") }
         items(loose, key = { "a:" + it.id }) { a -> ActionRow(a) }
-        if (fields.isNotEmpty()) item(key = "sh") { Header("Settings") }
-        fields.forEach { f ->
-            item(key = "f:" + f.id) { FieldRow(p, f, vm) }
-            p.actions.filter { ownerOf[it.id] == f.id }.forEach { a ->
-                item(key = "a:" + a.id) { Box(Modifier.padding(start = 24.dp)) { ActionRow(a) } }
+        // Shown: not the plugin's internal boxes (e.g. the id Dispatcharr's own Undo button uses; 2026-12-11).
+        val shown = fields.filterNot { it.type != "info" && (it.internal || it.id.contains("undo", ignoreCase = true)) }
+        val groups = PluginGroups.of(shown)
+        if (shown.isNotEmpty()) item(key = "sh") { Header("Settings") }
+        shown.forEach { f ->
+            val parent = groups.parentOf[f.id]
+            // A feature's own settings only while it's on (2026-12-11: timeshift's five showed with timeshift off).
+            if (parent != null && !groups.isOn(p, parent)) return@forEach
+            val run = groups.runOf[f.id]
+            if (run != null && run.first == f.id) item(key = "run:" + f.id) {
+                Box(Modifier.padding(start = 24.dp)) {
+                    val open = run.id in openRuns
+                    Row2("run:${p.key}:${run.id}", run.title, run.description, trailing = if (open) "Hide  ▴" else "${run.count} settings  ▾") {
+                        openRuns = if (open) openRuns - run.id else openRuns + run.id
+                    }
+                }
             }
+            if (run != null && run.id !in openRuns) return@forEach
+            if (run != null && f.type == "info") return@forEach // (its words are on the run's row)
+            val label = parent?.let { PluginGroups.shortLabel(f.label, groups.baseLabel(it)) } ?: f.label
+            item(key = "f:" + f.id) {
+                Box(Modifier.padding(start = if (run != null) 48.dp else if (parent != null) 24.dp else 0.dp)) { FieldRow(p, f.copy(label = label), vm) }
+            }
+            p.actions.filter { ownerOf[it.id] == f.id }.forEach { a ->
+                item(key = "a:" + a.id) { Box(Modifier.padding(start = if (parent != null) 48.dp else 24.dp)) { ActionRow(a) } }
+            }
+        }
+    }
+}
+
+/**
+ * How a plugin's settings hang together, worked out from their ids and names (2026-12-11, "better settings setup"):
+ * a switch owns the settings after it whose id starts with its own ("timeshift" → "timeshift_window"; "measure_on" →
+ * "measure_window") or whose name starts with its name and a colon ("Best stream first" → "Best stream first: HD").
+ * Owned settings show under their switch, without the repeated name, and only while it's on. Five or more owned
+ * settings with one more word in common ("points_…") are a run, behind one row.
+ */
+internal class PluginGroups private constructor(
+    val parentOf: Map<String, PluginField>,
+    val runOf: Map<String, Run>,
+) {
+    data class Run(val id: String, val first: String, val title: String, val description: String, val count: Int)
+
+    fun baseLabel(parent: PluginField) = parent.label.substringBefore(" (").trim()
+
+    fun isOn(p: InstalledPlugin, parent: PluginField): Boolean =
+        ((p.settings[parent.id] ?: parent.default) as? JsonPrimitive)?.booleanOrNull == true
+
+    companion object {
+        fun shortLabel(label: String, base: String): String {
+            if (!label.startsWith("$base:", ignoreCase = true)) return label
+            val rest = label.substring(base.length + 1).trim()
+            return if (rest.isEmpty()) label else rest.replaceFirstChar { it.uppercase() }
+        }
+
+        fun of(fields: List<PluginField>): PluginGroups {
+            val parent = HashMap<String, PluginField>()
+            var current: PluginField? = null
+            for (f in fields) {
+                val c = current
+                val owned = c != null && f.id != c.id && run {
+                    val ids = listOf(c.id, c.id.removeSuffix("_on")).distinct()
+                    val base = c.label.substringBefore(" (").trim()
+                    ids.any { f.id.startsWith(it + "_") } || (base.isNotEmpty() && f.label.startsWith("$base:", ignoreCase = true))
+                }
+                if (owned) parent[f.id] = c!!
+                else current = f.takeIf { it.type == "boolean" }
+            }
+            // Runs: under one switch, five or more settings whose ids share a first word other than the switch's own.
+            val runs = HashMap<String, Run>()
+            parent.values.distinct().forEach { sw ->
+                val kids = fields.filter { parent[it.id] == sw }
+                kids.groupBy { it.id.substringBefore('_') }.forEach { (word, list) ->
+                    if (list.size >= 5 && !sw.id.startsWith(word)) {
+                        val info = list.firstOrNull { it.type == "info" }
+                        val title = info?.let { shortLabel(it.label, sw.label.substringBefore(" (").trim()) } ?: word.replaceFirstChar { it.uppercase() }
+                        val run = Run(word, list.first().id, title, info?.description.orEmpty(), list.count { it.type != "info" })
+                        list.forEach { runs[it.id] = run }
+                    }
+                }
+            }
+            return PluginGroups(parent, runs)
         }
     }
 }
@@ -305,7 +397,10 @@ private fun TextFieldRow(p: InstalledPlugin, f: PluginField, value: String, vm: 
     var refused by remember { mutableStateOf<String?>(null) }
     // A drop-down first where there's something to pick from (PluginPickers); typing stays one row away.
     var picking by remember { mutableStateOf(false) }
-    val picker = editable && (f.type == "number" || isTimeWindow(f) || PluginPickers.isGroupList(f) || PluginPickers.isProvider(f) || PluginPickers.isProviderPoints(f))
+    // (A channel group list opens its ticks however long it is: typing is what can't hold more than MAX_TEXT, and a
+    // 343-character group list was locked to Dispatcharr's page, 2026-12-11.)
+    val groupTicks = !f.internal && PluginPickers.isGroupList(f)
+    val picker = (editable || groupTicks) && (f.type == "number" || isTimeWindow(f) || PluginPickers.isGroupList(f) || PluginPickers.isProvider(f) || PluginPickers.isProviderPoints(f))
     if (picker) LaunchedEffect(Unit) { vm.loadNames() }
     val label = when {
         f.type == "number" && f.id.startsWith("points_") -> value.toDoubleOrNull()?.toInt()?.let(PluginPickers::pointsLabel) ?: shown
@@ -314,8 +409,8 @@ private fun TextFieldRow(p: InstalledPlugin, f: PluginField, value: String, vm: 
         PluginPickers.isProvider(f) && value.isBlank() -> "None"
         else -> shown
     }
-    Row2("f:${p.key}:${f.id}", f.label, f.description.ifEmpty { if (editable) "" else "Change this on Dispatcharr's web page." },
-        trailing = if (picker) "$label  ▾" else if (editable) "$shown  ✎" else shown, enabled = editable) { refused = null; if (picker) picking = true else editing = true }
+    Row2("f:${p.key}:${f.id}", f.label, f.description.ifEmpty { if (editable || picker) "" else "Change this on Dispatcharr's web page." },
+        trailing = if (picker) "$label  ▾" else if (editable) "$shown  ✎" else shown, enabled = editable || picker) { refused = null; if (picker) picking = true else editing = true }
     if (picking) {
         val close = { picking = false }
         val type = listOf<Pair<String, () -> Unit>>("Type it…" to { picking = false; editing = true })

@@ -137,7 +137,8 @@ internal fun GamePageHost(hub: SportsHub, besidePreview: Boolean) {
                 val buttons = buildList<Pair<String, () -> Unit>> {
                     // (Its channel by name or an event channel when the guide doesn't list it.)
                     val watchCh = ch?.first ?: hub.openChannel
-                    if (watchCh != null && g.state != "post" && (started || ch == null)) add("Watch" to { hub.closeGame(); hub.watch(watchCh) })  // (closeGame: focus back on its game first, not lost to the menu)
+                    // (Before it starts too, as "Watch now": the build-up, or to have it on ready. 2026-12-11.)
+                    if (watchCh != null && g.state != "post") add((if (started || g.state == "in") "Watch" else "Watch now") to { hub.closeGame(); hub.watch(watchCh) })  // (closeGame: focus back on its game first, not lost to the menu)
                     if (g.state == "pre" && !started) {
                         if (ch != null) {
                             val r = reminders.firstOrNull { it.channelId == ch.first.id && it.start == ch.second.startTime }

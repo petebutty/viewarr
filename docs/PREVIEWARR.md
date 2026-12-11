@@ -68,12 +68,15 @@ Live TV and Sports need live TV to be set up.
 
 Hidden tiles come back in **Settings → Home screen tiles**, where OK switches each one on or off.
 
+**Folders** (0.32.1 and later): hold OK on a tile → **Add to folder…** puts it in a folder (a new one, or one you've made), so services you rarely use share one tile. OK on a folder opens it; hold OK on it to move, rename or remove it (its tiles go back on the row).
+
 ### The rows
 
 - **Continue watching**: the episode you're part way through or the next one, one card a show, newest first (see [Films & shows](FILMS-AND-SHOWS.md#continue-watching)). Hold OK on a card for **Remove from Continue watching** or **Drop show**.
 - **Recently added**: what's new on your servers.
 - **Upcoming episodes**: episodes on their way for your shows.
 - A row shows only when it has something in it.
+- **App channels** (0.32.1 and later): rows other apps offer for TV home screens (SmartTube's Subscriptions, Plex, YouTube and others). Switch each on in **Customise → Home screen → App channels**; Android asks once whether Previewarr may see them. OK on a card opens it in that app.
 - **A row for each streaming service**: press **Left** on its first title and the service's own tile slides in at the start of the row, so you know which service it is; OK on it opens the service.
 
 **OK** on a card opens its title page, the same as in Viewarr. **Back** from the title page comes home.
@@ -160,6 +163,12 @@ Kept from Viewarr: the TV guide's look, the info bars, **Auto-play match** rules
 Left out, because Previewarr has one look of its own: themes, wallpapers and colours (except the TV guide's own colours), the main menu, the news ticker, browsing styles, poster options (rows are always wide), title-page parts and the order of ratings. Settings you can't see keep their defaults.
 
 With a film or channel in the corner, Settings moves it over to the top right and you can see the settings through it. **Hold Back** on Settings stops it.
+
+New in 0.32.1, under **Settings → Home screen**:
+
+- **Screensaver**: the home screen's wallpaper pictures full screen with the clock and the weather, after 5 to 60 minutes with nothing pressed and nothing playing. **Box screensaver** makes it the box's own screensaver too.
+- **Safety lock**: a 4-digit PIN asked for before Settings, the Customise panels or changing the home screen, so children can't change things by accident. Watching is never locked.
+- **Quick settings**: the sliders button at the top right of the home screen opens the box's own settings people use most (network, Bluetooth, sound, display, storage, apps) and All settings.
 
 ## The remote
 

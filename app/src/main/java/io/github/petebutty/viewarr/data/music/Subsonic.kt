@@ -102,7 +102,12 @@ class SubsonicClient @Inject constructor(val http: HttpJson) {
 
     suspend fun call(a: NavidromeAuth, method: String, extra: String = ""): JsonElement? {
         val r = runCatching { http.get(api(a, method, extra)) }.getOrNull() ?: return null
-        return r.body.child("subsonic-response").takeIf { it.str("status") == "ok" }
+        val sr = r.body.child("subsonic-response")
+        // (Error 40/41: the user name or password, said with HTTP 200. The (i) button.)
+        if (sr.str("status") == "failed" && sr.child("error").int("code") in listOf(40, 41))
+            io.github.petebutty.viewarr.data.accounts.AccountAlerts.raise("navidrome", "Music (Navidrome)", "Your music server no longer accepts this TV's user name and password, so Music is empty.")
+        else if (sr.str("status") == "ok") io.github.petebutty.viewarr.data.accounts.AccountAlerts.working("navidrome")
+        return sr.takeIf { it.str("status") == "ok" }
     }
 
     private fun md5(s: String) = MessageDigest.getInstance("MD5").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }

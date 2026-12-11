@@ -159,7 +159,7 @@ object Looks {
     // ---- built in ----
 
     /**
-     * The built-in looks (2026-12-08: "Build a bunch of looks to choose from"): Viewarr as a fresh install, then each a
+     * The built-in looks (2026-12-08: "Build a bunch of themes to choose from"): Viewarr as a fresh install, then each a
      * background, highlight and glass colour with its own info bar style, corners, borders and lettering. Colours by
      * name, so a list growing never moves them. (A font a box hasn't got shows as the standard one.)
      */
@@ -243,7 +243,7 @@ object Looks {
                 put("v", 1); put("kind", "look"); put("name", look.name); put("app", BuildConfig.VERSION_NAME); put("look", look.values)
             }
             val (host, id) = ReportSender.uploadAny(body.toString().toByteArray(), FILE)
-                ?: error("Couldn't upload the look (no internet, or the file hosts are down).")
+                ?: error("Couldn't upload the theme (no internet, or the file hosts are down).")
             "VL${host.mark}-$id"
         }
     }
@@ -253,12 +253,12 @@ object Looks {
     /** The look behind [code]. */
     suspend fun fetch(code: String): Result<Look> = withContext(Dispatchers.IO) {
         runCatching {
-            val m = CODE.find(code.filterNot { it.isWhitespace() }) ?: error("That doesn't look like a look code (they start VL, like VLT-aB12c).")
-            val host = ReportSender.HOSTS.firstOrNull { it.mark.equals(m.groupValues[1][0], ignoreCase = true) } ?: error("That doesn't look like a look code.")
-            val text = SettingsShare.get(host.file(m.groupValues[2], FILE), host.post) ?: error("No look found for that code. Codes last 3 days: the community gallery keeps looks for good.")
-            val body = parse(text) ?: error("That code isn't a Viewarr look.")
-            if ((body["kind"] as? JsonPrimitive)?.contentOrNull != "look") error("That code isn't a Viewarr look.")
-            Look((body["name"] as? JsonPrimitive)?.contentOrNull ?: "Shared look", body["look"] as? JsonObject ?: error("That code isn't a Viewarr look."))
+            val m = CODE.find(code.filterNot { it.isWhitespace() }) ?: error("That doesn't look like a theme code (they start VL, like VLT-aB12c).")
+            val host = ReportSender.HOSTS.firstOrNull { it.mark.equals(m.groupValues[1][0], ignoreCase = true) } ?: error("That doesn't look like a theme code.")
+            val text = SettingsShare.get(host.file(m.groupValues[2], FILE), host.post) ?: error("No theme found for that code. Codes last 3 days: the community gallery keeps themes for good.")
+            val body = parse(text) ?: error("That code isn't a Viewarr theme.")
+            if ((body["kind"] as? JsonPrimitive)?.contentOrNull != "look") error("That code isn't a Viewarr theme.")
+            Look((body["name"] as? JsonPrimitive)?.contentOrNull ?: "Shared theme", body["look"] as? JsonObject ?: error("That code isn't a Viewarr theme."))
         }
     }
 
@@ -267,8 +267,8 @@ object Looks {
     /** The approved looks: [{name, by, about, look}] in looks/index.json. */
     suspend fun community(): Result<List<Look>> = withContext(Dispatchers.IO) {
         runCatching {
-            val text = SettingsShare.get(GALLERY) ?: error("Couldn't reach the community looks.")
-            val list = (parse(text)?.get("looks") as? JsonArray) ?: error("Couldn't read the community looks.")
+            val text = SettingsShare.get(GALLERY) ?: error("Couldn't reach the community themes.")
+            val list = (parse(text)?.get("looks") as? JsonArray) ?: error("Couldn't read the community themes.")
             list.mapNotNull { e ->
                 val o = e as? JsonObject ?: return@mapNotNull null
                 fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull.orEmpty()

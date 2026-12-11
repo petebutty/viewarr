@@ -68,8 +68,8 @@ object LooksCloud {
     suspend fun gallery(popular: Boolean): Result<List<Entry>> = withContext(Dispatchers.IO) {
         runCatching {
             val (code, body) = call("gallery" + if (popular) "?sort=popular" else "")
-            if (code != 200) error("Couldn't reach the community looks.")
-            (parse(body)?.get("looks") as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::entry) } ?: error("Couldn't read the community looks.")
+            if (code != 200) error("Couldn't reach the community themes.")
+            (parse(body)?.get("looks") as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::entry) } ?: error("Couldn't read the community themes.")
         }
     }
 
@@ -77,9 +77,9 @@ object LooksCloud {
     suspend fun look(id: String, code: Boolean = false): Result<Pair<Entry, JsonObject>> = withContext(Dispatchers.IO) {
         runCatching {
             val (status, body) = call((if (code) "code/" else "look/") + id)
-            val o = parse(body) ?: error("Couldn't load that look.")
-            if (status != 200) error(error(body, "Couldn't load that look."))
-            entry(o) to (o["look"] as? JsonObject ?: error("That look is empty."))
+            val o = parse(body) ?: error("Couldn't load that theme.")
+            if (status != 200) error(error(body, "Couldn't load that theme."))
+            entry(o) to (o["look"] as? JsonObject ?: error("That theme is empty."))
         }
     }
 
@@ -115,8 +115,8 @@ object LooksCloud {
             }
             out.write("--$edge--\r\n".toByteArray())
             val (code, body) = call(if (everyone) "submit" else "code", context, out.toByteArray(), "multipart/form-data; boundary=$edge")
-            if (code != 200) error(error(body, "Couldn't send the look (no internet?)."))
-            parse(body)?.s("id")?.ifBlank { null } ?: error("Couldn't send the look.")
+            if (code != 200) error(error(body, "Couldn't send the theme (no internet?)."))
+            parse(body)?.s("id")?.ifBlank { null } ?: error("Couldn't send the theme.")
         }
     }
 

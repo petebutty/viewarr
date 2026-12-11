@@ -27,6 +27,8 @@ class MainActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         // What the remote sent, in the log (a report shows it): before anything here drops or changes a press.
         io.github.petebutty.viewarr.ui.common.KeyLog.note(event)
+        // (Any button: the screensaver's idle time starts again. Screensaver.kt.)
+        if (BuildConfig.LAUNCHER) io.github.petebutty.viewarr.ui.launcher.Screensaver.poke()
         // A shared look's screenshots being taken (LookShots): the app is showing its screens by itself, presses wait.
         if (io.github.petebutty.viewarr.ui.settings.LookShots.capturing) return true
         // A stuttering remote's extra presses (KeyBounce), when that's switched on: dropped before anything sees them.
@@ -94,7 +96,7 @@ class MainActivity : ComponentActivity() {
         io.github.petebutty.viewarr.ui.common.RemoteTouch.send = { dispatchKeyEvent(it) }
         io.github.petebutty.viewarr.ui.common.TouchScreen.measure(this)
         // (Only a fresh start: Android hands a restored app its original link again, which replayed it on every restart.)
-        if (savedInstanceState == null) { DeepLink.handle(intent?.data); voiceRequest(intent) }
+        if (savedInstanceState == null) { DeepLink.handle(intent?.data); voiceRequest(intent); fromAccessibility(intent) }
         // (Previewarr: Live TV's own colours while it's on screen.)
         lifecycleScope.launch {
             kotlinx.coroutines.flow.combine(themeStore.palette, androidx.compose.runtime.snapshotFlow { io.github.petebutty.viewarr.ui.launcher.LauncherLook.liveUp }) { p, live ->
@@ -170,8 +172,16 @@ class MainActivity : ComponentActivity() {
             io.github.petebutty.viewarr.ui.launcher.Launcher.homeButton()
             return
         }
+        if (fromAccessibility(intent)) return
         DeepLink.handle(intent.data)
         voiceRequest(intent)
+    }
+
+    /** Android's Accessibility → Previewarr → Settings (the HomeButtonSettings alias): Previewarr's Settings. */
+    private fun fromAccessibility(intent: android.content.Intent?): Boolean {
+        if (!BuildConfig.LAUNCHER || intent?.component?.className?.endsWith(".HomeButtonSettings") != true) return false
+        io.github.petebutty.viewarr.ui.launcher.Launcher.openSettings()
+        return true
     }
 
     /**

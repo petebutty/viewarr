@@ -258,7 +258,10 @@ data class WatchTarget(
 )
 
 /** One stream an addon offered for a title. */
-data class StreamOption(val addon: String, val name: String, val description: String, val url: String, val headers: Map<String, String>)
+data class StreamOption(val addon: String, val name: String, val description: String, val url: String, val headers: Map<String, String>,
+    /** The release's file name (the addon's behaviorHints.filename, else a line of its description that is one): shown under
+     *  the summary in Play from, so a wrong match can be told apart (2026-12-10). */
+    val file: String? = null)
 
 data class CastMember(val name: String, val character: String?, val photo: String? = null, val id: Int? = null)
 

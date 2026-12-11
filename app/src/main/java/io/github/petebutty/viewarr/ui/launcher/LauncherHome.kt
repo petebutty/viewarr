@@ -83,11 +83,15 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** A tile in the top row: Live TV, Movies, TV Shows, Library, or a streaming service ([icon]: "svc:<name>"). */
-private data class Tile(val icon: String, val label: String, val about: String, val pin: HomeTiles.Pin? = null, val open: () -> Unit) {
+internal data class Tile(val icon: String, val label: String, val about: String, val pin: HomeTiles.Pin? = null, val open: () -> Unit) {
     /** The background while it's highlighted: a picture of what it opens (LauncherHome sets it). */
     var art: () -> String? = { null }
     /** The films / shows its cinematic cover is made from (Customise home screen → Tile style; LauncherCovers). */
     var items: () -> List<MediaItem> = { emptyList() }
+    /** A folder's tile (TileFolders): the tiles in it. */
+    var members: List<Tile> = emptyList()
+    /** The same tile doing [f] on OK (a folder's tiles close the folder first). */
+    fun withOpen(f: () -> Unit) = copy(open = f).also { it.art = art; it.items = items; it.members = members }
 }
 
 /**
@@ -161,6 +165,10 @@ internal fun LauncherHome() {
     var carrying by remember { mutableStateOf<String?>(null) }
     // Hold OK on a tile: Move or Hide (hidden ones come back in Settings → Home screen tiles).
     var tileMenu by remember { mutableStateOf<Tile?>(null) }
+    // Folders (TileFolders): the one open, the tile being put in one, and a folder being named.
+    var openFolder by remember { mutableStateOf<String?>(null) }
+    var folderFor by remember { mutableStateOf<Tile?>(null) }
+    var naming by remember { mutableStateOf<Pair<Tile?, String?>?>(null) }
     // A title held on (OK held): its options (HomeCardMenu), and whether it's in Play next.
     var cardMenu by remember { mutableStateOf<Pair<MediaItem, Boolean>?>(null) }
     // The rows' own order and the hidden ones (Left at the start of a row: Move up / Move down / Hide).
@@ -251,14 +259,22 @@ internal fun LauncherHome() {
     // (Every tile it could show, for Settings → Home screen tiles; the hidden ones left out here.)
     LaunchedEffect(naturalTiles.map { it.icon }) { HomeTiles.remember(context, naturalTiles.map { it.icon to it.label }) }
     LaunchedEffect(Launcher.home) { hiddenTiles = HomeTiles.hidden(context) }
-    val tiles = listOfNotNull(playingTile) + naturalTiles.filter { it.icon !in hiddenTiles }.sortedBy { t -> tileOrder.indexOf(t.icon).let { if (it < 0) Int.MAX_VALUE else it } }
+    // Folders (TileFolders): their tiles come off the row, and the folder's tile goes on it.
+    val folders = remember(TileFolders.version) { TileFolders.all(context) }
+    val inFolders = folders.flatMap { it.members }.toSet()
+    val folderTiles = folders.mapNotNull { f ->
+        val members = f.members.mapNotNull { m -> naturalTiles.firstOrNull { it.icon == m } }.ifEmpty { return@mapNotNull null }
+        Tile(f.icon, f.name, "${members.joinToString(", ") { it.label }}.") { openFolder = f.id }.also { it.members = members; it.art = { members.firstNotNullOfOrNull { m -> m.art() } } }
+    }
+    val rowTiles = naturalTiles.filter { it.icon !in inFolders } + folderTiles
+    val tiles = listOfNotNull(playingTile) + rowTiles.filter { it.icon !in hiddenTiles }.sortedBy { t -> tileOrder.indexOf(t.icon).let { if (it < 0) Int.MAX_VALUE else it } }
     fun moveTile(icon: String, by: Int) {
         // (From the order as it is now, not as last drawn: a held button's quick repeats lost moves. And within the
         // whole saved order: tiles not showing just now (Music off, a service not loaded) keep their places.)
         fun rank(t: String) = tileOrder.indexOf(t).let { if (it < 0) Int.MAX_VALUE else it }
         // (Only the tiles you can see: next to a hidden one, a press swapped with it and seemed to do nothing.
         // 2026-11-25. Hidden ones keep their saved place in the full order below.)
-        val visible = naturalTiles.map { it.icon }.filter { it !in hiddenTiles }.sortedBy { rank(it) }
+        val visible = rowTiles.map { it.icon }.filter { it !in hiddenTiles }.sortedBy { rank(it) }
         val i = visible.indexOf(icon); val j = i + by
         if (i < 0 || j !in visible.indices) return
         val neighbour = visible[j]
@@ -275,7 +291,7 @@ internal fun LauncherHome() {
             val seen = st.layoutInfo.visibleItemsInfo.firstOrNull { it.key == icon }
             if (seen == null || seen.offset < 0 || seen.offset + seen.size > st.layoutInfo.viewportEndOffset) {
                 // (Its place in the row as drawn: the Now playing tile, when there is one, comes first.)
-                val at = (if (playingTile != null) 1 else 0) + naturalTiles.map { it.icon }.filter { it !in hiddenTiles }.sortedBy { rank(it) }.indexOf(icon).coerceAtLeast(0)
+                val at = (if (playingTile != null) 1 else 0) + rowTiles.map { it.icon }.filter { it !in hiddenTiles }.sortedBy { rank(it) }.indexOf(icon).coerceAtLeast(0)
                 runCatching { st.scrollToItem(at) }
             }
         } }
@@ -519,9 +535,24 @@ internal fun LauncherHome() {
             })
         }
         tileMenu?.let { t ->
-            io.github.petebutty.viewarr.ui.common.OptionsPopup(
+            val folder = folders.firstOrNull { it.icon == t.icon }
+            if (folder != null) io.github.petebutty.viewarr.ui.common.OptionsPopup(
+                title = folder.name,
+                description = "A folder: " + t.members.joinToString(", ") { it.label } + ".",
+                options = listOf(
+                    io.github.petebutty.viewarr.ui.common.PopupOption("Move") { carrying = t.icon; okLetGoAfterMenu = true },
+                    io.github.petebutty.viewarr.ui.common.PopupOption("Rename folder") { naming = null to folder.id },
+                    io.github.petebutty.viewarr.ui.common.PopupOption("Remove folder (its tiles back on the row)") {
+                        TileFolders.remove(context, folder.id)
+                        scope.launch { awaitFrame(); awaitFrame(); runCatching { firstTile.requestFocus() } }
+                    },
+                ),
+                onClose = { tileMenu = null },
+            ) else io.github.petebutty.viewarr.ui.common.OptionsPopup(
                 title = t.label,
                 options = listOf(
+                    // Into a folder (TileFolders): one already made, or a new one.
+                    io.github.petebutty.viewarr.ui.common.PopupOption("Add to folder…") { folderFor = t },
                     io.github.petebutty.viewarr.ui.common.PopupOption("Move") { carrying = t.icon; okLetGoAfterMenu = true },
                     // (A pinned library: Unpin, as on the Library page; the rest hide, and come back in Settings.)
                     io.github.petebutty.viewarr.ui.common.PopupOption(if (t.pin != null) "Unpin" else if (t.icon.startsWith("app:")) "Remove from home screen" else "Hide") {
@@ -539,8 +570,16 @@ internal fun LauncherHome() {
             )
         }
         // Customise home screen (Settings → Appearance → Customise → Home screen): its panel over the home screen.
-        if (io.github.petebutty.viewarr.ui.guide.HomeCustomise.open && Launcher.home && !Launcher.settingsOpen) io.github.petebutty.viewarr.ui.guide.HomeCustomisePanel()
+        if (io.github.petebutty.viewarr.ui.guide.HomeCustomise.open && Launcher.home && !Launcher.settingsOpen)
+            SafetyLock.Gated(onCancel = { io.github.petebutty.viewarr.ui.guide.HomeCustomise.open = false }) { io.github.petebutty.viewarr.ui.guide.HomeCustomisePanel() }
         if (AppTiles.picking && Launcher.home && !Launcher.settingsOpen) AppTiles.Picker()
+        // The (i) button's sign-in problems: Open Settings goes to Accounts & sources.
+        if (Launcher.home && !Launcher.settingsOpen) io.github.petebutty.viewarr.data.accounts.AccountAlerts.Popup {
+            io.github.petebutty.viewarr.ui.settings.SettingsPlace.menu = io.github.petebutty.viewarr.ui.settings.SettingsMap.ACCOUNTS
+            Launcher.settingsOpen = true
+        }
+        HomeExtras(folders, folderTiles, movies, openFolder, { openFolder = null }, folderFor, { folderFor = null }, naming, { naming = it },
+            wallPool.mapNotNull { it.backdrop } + wallExtra.photos.map { it.art }, nothingUp = !liveUp && !vod.active && tileMenu == null && rowMenu == null && cardMenu == null)
         // A row's gear (Left from its first card): hide it, or bring the hidden ones back. (Moving it is the control
         // one more Left along: Up / Down there.)
         rowMenu?.let { (key, title, _) ->
@@ -594,6 +633,8 @@ internal fun LauncherHome() {
         // (The rows in their order, as last laid out: the tiles, then each row's key and name. For the hint under a row
         // and for moving to a row.)
         val rowNames = remember { arrayOf<List<Pair<String, String>>>(emptyList()) }
+        // Other apps' channels (AppChannels): read now and every 10 minutes while home is up.
+        LaunchedEffect(Unit) { while (true) { AppChannels.load(context); kotlinx.coroutines.delay(10 * 60_000L) } }
         val hintHeight = 22.dp
         val focusRow = remember { mutableStateOf("tiles") }
         // (The row moved to fades in as the one left fades out: switched in one go, the row above showed for a frame in
@@ -686,7 +727,7 @@ internal fun LauncherHome() {
                 Column {
                 SlideRow("tiles", tiles, { it.icon }) { i, t, m ->
                     val fk = focusKey("tiles", t.icon)
-                    TileCard(t, movies, lifted = carrying == t.icon, onLongClick = { if (t.icon != "playing") tileMenu = t }, modifier = m.then(if (i == 0) Modifier.focusRequester(firstTile) else Modifier)
+                    TileCard(t, movies, lifted = carrying == t.icon, onLongClick = { if (t.icon != "playing") SafetyLock.guard { tileMenu = t } }, modifier = m.then(if (i == 0) Modifier.focusRequester(firstTile) else Modifier)
                         .focusRequester(requesters.getOrPut(fk) { FocusRequester() })
                         .onFocusChanged { if (it.isFocused) { featuredState.value = null; featuredTileState.value = t; Launcher.lastFocus = fk } })
                 }
@@ -713,7 +754,7 @@ internal fun LauncherHome() {
                         SlideRow(key, listOf<Any>(RowControl.Move, RowControl.Gear) + listOfNotNull<Any>(lead) + items,
                             { when (it) { is RowControl -> "ctl-" + it.name; is Tile -> "lead"; else -> (it as MediaItem).key } }, start = 2) { _, entry, m ->
                             if (entry is RowControl) {
-                                RowControlCard(entry, key, m, onGear = { rowMenu = Triple(key, title, rowsShown) }, onMove = { by -> moveRow(key, by) })
+                                RowControlCard(entry, key, m, onGear = { SafetyLock.guard { rowMenu = Triple(key, title, rowsShown) } }, onMove = { by -> SafetyLock.guard { moveRow(key, by) } })
                                 return@SlideRow
                             }
                             if (entry is Tile) {
@@ -724,9 +765,12 @@ internal fun LauncherHome() {
                             }
                             val item = entry as MediaItem
                             val fk = focusKey(key, item.key)
+                            // (A card from an app's channel: OK opens it in that app; it isn't a film or show of ours to feature.)
+                            val fromApp = item.origin == AppChannels.ORIGIN
                             TitleCard(item, key, if (item.type == MediaType.Show) shows else movies, m.focusRequester(requesters.getOrPut(fk) { FocusRequester() })
-                                .onFocusChanged { if (it.isFocused) { featuredState.value = item; featuredTileState.value = null; Launcher.lastFocus = fk } },
-                                onLongClick = { cardMenu = item to (key == "next") }) {
+                                .onFocusChanged { if (it.isFocused) { featuredState.value = if (fromApp) null else item; featuredTileState.value = null; Launcher.lastFocus = fk } },
+                                onLongClick = if (fromApp) null else ({ cardMenu = item to (key == "next") })) {
+                                if (fromApp) { AppChannels.open(context, item); return@TitleCard }
                                 // (The title opened first, on the view model Viewarr's screens use, so its page is what
                                 // they show at once; Back from it comes home.)
                                 val show = item.type == MediaType.Show
@@ -755,6 +799,8 @@ internal fun LauncherHome() {
                 }
                 specs += RowSpec("svc-$name", name, items, lead)
             }
+            // Apps' channels switched on in Customise home screen → App channels.
+            AppChannels.rows(context).forEach { (ch, items) -> specs += RowSpec(ch.rowKey, ch.title, items, null) }
             val placed = rowOrder.withIndex().associate { it.value to it.index }
             val shownRows = specs.filter { it.items.isNotEmpty() && it.key !in hiddenRows }
                 .withIndex().sortedWith(compareBy({ placed[it.value.key] ?: Int.MAX_VALUE }, { it.index })).map { it.value }
@@ -844,6 +890,9 @@ private fun <T> SlideRow(rowKey: String, items: List<T>, key: (T) -> Any, start:
                 card(i, it, Modifier.then(slide.itemOnScreen(i)).then(if (i == start) Modifier.focusRequester(firstCard) else Modifier)
                     .onFocusChanged { f -> if (f.isFocused) { slide.focused = i; focusedKey[0] = key(it) } })
             }
+            // (Blank room after the last card, so a short row can still rest on [start] with its controls off the left
+            // edge: with only two cards the row couldn't scroll that far, and the gear and arrows always showed. 2026-12-11.)
+            if (start > 0) item(key = "end-room") { Spacer(Modifier.fillParentMaxWidth()) }
         }
     }
 }
@@ -997,11 +1046,16 @@ private fun TopCorner(modifier: Modifier) {
         RoundIcon(AppIcons.Mic) { VoiceBar.ask() }
         RoundIcon(AppIcons.Search) { Launcher.openSearch() }
         RoundIcon(AppIcons.Settings) { Launcher.settingsOpen = true }
+        // (i): a sign-in that stopped working (AccountAlerts), in amber, until it's acknowledged or works again.
+        if (io.github.petebutty.viewarr.data.accounts.AccountAlerts.active.isNotEmpty())
+            RoundIcon(AppIcons.Info, tint = Color(0xFFFFB300)) { io.github.petebutty.viewarr.data.accounts.AccountAlerts.open = true }
         // (The box's own Android settings, as a launcher has: Wi-Fi, display, sound, apps. Only with Previewarr as the
         // launcher (Home button service on): used as an app, the home screen is as it was. Looked at again on coming back.)
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val asLauncher = remember(Launcher.home, Launcher.settingsOpen) { Launcher.isHome(ctx) }
-        if (asLauncher) RoundIcon(AppIcons.Tune) { Launcher.openAndroidSettings(ctx) }
+        // (Quick settings, 2026-12-11: the box's settings people go to most, and All settings. Shown always.)
+        @Suppress("UNUSED_VARIABLE") val unused = asLauncher
+        RoundIcon(AppIcons.Tune) { QuickSettings.open = true }
         // (The weather beside the clock: Customise home screen → Temperature by the clock.)
         val w = HomeLook.now
         // (The temperature and clock on a dark pill of their own, readable on any wallpaper.)
@@ -1022,19 +1076,19 @@ private fun TopCorner(modifier: Modifier) {
 }
 
 @Composable
-private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color? = null, onClick: () -> Unit) {
     // (A dark round behind each, as behind the clock: a faint white one was lost on bright wallpapers. 2026-12-09.)
     // (Highlighted: filled white with a dark icon, and a little bigger: the glow alone was lost on bright wallpapers.)
     var lit by remember { mutableStateOf(false) }
     FocusCard(onClick = onClick, modifier = Modifier.size(36.dp).onFocusChanged { lit = it.isFocused }, shape = RoundedCornerShape(50),
         containerColor = Color.Black.copy(alpha = 0.45f), focusedContainerColor = Color.White, focusedScale = 1.18f, smoothScale = true) {
-        androidx.compose.material3.Icon(icon, null, tint = if (lit) Color.Black else AppColors.TextPrimary, modifier = Modifier.align(Alignment.Center).size(18.dp))
+        androidx.compose.material3.Icon(icon, null, tint = if (lit) Color.Black else tint ?: AppColors.TextPrimary, modifier = Modifier.align(Alignment.Center).size(18.dp))
     }
 }
 
 /** A launcher tile: its icon (a service's own logo) and name on a tinted card. */
 @Composable
-private fun TileCard(t: Tile, vm: MediaViewModel, lifted: Boolean, onLongClick: () -> Unit, modifier: Modifier) {
+internal fun TileCard(t: Tile, vm: MediaViewModel, lifted: Boolean, onLongClick: () -> Unit, modifier: Modifier) {
     // (The highlight: the rotating glow ring every card has, FocusCard / GlowHighlight.)
     var lit by remember { mutableStateOf(false) }
     Box {
@@ -1042,11 +1096,25 @@ private fun TileCard(t: Tile, vm: MediaViewModel, lifted: Boolean, onLongClick: 
     Box(Modifier.graphicsLayer { translationY = if (lifted) -10.dp.toPx() else 0f }) {
     FocusCard(onClick = t.open, onLongClick = onLongClick, modifier = modifier.width(156.dp * HomeTiles.scale("tiles")).height(88.dp * HomeTiles.scale("tiles")).onFocusChanged { lit = it.isFocused }, shape = RoundedCornerShape(12.dp),
         containerColor = AppColors.Panel, focusedScale = AppColors.palette.posterZoom) {
+        TileFace(t, vm, lit)
+    }
+    if (lifted) {
+        Text("‹", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = AppColors.TextPrimary, modifier = Modifier.align(Alignment.CenterStart).offset(x = (-16).dp))
+        Text("›", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = AppColors.TextPrimary, modifier = Modifier.align(Alignment.CenterEnd).offset(x = 16.dp))
+    }
+    }
+    }
+}
+
+/** What a tile shows ([small]: in a folder's tile, its name left off). */
+@Composable
+internal fun TileFace(t: Tile, vm: MediaViewModel, lit: Boolean, small: Boolean = false) {
         @Composable fun iconAndName(iconSize: androidx.compose.ui.unit.Dp) =
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
-                MenuIcons.Entry(t.icon, vm, size = iconSize, tint = AppColors.TextPrimary)
-                Text(t.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                MenuIcons.Entry(t.icon, vm, size = if (small) iconSize * 0.6f else iconSize, tint = AppColors.TextPrimary)
+                if (!small) Text(t.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        if (t.icon.startsWith("folder:")) { FolderFace(t.label, t.members, vm); return }
         // A streaming service: its own colours and wordmark filling the tile (LauncherBrands); else its app icon, big.
         // (A cover style on (Customise home screen → Tile style): the services and apps get it too, in their own colour.)
         if (LauncherCovers.style > 0 && t.icon.startsWith("svc:"))
@@ -1058,13 +1126,6 @@ private fun TileCard(t: Tile, vm: MediaViewModel, lifted: Boolean, onLongClick: 
         else if (t.pin != null) PinnedLibraryFace(t.pin)
         else if (t.icon.startsWith("app:")) AppTiles.Face(t.icon.removePrefix("app:"), t.label)
         else LauncherTiles.Face(t.icon, t.label, t.items, t.art, lit) { iconAndName(28.dp) }
-    }
-    if (lifted) {
-        Text("‹", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = AppColors.TextPrimary, modifier = Modifier.align(Alignment.CenterStart).offset(x = (-16).dp))
-        Text("›", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = AppColors.TextPrimary, modifier = Modifier.align(Alignment.CenterEnd).offset(x = 16.dp))
-    }
-    }
-    }
 }
 
 /** A pinned library: the face it has on the Library page (LibraryTiles), its picture and count as looked up there. */

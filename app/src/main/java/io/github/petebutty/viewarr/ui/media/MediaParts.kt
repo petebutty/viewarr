@@ -150,12 +150,15 @@ internal fun notOutYet(ui: DetailUi, next: Triple<Int, Int, Boolean>?): java.tim
     next?.takeUnless { n -> (n.first to n.second).let { k -> k in ui.plexEpisodes || k in ui.serverEpisodes || k in ui.localEpisodes || k in ui.providerEpisodes } }
     ?.let { n -> ui.episodes?.takeIf { ui.season == n.first }?.firstOrNull { it.number == n.second }?.airDate }
         ?.let { runCatching { java.time.LocalDate.parse(it.take(10)) }.getOrNull() }
-        ?.takeIf { it.isAfter(java.time.LocalDate.now()) }
+        // (Today counts too, 2026-12-10: TMDB's air date is the US one, and a US evening release is the next morning
+        // here; an episode dated today that none of your sources has yet isn't out to watch.)
+        ?.takeIf { !it.isBefore(java.time.LocalDate.now()) }
 
 /** When an unreleased episode comes out: "tomorrow", a weekday this week, else the date. */
 internal fun outWhen(upDate: java.time.LocalDate): String {
     val today = java.time.LocalDate.now()
     return when {
+        !upDate.isAfter(today) -> "today"
         upDate == today.plusDays(1) -> "tomorrow"
         upDate.isBefore(today.plusDays(7)) -> upDate.format(java.time.format.DateTimeFormatter.ofPattern("EEEE", java.util.Locale.UK))
         else -> upDate.format(Dates.day)
@@ -574,7 +577,7 @@ internal fun AddonStreamItems(hasAddons: Boolean, streams: List<StreamOption>?, 
         else -> streams.take(25).forEach { s ->
             MenuItem(
                 // (Addons' own names run to several lines of emoji: a short summary, and where it comes from.)
-                text = StreamLabel.summary(s), selected = false, trailing = StreamLabel.from(s),
+                text = StreamLabel.summary(s), selected = false, trailing = StreamLabel.from(s), detail = s.file,
                 onClick = { onPick(s) }, modifier = mod(),
             )
         }

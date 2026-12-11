@@ -179,8 +179,9 @@ object HomeCustomise {
     var open by mutableStateOf(false)
     /** Your town is being typed (the Weather group's Your town row). */
     var askTown by mutableStateOf(false)
-    private val groups = listOf("Links/Home layout/", "Links/Home sizes/", "Links/Home wallpaper/", "Links/Home weather/")
-    internal val rows = listOf("Layout" to listOf(groups[0] + "*"), "Sizes" to listOf(groups[1] + "*"), "Wallpaper" to listOf(groups[2] + "*"), "Weather" to listOf(groups[3] + "*"))
+    private val groups = listOf("Links/Home layout/", "Links/Home sizes/", "Links/Home wallpaper/", "Links/Home weather/", "Links/Home channels/")
+    internal val rows = listOf("Layout" to listOf(groups[0] + "*"), "Sizes" to listOf(groups[1] + "*"), "Wallpaper" to listOf(groups[2] + "*"), "Weather" to listOf(groups[3] + "*"),
+        "App channels" to listOf(groups[4] + "*"))
     fun owns(key: String) = groups.any { key.startsWith(it) }
 }
 

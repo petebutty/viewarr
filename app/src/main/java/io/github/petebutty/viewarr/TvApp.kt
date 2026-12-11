@@ -19,6 +19,8 @@ class TvApp : Application(), ImageLoaderFactory {
         // Settings → Appearance → Looks → Night look: on and off by the clock.
         io.github.petebutty.viewarr.data.settings.Looks.start(this)
         io.github.petebutty.viewarr.ui.media.ContinueRemoved.init(this)
+        // Sign-ins that stopped working (the (i) button on the home screen), kept across restarts.
+        io.github.petebutty.viewarr.data.accounts.AccountAlerts.init(this)
         // The TV guide kept fresh while the app is closed (early in the morning, or when it's over a day old).
         io.github.petebutty.viewarr.data.repository.GuideRefreshJob.schedule(this)
         // Old update downloads off the box (StorageBudget).

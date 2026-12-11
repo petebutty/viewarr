@@ -561,6 +561,8 @@ object UiOpts {
     const val HOME_WALL_TOP = "home_wall_top"
     const val HOME_WALL_GENRE = "home_wall_genre"
     const val HOME_WALL_OWN = "home_wall_own"
+    /** Search: a YouTube row and More on YouTube / Search in … (YouTubeSearch). On / Off. */
+    const val SEARCH_YOUTUBE = "search_youtube"
     /** The weather over the home screen's wallpaper: off, subtle or full; and the temperature beside the clock. */
     const val WEATHER = "weather"
     const val WEATHER_TEMP = "weather_temp"
@@ -775,6 +777,7 @@ object UiOpts {
         HOME_WALL_TOP to listOf("On", "Off"),
         HOME_WALL_GENRE to listOf("Off") + io.github.petebutty.viewarr.ui.launcher.WallSources.GENRES.map { it.first },
         HOME_WALL_OWN to listOf("On", "Off"),
+        SEARCH_YOUTUBE to listOf("On", "Off"),
         WEATHER to listOf("Off", "Subtle", "Full"),
         WEATHER_TEMP to listOf("On", "Off"),
         REMIND_LEAD to listOf("When it starts", "2 minutes before", "5 minutes before", "10 minutes before", "15 minutes before"),

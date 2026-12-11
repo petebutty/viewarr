@@ -1,7 +1,8 @@
 # Shown once, the first time a new version opens (not on a fresh install). Lines starting with "- " are the points;
 # the first other line is the heading.
-# hand-written for 0.32.0
-Viewarr 0.32.0: Community looks, and smoother picture-in-picture.
-- Community looks (Settings → Appearance → Looks): try looks others have shared, or share yours
-- Live TV and films grow out of the small picture without black edges
-- Back from the TV guide no longer flashes black
+# hand-written for 0.32.1
+Viewarr 0.32.1: live TV carries on through stream breaks, and a warning when a sign-in stops working.
+- Live TV no longer freezes for seconds when a provider's stream jumps in time
+- An (i) button beside Settings in the menu when a sign-in stops working (Trakt, Plex, Dispatcharr…)
+- Dispatcharr plugins: settings grouped under each feature's switch
+- File names on addon links; Watch now on upcoming games; Looks are now Themes

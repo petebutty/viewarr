@@ -62,7 +62,7 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * Community looks (2026-12-10): the gallery (every approved look, with its screenshots), a look's screenshots full
- * screen, trying a look ("Keep this look?", back by itself after 20 seconds), and sharing yours with everyone (named,
+ * screen, trying a look ("Keep this theme?", back by itself after 20 seconds), and sharing yours with everyone (named,
  * screenshots taken by the app and checked by you, then it waits for approval).
  */
 object LooksCommunity {
@@ -73,6 +73,8 @@ object LooksCommunity {
     var note by mutableStateOf<String?>(null)
     /** The look whose screenshots are up. */
     var viewing by mutableStateOf<LooksCloud.Entry?>(null)
+    /** The gallery is coming back from a theme's screenshots (so it isn't fetched again). */
+    var fromViewer = false
 
     /** A look on, being tried: what was here before it ([before]), to go back to. */
     class Trial(val name: String, val by: String, val values: JsonObject, val before: JsonObject, val withHome: Boolean, val id: String?)
@@ -98,7 +100,7 @@ object LooksCommunity {
         LooksUi.scope.launch { LooksCloud.gallery(popular).fold({ list = it }, { note = it.message }) }
     }
 
-    /** Puts [values] on to try: your setup kept first (for Back to my own setup), then "Keep this look?". */
+    /** Puts [values] on to try: your setup kept first (for Back to my own setup), then "Keep this theme?". */
     fun tryLook(context: android.content.Context, name: String, by: String, values: JsonObject, withHome: Boolean, id: String?) {
         LooksUi.scope.launch {
             LooksFull.keepOwn(context)
@@ -129,36 +131,41 @@ fun CommunityHost() {
 
 @Composable
 private fun Gallery() {
-    LaunchedEffect(Unit) { if (LooksCommunity.list == null) LooksCommunity.load(LooksCommunity.popular) }
-    BackHandler { LooksCommunity.open = false }
+    // Fetched again every time it opens (the server's list is at most 5 minutes old): kept from the first open, a theme
+    // approved since never showed until the app restarted (2026-12-10). Coming back from a theme's screenshots isn't
+    // a new open: the gallery stays as it was.
+    LaunchedEffect(Unit) { if (LooksCommunity.list == null || !LooksCommunity.fromViewer) LooksCommunity.load(LooksCommunity.popular); LooksCommunity.fromViewer = false }
     val first = remember { FocusRequester() }
-    Box(Modifier.fillMaxSize().background(Color(0xF20B0D14))) {
+    // Its own window (ViewarrPopup), like the other pop-ups: drawn in the main window, the Settings page behind kept the
+    // remote (2026-12-10). Back closes it.
+    io.github.petebutty.viewarr.ui.common.ViewarrPopup(onClose = { LooksCommunity.open = false }) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF0B0D14))) { // (solid: the Settings page showed through)
         Column(Modifier.fillMaxSize().padding(start = 48.dp, end = 48.dp, top = 28.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Community looks", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("Community themes", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Spacer(Modifier.width(24.dp))
                 listOf(false to "Newest", true to "Popular").forEach { (pop, label) ->
                     MenuItem(text = label, selected = LooksCommunity.popular == pop, compact = true, modifier = Modifier.width(130.dp)
                         .then(if (!pop) Modifier.focusRequester(first) else Modifier), onClick = { LooksCommunity.load(pop) })
                 }
             }
-            Text("Looks other people made and shared. OK: see its screenshots and try it. Your own setup is kept: Settings → Appearance → Looks → Back to my own setup.",
+            Text("Themes other people made and shared. OK: see its screenshots and try it. Your own setup is kept: Settings → Appearance → Themes → Back to my own setup.",
                 fontSize = 13.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
             val list = LooksCommunity.list
             when {
                 list == null -> Text(LooksCommunity.note ?: "Loading…", fontSize = 16.sp, color = AppColors.TextSecondary)
-                list.isEmpty() -> Text("No looks shared yet: be the first (Looks → Share with everyone).", fontSize = 16.sp, color = AppColors.TextSecondary)
-                else -> LazyVerticalGrid(GridCells.Fixed(4), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                list.isEmpty() -> Text("No themes shared yet: be the first (Themes → Share with everyone).", fontSize = 16.sp, color = AppColors.TextSecondary)
+                else -> LazyVerticalGrid(GridCells.Fixed(6), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 6.dp, bottom = 24.dp)) { // (6 across: 4 was too big)
                     itemsIndexed(list, key = { _, e -> e.id }) { _, e ->
                         Column {
                             FocusCard(onClick = { LooksCommunity.viewing = e }, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = RoundedCornerShape(10.dp)) {
                                 if (e.pics > 0) AsyncImage(e.pic(0), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                 else Box(Modifier.fillMaxSize().background(AppColors.Panel))
                             }
-                            Text(e.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                            Text(e.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                             Text(listOfNotNull(e.by.ifBlank { null }?.let { "by $it" }, if (e.app == "previewarr") "Previewarr" else "Viewarr",
                                 if (e.hasHome) "with home layout" else null, if (e.used > 0) "${e.used} using it" else null).joinToString(" · "),
-                                fontSize = 12.sp, color = AppColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                fontSize = 11.sp, color = AppColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -166,6 +173,7 @@ private fun Gallery() {
         }
     }
     LaunchedEffect(Unit) { awaitFrame(); runCatching { first.requestFocus() } }
+    }
 }
 
 /** A look's screenshots full screen (Left / Right), then Try it. */
@@ -176,9 +184,10 @@ private fun Viewer(e: LooksCloud.Entry) {
     var values by remember(e.id) { mutableStateOf<JsonObject?>(null) }
     var problem by remember(e.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(e.id) { LooksCloud.look(e.id).fold({ values = it.second }, { problem = it.message }) }
-    BackHandler { LooksCommunity.viewing = null }
     val first = remember { FocusRequester() }
     val pics = e.pics.coerceAtLeast(0)
+    // Its own window too (see Gallery). Back goes back to the gallery.
+    io.github.petebutty.viewarr.ui.common.ViewarrPopup(onClose = { LooksCommunity.fromViewer = true; LooksCommunity.viewing = null }) {
     Box(Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent { k ->
         if (k.type != KeyEventType.KeyDown || pics < 2) return@onPreviewKeyEvent false
         when (k.key) {
@@ -201,20 +210,21 @@ private fun Viewer(e: LooksCloud.Entry) {
             }
             Column(Modifier.width(300.dp)) {
                 val v = values
-                MenuItem(text = if (e.hasHome) "Try the whole look" else "Try it", selected = false, compact = true, modifier = Modifier.focusRequester(first), onClick = {
+                MenuItem(text = if (e.hasHome) "Try the whole theme" else "Try it", selected = false, compact = true, modifier = Modifier.focusRequester(first), onClick = {
                     if (v != null) { LooksCommunity.viewing = null; LooksCommunity.open = false; LooksCommunity.tryLook(context, e.name, e.by, v, e.hasHome, e.id) }
                 })
                 if (e.hasHome) MenuItem(text = "Try just its style", selected = false, compact = true, onClick = {
                     if (v != null) { LooksCommunity.viewing = null; LooksCommunity.open = false; LooksCommunity.tryLook(context, e.name, e.by, v, false, e.id) }
                 })
-                MenuItem(text = "Back", selected = false, compact = true, onClick = { LooksCommunity.viewing = null })
+                MenuItem(text = "Back", selected = false, compact = true, onClick = { LooksCommunity.fromViewer = true; LooksCommunity.viewing = null })
             }
         }
     }
     LaunchedEffect(Unit) { awaitFrame(); runCatching { first.requestFocus() } }
+    }
 }
 
-/** "Keep this look?": Keep, Keep and save, or Go back; back by itself after 20 seconds. */
+/** "Keep this theme?": Keep, Keep and save, or Go back; back by itself after 20 seconds. */
 @Composable
 private fun TrialBox(t: LooksCommunity.Trial) {
     val context = LocalContext.current
@@ -233,16 +243,16 @@ private fun TrialBox(t: LooksCommunity.Trial) {
     LaunchedEffect(Unit) { awaitFrame(); runCatching { first.requestFocus() } }
     PopupPanel(onClose = { goBack() }, width = Tokens.PopupStandard) {
         PopupTitle("Keep ${t.name}?", t.by.ifBlank { null }?.let { "By $it" })
-        Text("It's on now, behind this box. Going back by itself in $left s. (Your own setup is always one press away: Looks → Back to my own setup.)",
+        Text("It's on now, behind this box. Going back by itself in $left s. (Your own setup is always one press away: Themes → Back to my own setup.)",
             fontSize = 14.sp, color = AppColors.TextSecondary)
         Spacer(Modifier.height(12.dp))
         MenuItem(text = "Keep it", selected = false, compact = true, modifier = Modifier.focusRequester(first), onClick = { keep() })
-        MenuItem(text = "Keep it and save to my looks", selected = false, compact = true, onClick = {
+        MenuItem(text = "Keep it and save to my themes", selected = false, compact = true, onClick = {
             keep()
             LooksUi.scope.launch {
                 Looks.save(context, Looks.Look(t.name, LooksFull.styleOf(t.values), by = t.by))
                 LooksUi.saved = Looks.saved(context)
-                Toast.makeText(context, "Saved to your looks", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Saved to your themes", Toast.LENGTH_SHORT).show()
             }
         })
         MenuItem(text = "Go back", selected = false, compact = true, onClick = { goBack() })
@@ -256,10 +266,10 @@ private fun ShareSteps(s: LooksCommunity.Share) {
     val close = { LooksCommunity.share = null }
     when (s) {
         LooksCommunity.Share.Name -> io.github.petebutty.viewarr.ui.report.TextEntryDialog(
-            title = "Share with everyone", subtitle = "A name for your look, like Cinema Night or Clean Blue.", placeholder = "Name", initial = "", optional = false,
+            title = "Share with everyone", subtitle = "A name for your theme, like Cinema Night or Clean Blue.", placeholder = "Name", initial = "", optional = false,
             onDone = { n -> LooksCommunity.share = if (n.isBlank()) null else LooksCommunity.Share.By(n.trim().take(40)) }, onClose = close)
         is LooksCommunity.Share.By -> io.github.petebutty.viewarr.ui.report.TextEntryDialog(
-            title = "Your name (optional)", subtitle = "Shown as \"by …\" under the look. Leave it empty to stay anonymous.", placeholder = "Name", initial = "", optional = true,
+            title = "Your name (optional)", subtitle = "Shown as \"by …\" under the theme. Leave it empty to stay anonymous.", placeholder = "Name", initial = "", optional = true,
             onDone = { b -> LooksCommunity.share = LooksCommunity.Share.Parts(s.name, b.trim().take(30)) }, onClose = close)
         is LooksCommunity.Share.Parts -> Choose("What to share", "Style: colours, font, glass, the layout of cards, rows, the guide and info bars, the tile style. " +
             "Home layout as well: your home screen's tiles, apps and rows, their order and sizes, the icon pack and the Films / Shows rows (no addresses, accounts or library names).",
@@ -268,7 +278,7 @@ private fun ShareSteps(s: LooksCommunity.Share) {
             if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled)
                 "The app now shows your home screen, Films, Shows and the TV guide for a few seconds each and takes a picture of each, " +
                     "with made-up channel names and nothing personal (no Continue watching, no library names). About 15 seconds: please don't press anything."
-            else "Your look goes without screenshots from here.",
+            else "Your theme goes without screenshots from here.",
             listOf(if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled) "Start" else "Next"), close) {
             LooksCommunity.share = LooksCommunity.Share.Taking(s.name)
             LooksUi.scope.launch {
@@ -279,7 +289,7 @@ private fun ShareSteps(s: LooksCommunity.Share) {
         is LooksCommunity.Share.Taking -> Unit // (the screenshots are being taken: nothing over them)
         is LooksCommunity.Share.Check -> Check(s, close)
         is LooksCommunity.Share.Sending -> Info("Sending ${s.name}…", "A moment.", close)
-        is LooksCommunity.Share.Done -> Info("${s.name} is sent", "It's waiting for approval, then everyone can find it in Community looks. Looks → My shared looks shows how it's getting on.", close)
+        is LooksCommunity.Share.Done -> Info("${s.name} is sent", "It's waiting for approval, then everyone can find it in Community themes. Themes → My shared themes shows how it's getting on.", close)
         is LooksCommunity.Share.Failed -> Info("Couldn't share it", s.message, close)
     }
 }
@@ -299,7 +309,7 @@ private fun Check(s: LooksCommunity.Share.Check, close: () -> Unit) {
             if (bitmaps.isEmpty()) Text("No screenshots: it'll go without.", fontSize = 14.sp, color = AppColors.TextSecondary)
         }
         Spacer(Modifier.height(12.dp))
-        MenuItem(text = "Send to Community looks", selected = false, compact = true, modifier = Modifier.focusRequester(first), onClick = {
+        MenuItem(text = "Send to Community themes", selected = false, compact = true, modifier = Modifier.focusRequester(first), onClick = {
             LooksCommunity.share = LooksCommunity.Share.Sending(s.name)
             LooksUi.scope.launch {
                 val look = LooksFull.snapshot(context, s.withHome)

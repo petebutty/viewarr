@@ -213,6 +213,14 @@ class SetupViewModel @Inject constructor(
                 SetupItem.Mdblist -> store.update { it.copy(mdblistKey = null) }
                 SetupItem.Navidrome -> { MusicPlayer.stop(); store.update { it.copy(navidrome = null, musicEnabled = false) } }
             }
+            // (Removed: its sign-in problem, if any, goes from the (i) button too.)
+            val prefix = when (item) {
+                SetupItem.LiveTv -> "dispatcharr"; SetupItem.Tmdb -> "tmdb"; SetupItem.Trakt -> "trakt"; SetupItem.Plex -> "plex"
+                SetupItem.Jellyfin -> "jellyfin"; SetupItem.Emby -> "emby"; SetupItem.Seerr -> "seerr"; SetupItem.Mdblist -> "mdblist"
+                SetupItem.Navidrome -> "navidrome"; else -> null
+            }
+            prefix?.let { io.github.petebutty.viewarr.data.accounts.AccountAlerts.workingAll(it) }
+            if (item == SetupItem.LiveTv) io.github.petebutty.viewarr.data.accounts.AccountAlerts.workingAll("iptv")
         }
     }
 

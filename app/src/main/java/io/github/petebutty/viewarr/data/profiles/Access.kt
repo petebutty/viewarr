@@ -118,6 +118,10 @@ class AccessLoader @Inject constructor(
         val cached = prefs.getString(key, null)?.split('|')?.takeIf { it.size == 3 }
         cached?.let { p -> apply(p[0] == "1", p[1].split(',').filter { it.isNotBlank() }.toSet(), p[2] == "1") }
         val me = runCatching { http.get(s.serverUrl.trimEnd('/') + "/api/accounts/users/me/", mapOf("X-API-Key" to s.apiKey)) }.getOrNull()
+        // (Sign-in problems, the (i) button: /users/me/ is open to every user, so a no here is the sign-in itself.)
+        if (me?.code == 401 || me?.code == 403) io.github.petebutty.viewarr.data.accounts.AccountAlerts.raise("dispatcharr", "Dispatcharr",
+            "Dispatcharr (${s.label}) no longer accepts this TV's sign-in, so live TV, the guide and recordings may stop working.")
+        else if (me?.ok == true) io.github.petebutty.viewarr.data.accounts.AccountAlerts.working("dispatcharr")
         // Dispatcharr no longer takes this key (an admin signed them out everywhere, or the user was deleted): back
         // to signing in, instead of a TV that stays "signed in" with nothing working.
         // (Profiles off in this build: never signed out or limited by this; ProfileUi.ENABLED.)

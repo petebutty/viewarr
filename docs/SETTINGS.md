@@ -14,6 +14,8 @@ Some entries only show for some people: **Users & profiles** and **Dispatcharr p
 
 Add, change, check or remove everything you connect:
 
+**When a sign-in stops working** (0.32.1 and later): if a service turns your sign-in down (Dispatcharr, an IPTV login or playlist, Plex, Jellyfin, Emby, Trakt, TMDB, MDBList, Seerr, your music server or Home Assistant), a banner says so once and an **(i)** button appears: at the top right of Previewarr's home screen, and beside Settings in Viewarr's menu. OK on it says which service, since when and what's missing; **Open Settings** goes here to sign in again, **OK** dismisses it. It stays until you press OK or the service works again. Network trouble doesn't count: only a real refusal.
+
 - **Live TV**: Dispatcharr, an IPTV login (Xtream Codes) or an M3U playlist. Save several sources, name them, and use **Choose groups** to leave out groups you never watch (logins and playlists).
 - **TMDB**: posters, descriptions and discovery for Movies & Shows.
 - **Trakt**: watchlist, history, recommendations and continue watching. **Sync with Trakt now** and **Copy watched to Plex** are in **Playback → Watch progress**.
@@ -45,15 +47,15 @@ How the pages are split: **Appearance** is how things look, **Live TV** and **Pl
 
 ### Appearance
 
-**Looks** (0.30.11 and later): the whole look in one go: colours, glass, borders, corners, the info bar's style, the TV guide's colours and the font.
-- **Save this look**: saves how it looks now under a name. Pick one under **My looks** to use it; **Share or delete a look** has Share and Delete for each.
-- **Built-in looks**: 16 ready-made looks: Viewarr (as a fresh install), Night, High contrast, Midnight, Ocean, Forest, Wine bar, Lavender, Rose gold, Graphite, Cinema, Retro TV, Neon, Sunset, Arctic and Terminal.
-- **Community looks** (0.32.0 and later): looks other people shared, with screenshots. Browse them, see each one full screen, and try one: it goes back by itself unless you keep it. **Back to my own setup** puts back your setup as it was before the first look you tried.
-- **Share with everyone**: name your look (and yourself, if you like), choose style only or style and home layout, check the screenshots (Previewarr takes them for you in about 15 seconds, with made-up channel names and nothing personal) and send it. Once it's approved it's in Community looks for everyone. **My shared looks** shows how yours are getting on. No addresses, accounts or library names are sent.
-- **Use a look code**: a code like `VLT-aB12c` from Share, valid for at least 3 days.
-- **Undo the last look** puts back how it looked before.
-- **Night look**: a look used from **Night starts** to **Night ends** (22:00 to 07:00 to start); your own look comes back after. Changes made at night last until the morning.
-Looks never hold what shows, how things behave, servers or people.
+**Themes** (called Looks in 0.32.0): the whole theme in one go: colours, glass, borders, corners, the info bar's style, the TV guide's colours and the font.
+- **Save this theme**: saves how it looks now under a name. Pick one under **My themes** to use it; **Share or delete a theme** has Share and Delete for each.
+- **Built-in themes**: 16 ready-made themes: Viewarr (as a fresh install), Night, High contrast, Midnight, Ocean, Forest, Wine bar, Lavender, Rose gold, Graphite, Cinema, Retro TV, Neon, Sunset, Arctic and Terminal.
+- **Community themes** (0.32.0 and later): themes other people shared, with screenshots. Browse them, see each one full screen, and try one: it goes back by itself unless you keep it. **Back to my own setup** puts back your setup as it was before the first theme you tried.
+- **Share with everyone**: name your theme (and yourself, if you like), choose style only or style and home layout, check the screenshots (Previewarr takes them for you in about 15 seconds, with made-up channel names and nothing personal) and send it. Once it's approved it's in Community themes for everyone. **My shared themes** shows how yours are getting on. No addresses, accounts or library names are sent.
+- **Use a theme code**: a code like `VLT-aB12c` from Share, valid for at least 3 days.
+- **Undo the last theme** puts back how it looked before.
+- **Night theme**: a theme used from **Night starts** to **Night ends** (22:00 to 07:00 to start); your own theme comes back after. Changes made at night last until the morning.
+Themes never hold what shows, how things behave, servers or people.
 
 The page opens on **Look**: the few big choices. Everything finer is under **Customise** on the left, closed until you open it; it shows how many settings there you've changed. Any setting that isn't at its default is marked **Changed**. **Reset to defaults** at the bottom puts the page back.
 

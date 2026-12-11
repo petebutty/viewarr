@@ -38,12 +38,14 @@ fun MenuItem(
     onLongClick: (() -> Unit)? = null,
     /** Shorter rows, smaller text (pop-up menus such as the guide's record menu). */
     compact: Boolean = false,
+    /** A second, smaller line under [text] (Play from: the release's file name). */
+    detail: String? = null,
 ) {
     var focused by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier.fillMaxWidth().height(if (compact) 28.dp else 34.dp)
+        modifier = modifier.fillMaxWidth().height(if (detail != null) 48.dp else if (compact) 28.dp else 34.dp)
             .onFocusChanged { focused = it.isFocused }.glowHighlight(focused, RoundedCornerShape(6.dp)),
         scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(6.dp)),
@@ -61,6 +63,10 @@ fun MenuItem(
                 leading()
                 Spacer(Modifier.width(10.dp))
             }
+            if (detail != null) androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                Text(text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(detail, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = androidx.tv.material3.LocalContentColor.current.copy(alpha = 0.7f))
+            } else
             Text(text, fontSize = if (compact) 13.sp else 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             trailing?.let { Text(it, fontSize = 12.sp, maxLines = 1, softWrap = false) }
         }

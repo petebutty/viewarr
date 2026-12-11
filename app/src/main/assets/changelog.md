@@ -1,11 +1,38 @@
 # Viewarr changelog (built by tools/changelog.py from the GitHub releases; don't edit by hand)
 
-## 0.32.0 · 10 Dec 2026
+## 0.32.1 · 11 Dec 2026
 
-Viewarr 0.32.0 and Previewarr 0.32.0: Community looks, cinematic tile styles, more wallpapers, a weather forecast, and smoother picture-in-picture.
+Viewarr 0.32.1 and Previewarr 0.32.1: live TV carries on through stream breaks, a warning when a sign-in stops working, and app channels, folders, a screensaver and a safety lock for Previewarr.
 
 ### Viewarr and Previewarr
-- **Community looks** (Settings → Appearance → Looks): browse looks other people have shared, see their screenshots full screen, and try one with a press. **Share with everyone** sends your own look (style only, or style and home layout). Nothing private goes with it: no addresses, accounts or library names. Shared looks appear once they're approved
+- **Live TV carries on through stream jumps**: when a provider's stream is reconnected upstream it often carries on from a different point in time. The picture used to freeze (with the sound going on) or show loading for 6 to 8 seconds; the built-in player now carries straight on
+- **Sign-in problems**: if a service turns your sign-in down (Dispatcharr, an IPTV login, Plex, Jellyfin, Emby, Trakt, TMDB, MDBList, Seerr, your music server, Home Assistant), a banner says so and an **(i)** button appears on Previewarr's home screen and beside Settings in Viewarr's menu. It says what's wrong and opens Accounts & sources, and stays until you press OK or the service works again. Before, things just went quietly missing (an empty Continue watching when Trakt's sign-in had lapsed)
+- **Dispatcharr plugins page**: each feature's settings sit under its switch and hide while it's off, long lists of points fold behind one row, channel group lists of any length open as a tick list, and saving one setting no longer undoes a change made somewhere else
+- **File names on addon links** in Play from, so a wrong match can be told apart
+- **Sports**: a **Watch now** button on upcoming games, and in the hold-OK menu on a fixture
+- Up next no longer says "Resume" for an episode that's out today but not available yet
+- **Looks are now called Themes** (Settings → Appearance → Themes)
+- YouTube results in search
+
+### Previewarr
+- **App channels as rows**: rows other apps offer for TV home screens (SmartTube's Subscriptions, Plex, YouTube and others). Customise → Home screen → App channels; Android asks once for permission
+- **Folders** in the top row: hold OK on a tile → Add to folder
+- **Screensaver**: your wallpaper pictures with the clock and the weather after 5 to 60 minutes idle (Settings → Home screen). It can be the box's own screensaver too
+- **Safety lock**: a 4-digit PIN before Settings, Customise and changing the home screen, so children can't change things by accident
+- **Quick settings**: the sliders button by the clock opens the box's network, Bluetooth, sound, display, storage and apps settings
+- A short row (one or two cards) no longer shows its gear and move arrows all the time
+- Previewarr's Settings button in Android's Accessibility page now opens Previewarr's settings
+- The wallpaper plugin option has been removed
+
+Viewarr: Downloader code **7623981**, or download `viewarr.apk` below.
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+
+## 0.32.0 · 10 Dec 2026
+
+Viewarr 0.32.0 and Previewarr 0.32.0: Community themes, cinematic tile styles, more wallpapers, a weather forecast, and smoother picture-in-picture.
+
+### Viewarr and Previewarr
+- **Community themes** (Settings → Appearance → Looks in 0.32.0, renamed Themes in the next update): browse themes other people have shared, see their screenshots full screen, and try one with a press. **Share with everyone** sends your own theme (style only, or style and home layout). Nothing private goes with it: no addresses, accounts or library names. Shared themes appear once they're approved
 - **Smoother picture-in-picture**: live TV growing out of the guide's preview, and a film growing out of the mini player, no longer show black edges ahead of the picture
 - Back from the TV guide no longer flashes black for a moment
 

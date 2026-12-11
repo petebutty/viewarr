@@ -139,7 +139,8 @@ class TrailerRepository @Inject constructor(
 }
 
 /** NewPipe Extractor's web requests, over the app's OkHttp. */
-private class OkHttpDownloader(private val client: OkHttpClient) : Downloader() {
+/** (Also YouTube in search: YouTubeSearch.) */
+internal class OkHttpDownloader(private val client: OkHttpClient) : Downloader() {
     override fun execute(request: Request): Response {
         val body = request.dataToSend()?.toRequestBody()
         val b = okhttp3.Request.Builder().url(request.url()).method(request.httpMethod(), body).header("User-Agent", BROWSER_UA)

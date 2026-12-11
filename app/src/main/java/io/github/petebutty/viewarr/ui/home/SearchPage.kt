@@ -462,7 +462,11 @@ internal fun SearchPage(
             tvSections()
             if (!musicFirst && showMusic && query.trim().length >= 2) io.github.petebutty.viewarr.ui.music.MusicSearchResults(query, fieldFree && focusEnabled, onMusic)
         } }),
-        searchFooter = if (tvFirst) null else ({ Column(Modifier.padding(horizontal = 48.dp)) { tvSections(); if (showMusic && query.trim().length >= 2) io.github.petebutty.viewarr.ui.music.MusicSearchResults(query, fieldFree && focusEnabled, onMusic) } }),
+        // YouTube (YouTubeSearch): last, under everything else, with All picked.
+        searchFooter = ({ Column(Modifier.padding(horizontal = 48.dp)) {
+            if (!tvFirst) { tvSections(); if (showMusic && query.trim().length >= 2) io.github.petebutty.viewarr.ui.music.MusicSearchResults(query, fieldFree && focusEnabled, onMusic) }
+            if (filter == io.github.petebutty.viewarr.ui.media.SearchFilter.All) YouTubeSearchResults(query, fieldFree && focusEnabled)
+        } }),
         vm = media,
     )
 }

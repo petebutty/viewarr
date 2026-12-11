@@ -64,12 +64,13 @@ object HaEvents {
                 throw e
             } catch (e: Refused) {
                 android.util.Log.w(HaStore.TAG, "pop-ups: the access token was refused")
+                io.github.petebutty.viewarr.data.accounts.AccountAlerts.raise("homeassistant", "Home Assistant", "Home Assistant no longer accepts this TV's access token, so its pop-ups and buttons don't work. Make a new token and enter it in Settings → This TV → Home Assistant.")
                 true
             } catch (e: Exception) {
                 if (failures == 0) android.util.Log.w(HaStore.TAG, "pop-ups: link lost (${e.javaClass.simpleName})")
                 false
             }
-            if (signedIn) failures = 0
+            if (signedIn) { failures = 0; io.github.petebutty.viewarr.data.accounts.AccountAlerts.working("homeassistant") }
             val wait = if (refused) 300 else when (failures) { 0 -> 5; 1 -> 15; 2 -> 60; else -> 300 }
             failures++
             delay(wait * 1000L)

@@ -63,7 +63,7 @@ object SettingsMap {
             // The screens whose look is changed on the screen itself: each row opens it with its Customise panel beside
             // it. All in one place, first (2026-12-01: they were four sections of one row each, down the list).
             Section(CUSTOMISE, "Change how a screen looks on the screen itself: each of these opens it with a panel beside it, so you see every change as you make it.", all(L, CUSTOMISE)),
-            Section("Looks", "The whole look in one go: save how it looks now, switch between your looks, try built-in and community ones, share yours with a code, and a different look at night.", all(A, "Looks")),
+            Section("Themes", "The whole theme in one go: save how it looks now, switch between your themes, try built-in and community ones, share yours with a code, and a different theme at night.", all(A, "Themes")),
             Section("General", "Text, the highlight's glow, the clock, and how dates and times show.",
                 r(A, "Colours & text", "Text size", "Font", "Highlight glow", "Clock", "Date format", "Time format")),
             // The colours and the TV guide's look: changed on the guide itself, in its Customise panel (GuideCustomise), so
@@ -130,7 +130,7 @@ object SettingsMap {
                 r(P, "Streams", "Addon streams", "Cached streams only", "Try the next stream", "Addon quality limit", "Remote server quality limit")),
             Section("Stream selection rules", "Which addon stream plays when it's picked for you: rules sorted by importance.", all(P, "Auto-play match")),
             Section("Episodes", "Skipping intros and credits, the next episode, and what happens after a film.", all(P, "Episodes")),
-            Section("Trailers", "YouTube trailers for films and shows.", all(P, "Trailers")),
+            Section("Trailers", "YouTube trailers for films and shows, and YouTube in search.", all(P, "Trailers")),
             Section("Watch history", "What's connected for your watch history (Trakt, your servers, Dispatcharr), sending plays to Trakt and sharing IPTV progress between TVs.",
                 all(P, "Watch progress")),
             Section("Advanced", "$CARE Which player plays films, how the picture and sound are sent to your TV, quality when converting, and how much is loaded ahead.",
@@ -356,7 +356,7 @@ private fun linkEntries(): List<SettingsMap.Entry> {
         emptyList(), PlainChoice("OK: choose"), action = {
             io.github.petebutty.viewarr.ui.launcher.Launcher.settingsOpen = false; io.github.petebutty.viewarr.ui.launcher.Launcher.goHome(); io.github.petebutty.viewarr.ui.launcher.AppTiles.picking = true
         }, onSelect = {}))
-    add("Home screen", SettingItem("Android settings", "The box's own settings: Wi-Fi and network, display and sound, apps, remotes and accessories. (Also the sliders button at the top right of the home screen.)",
+    add("Home screen", SettingItem("Android settings", "The box's own settings: Wi-Fi and network, display and sound, apps, remotes and accessories. (Also Quick settings: the sliders button at the top right of the home screen.)",
         emptyList(), PlainChoice("OK: open"), action = { io.github.petebutty.viewarr.ui.launcher.Launcher.openAndroidSettings(context) }, onSelect = {}))
     // Previewarr as the box's home app (the one the remote's Home button goes to).
     // (As Projectivy does it: an accessibility service that catches the Home button, HomeButtonService. Works on Google TV too.)
@@ -365,6 +365,32 @@ private fun linkEntries(): List<SettingsMap.Entry> {
         "pick \"Previewarr launcher\" there and switch it on (it only listens for the Home button; nothing on screen is read). Switch it off there to use Previewarr as an ordinary app again.",
         emptyList(), PlainChoice(if (homeOn) "On" else "OK: switch on"),
         action = { io.github.petebutty.viewarr.ui.launcher.Launcher.openAccessibility(context) }, onSelect = {}))
+    // The screensaver (Screensaver.kt): Previewarr's own after an idle time, and as the box's.
+    run {
+        val S = io.github.petebutty.viewarr.ui.launcher.Screensaver
+        val choices = S.MINUTES.map { PlainChoice(if (it == 0) "Off" else "After $it minutes") }
+        val now = S.minutes(context)
+        add("Home screen", SettingItem("Screensaver", "The home screen's wallpaper pictures full screen, one after another, with the clock and the weather: after this long with no button pressed on the home screen and nothing playing. Any button ends it.",
+            choices, choices[S.MINUTES.indexOf(now).coerceAtLeast(0)], onSelect = { c -> S.setMinutes(context, S.MINUTES[choices.indexOf(c).coerceAtLeast(0)]) }))
+        add("Home screen", SettingItem("Box screensaver", "Previewarr as the box's own screensaver too, for when other apps are left: OK opens Android's screensaver settings; pick Previewarr there. (Some Google TV boxes hide that setting.)",
+            emptyList(), PlainChoice("OK: open"), action = {
+                runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_DREAM_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure { android.widget.Toast.makeText(context, "This box doesn't have screensaver settings", android.widget.Toast.LENGTH_SHORT).show() }
+            }, onSelect = {}))
+    }
+    // The safety lock (SafetyLock.kt): a PIN for Settings, the Customise panels and changing the home screen.
+    run {
+        val L = io.github.petebutty.viewarr.ui.launcher.SafetyLock
+        androidx.compose.runtime.LaunchedEffect(Unit) { L.read(context) }
+        var asking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        val onOff = listOf(PlainChoice("On"), PlainChoice("Off"))
+        add("Home screen", SettingItem("Safety lock", "A 4-digit PIN asked for before Settings, the Customise panels or changing the home screen (moving or hiding tiles and rows, folders, adding apps), so children can't change things by accident. Watching is never locked. Once given, it stays open 10 minutes.",
+            onOff, if (L.isSet) onOff[0] else onOff[1], onSelect = { c -> if (c.label == "On") asking = true else L.set(context, null) }))
+        if (asking) io.github.petebutty.viewarr.ui.launcher.PinDialog("Set the PIN", "Choose 4 digits. Keep them somewhere safe: forgetting them means clearing Previewarr's data.", onCancel = { asking = false }) { pin ->
+            L.set(context, pin); asking = false
+            android.widget.Toast.makeText(context, "Safety lock on", android.widget.Toast.LENGTH_SHORT).show(); true
+        }
+    }
     // The home screen's tiles, each on or off (the same as Hide / Show on the tile itself).
     var hidden by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(io.github.petebutty.viewarr.ui.launcher.HomeTiles.hidden(context)) }
     io.github.petebutty.viewarr.ui.launcher.HomeTiles.known(context).forEach { (icon, label) ->

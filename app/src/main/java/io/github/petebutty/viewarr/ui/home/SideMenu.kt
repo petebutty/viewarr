@@ -608,6 +608,21 @@ internal fun MenuOverlay(
                     // (Also Settings' own place in the menu: everything returning to "Settings" lands here.)
                     modifier = Modifier.padding(start = 8.dp).focusRequester(gearFocus).focusRequester(navFocus.getValue(Section.Settings)).onPreviewKeyEvent { e -> e.key == Key.DirectionUp },
                 )
+                // (i): a sign-in that stopped working (AccountAlerts), beside Settings, until it's acknowledged or works again.
+                if (!editingMain && io.github.petebutty.viewarr.data.accounts.AccountAlerts.active.isNotEmpty()) io.github.petebutty.viewarr.ui.common.RoundBarButton(
+                    icon = io.github.petebutty.viewarr.ui.common.AppIcons.Info, label = "Sign-in problems", size = 30.dp,
+                    onClick = { io.github.petebutty.viewarr.data.accounts.AccountAlerts.open = true },
+                    modifier = Modifier.onPreviewKeyEvent { e -> e.key == Key.DirectionUp },
+                )
+                // (Its pop-up: Open Settings goes to Accounts & sources, Previewarr's on its own Settings page. Not while
+                // Previewarr's home screen is up: it shows the pop-up itself.)
+                if (!(io.github.petebutty.viewarr.ui.launcher.Launcher.enabled && io.github.petebutty.viewarr.ui.launcher.Launcher.home))
+                    io.github.petebutty.viewarr.data.accounts.AccountAlerts.Popup {
+                        if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled && !io.github.petebutty.viewarr.ui.mobile.Mobile.on) {
+                            io.github.petebutty.viewarr.ui.settings.SettingsPlace.menu = io.github.petebutty.viewarr.ui.settings.SettingsMap.ACCOUNTS
+                            io.github.petebutty.viewarr.ui.launcher.Launcher.openSettings()
+                        } else onAccounts()
+                    }
                 // Voice and search, beside Settings, as the search page's own bar: a round mic, then a slim pill that
                 // opens search (the ✎ Edit menus button they replace: hold OK on an entry instead). Menu-row height.
                 if (!editingMain) {

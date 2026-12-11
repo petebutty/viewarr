@@ -61,7 +61,7 @@ Install it with Downloader: enter the code **6733457** (or `https://github.com/p
 - **Report a problem** on any channel (wrong guide, times out, dead stream, logo, name) by holding OK: with the [Viewarr plugin](#viewarr-plugin-optional) the fix reaches the whole house, with Undo for admins.
 - **Every remote button your way**, with Classic and Viewarr presets.
 - **Your setup saved on Dispatcharr**, so a new TV picks it up, with earlier versions to go back to and every restore undoable. *(Profiles for everyone in the house, and sharing with friends in another house, are coming soon.)*
-- **Settings codes**: share your look, playback and remote settings with another TV (a friend's, or a tester's) as a short code, without their sign-ins or sources. Undo puts theirs back.
+- **Settings codes**: share your theme, playback and remote settings with another TV (a friend's, or a tester's) as a short code, without their sign-ins or sources. Undo puts theirs back.
 - **Fits every TV**: every page is laid out the same on every box. **App scaling** shrinks the whole picture for a TV that cuts off the edges, and **Text size** changes just the words.
 - **Simple settings**: each page opens on the main choices, with the rest under **Customise** and the rarely needed ones on an **Advanced** page. **Easy setup** from your phone with a QR code, and **Search settings** to find any option by name.
 - **Voice search** from the remote's mic button, and a **Christmas wallpaper** with falling snow.

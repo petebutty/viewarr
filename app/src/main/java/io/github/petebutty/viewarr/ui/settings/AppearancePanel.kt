@@ -211,7 +211,7 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
     val looks = lookItems()
     val categories = listOfNotNull(
         // (Saved, built-in, community and night looks: LooksUi.)
-        SettingCategory("Looks", "The whole look in one go: save yours, use a built-in or community one, share it, and a night look.", looks),
+        SettingCategory("Themes", "The whole theme in one go: save yours, use a built-in or community one, share it, and a night theme.", looks),
         SettingCategory(
             "Colours & text", "Colours, text size, the clock and how dates and times show. Changes show straight away.",
             listOf(

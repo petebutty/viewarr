@@ -274,6 +274,8 @@ internal class SportsHub(
         val gw = sportsVm.gameWatch
         val pagesOn = gamePages
         val options = listOfNotNull(
+            // Its channel now, before it starts (the build-up, or to have it on ready; 2026-12-11).
+            (ch?.first ?: known)?.takeIf { g.state == "pre" && !started }?.let { c -> CardOption("Watch now: ${c.name}") { watch(c) } },
             if (pagesOn) CardOption("Game info") { openGame = g to ch } else null,
             // Not in the guide yet: kept, and done once the guide lists it.
             // A channel known without the guide: a reminder at kick-off on it, now. (Waiting for the guide never came for
@@ -316,7 +318,7 @@ internal class SportsHub(
                 started && ch != null -> watch(ch.first)
                 // Settings → Sports → Game page: the game's page (line-ups, form, remind / record).
                 pagesOn -> openGame = g to ch
-                ch != null -> toast("${g.title}: ${Dates.dayTime(g.start)} on ${ch.first.name}  ·  Hold OK: remind or record")
+                ch != null -> toast("${g.title}: ${Dates.dayTime(g.start)} on ${ch.first.name}  ·  Hold OK: watch now, remind or record")
                 g.state == "post" -> toast("${g.home} ${g.score ?: ""} ${g.away}")
                 on.isNotEmpty() -> toast("${g.title}: on ${on.joinToString(", ")}, not in your TV guide yet (it lists a few days ahead)")
                 notOnTv -> toast("${g.title}: not shown on UK TV (UK TV listings)")

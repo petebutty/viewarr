@@ -175,8 +175,15 @@ class PluginsRepository @Inject constructor(private val http: HttpJson, private 
         return list.mapNotNull { it.str("name")?.trim()?.takeIf { n -> n.isNotEmpty() } }.distinct().sortedBy { it.lowercase() }
     }
 
-    suspend fun saveSetting(p: InstalledPlugin, id: String, value: JsonElement): PluginResult =
-        post("plugins/${p.key}/settings/", buildJsonObject { put("settings", JsonObject(p.settings + (id to value))) })
+    /**
+     * Saves one setting. Dispatcharr replaces a plugin's whole settings on each save, so they're read fresh from the
+     * server first: saving from [p] as it was loaded put back anything changed since (on Dispatcharr's page, another
+     * TV, or Settings → Live TV). [p]'s copy is used only when the server can't be read.
+     */
+    suspend fun saveSetting(p: InstalledPlugin, id: String, value: JsonElement): PluginResult {
+        val fresh = runCatching { installed() }.getOrNull()?.firstOrNull { it.key == p.key }?.settings ?: p.settings
+        return post("plugins/${p.key}/settings/", buildJsonObject { put("settings", JsonObject(fresh + (id to value))) })
+    }
 
     suspend fun install(p: StorePlugin): PluginResult = post("repos/install/", buildJsonObject {
         put("repo_id", p.repoId)

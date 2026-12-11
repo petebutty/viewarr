@@ -54,7 +54,7 @@ fun settingsCodeItems(): List<SettingItem> {
     val scope = rememberCoroutineScope()
     val undo = SettingsCodeUi.hasUndo ?: SettingsShare.hasUndo(context).also { SettingsCodeUi.hasUndo = it }
     return buildList {
-        add(SettingItem("Share my settings", "Gives you a code that puts your look, playback and remote settings on another TV. Sign-ins, sources, home rows and libraries aren't in it.",
+        add(SettingItem("Share my settings", "Gives you a code that puts your theme, playback and remote settings on another TV. Sign-ins, sources, home rows and libraries aren't in it.",
             listOf(PlainChoice("")), PlainChoice(""), action = {
                 SettingsCodeUi.step = SettingsCodeUi.Step.Sharing
                 scope.launch {
@@ -64,7 +64,7 @@ fun settingsCodeItems(): List<SettingItem> {
                     )
                 }
             }, onSelect = {}))
-        add(SettingItem("Use someone's settings", "Type a code from Share my settings on another TV to use its look, playback and remote settings here.",
+        add(SettingItem("Use someone's settings", "Type a code from Share my settings on another TV to use its theme, playback and remote settings here.",
             listOf(PlainChoice("")), PlainChoice(""), action = { SettingsCodeUi.step = SettingsCodeUi.Step.Entering }, onSelect = {}))
         if (undo) add(SettingItem("Undo the last settings code", "Puts back the settings this TV had before you last used a code.",
             listOf(PlainChoice("")), PlainChoice(""), action = {
@@ -142,7 +142,7 @@ private fun Confirm(body: JsonObject, onReplace: () -> Unit, onClose: () -> Unit
     LaunchedEffect(Unit) { awaitFrame(); runCatching { first.requestFocus() } }
     val app = (body["app"] as? JsonPrimitive)?.contentOrNull
     PopupPanel(onClose = onClose, width = Tokens.PopupStandard) {
-        PopupTitle("Replace your look, playback and remote settings with these?", "Your sign-ins, sources, home rows and libraries stay as they are.")
+        PopupTitle("Replace your theme, playback and remote settings with these?", "Your sign-ins, sources, home rows and libraries stay as they are.")
         app?.let { Text("Shared from Viewarr $it.", fontSize = 13.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(bottom = 8.dp)) }
         MenuItem(text = "Replace", selected = false, compact = true, modifier = Modifier.focusRequester(first), onClick = onReplace)
         MenuItem(text = "Cancel", selected = false, compact = true, onClick = onClose)

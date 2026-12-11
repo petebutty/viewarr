@@ -34,6 +34,30 @@ internal fun homeLookEntries(): List<SettingsMap.Entry> {
     }
     add(HomeSections.LAYOUT, optItem(opts, "Rows on screen", "All rows: the tiles and the rows under them, as many as fit. One row at a time: only the row you're on, at the foot of the screen, so the home screen is mostly wallpaper (Up / Down go to the other rows).", UiOpts.HOME_ROWS))
 
+    // Other apps' channels as rows (AppChannels): each one on or off.
+    run {
+        val C = io.github.petebutty.viewarr.ui.launcher.AppChannels
+        @Suppress("UNUSED_VARIABLE") val v = C.version
+        androidx.compose.runtime.LaunchedEffect(C.version) { C.load(context, maxAgeMs = 0) }
+        val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+            if (ok) C.allowedNow(context)
+            else android.widget.Toast.makeText(context, "Without that, Previewarr can't see other apps' channels", android.widget.Toast.LENGTH_SHORT).show()
+        }
+        val on = C.chosen(context)
+        val onOff = listOf(PlainChoice("On"), PlainChoice("Off"))
+        if (!C.allowed(context)) add(HomeSections.CHANNELS, SettingItem("Allow app channels",
+            "Apps offer rows for TV home screens (SmartTube: Subscriptions, Recommended, History; Plex, YouTube and others). OK: Android asks once whether Previewarr may see them (\"TV listings\"), as it asks other launchers.",
+            emptyList(), PlainChoice("OK: allow"), action = { ask.launch(C.PERMISSION) }, onSelect = {}))
+        else if (C.channels.isEmpty()) add(HomeSections.CHANNELS, SettingItem("No app channels",
+            "Apps can offer rows for TV home screens (SmartTube: Subscriptions, Recommended, History; Plex, YouTube and others). None of the apps on this box offer any yet: open an app once and it usually adds its own.",
+            listOf(PlainChoice("")), PlainChoice(""), action = {}, onSelect = {}))
+        C.channels.forEach { ch ->
+            val n = C.programs[ch.id]?.size ?: 0
+            add(HomeSections.CHANNELS, SettingItem(ch.title, "A row of ${ch.app}'s ${ch.name} on the home screen" + (if (n > 0) " ($n now)" else " (empty right now)") + ". OK on a card opens it in ${ch.app}. The row can be moved or hidden like the others.",
+                onOff, if (ch.key in on) onOff[0] else onOff[1]) { c -> C.set(context, ch, c.label == "On") })
+        }
+    }
+
     // Sizes: the tiles along the top, and every row below them (one size for all rows).
     val sizeChoices = HomeTiles.SIZES.map { PlainChoice("$it%") }
     fun sizeSlider(key: String, title: String, about: String) {
@@ -86,6 +110,7 @@ internal fun homeLookEntries(): List<SettingsMap.Entry> {
 
 /** The home screen settings' sections (each a group in Customise home screen). */
 internal object HomeSections {
+    const val CHANNELS = "Home channels"
     const val LAYOUT = "Home layout"
     const val SIZES = "Home sizes"
     const val WALLPAPER = "Home wallpaper"
