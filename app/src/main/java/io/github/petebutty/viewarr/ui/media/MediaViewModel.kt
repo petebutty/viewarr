@@ -296,9 +296,6 @@ class MediaViewModel @Inject constructor(
     private val layoutType = MutableStateFlow<MediaType?>(null)
     /** continueList's latest, for the page's rows (declared before them; continueList comes later). */
     private val continueCopy = MutableStateFlow<List<MediaItem>?>(null)
-    /** Each server's / library's Continue watching, for Settings → Home page & menu → Continue watching from. */
-    val continueSources = _rows.map { r -> r.rows.mapNotNull { ContinueFrom.ofRow(it) } }
-        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
     /**
      * Films finished here this session (stopped past 80%): kept out of Continue watching straight away, before the
      * rows are next loaded (2026-11-18: Chainsaw Man stayed there after the credits, its bar at the start).

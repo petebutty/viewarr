@@ -80,7 +80,11 @@ class PluginsViewModel @Inject constructor(
         val reloads: Int = 0,
         /** What the Viewarr plugin did last (admins only; empty without it). */
         val activity: List<io.github.petebutty.viewarr.data.sync.ActivityItem> = emptyList(),
+        /** Dispatcharr's permissions question, waiting for an answer (see [Ask]). */
+        val ask: Ask? = null,
     )
+    /** [what] ("Update Clapparr") needs these permissions allowed first; [go] sends it again with them allowed. */
+    class Ask(val what: String, val needs: List<Pair<String, String>>, val go: suspend (List<String>) -> PluginResult)
     private val _ui = MutableStateFlow(Ui())
     val ui = _ui.asStateFlow()
 
@@ -111,7 +115,23 @@ class PluginsViewModel @Inject constructor(
         }
     }
 
-    fun setEnabled(p: InstalledPlugin, on: Boolean) = act({ repo.setEnabled(p.key, on) })
+    /** As [act], for the two calls Dispatcharr may answer with its permissions question: that's then asked ([Ui.ask]). */
+    private fun actAsking(what: String, call: suspend (List<String>) -> PluginResult, allow: List<String> = emptyList()) {
+        if (_ui.value.busy) return
+        _ui.value = _ui.value.copy(busy = true, message = "Working…", ask = null)
+        viewModelScope.launch {
+            val r = call(allow)
+            if (r.needs.isNotEmpty()) _ui.value = _ui.value.copy(busy = false, message = null, ask = Ask(what, r.needs, call))
+            else load(r.message)
+        }
+    }
+    /** The permissions question answered: allowed (sent again with them), or not (nothing changes). */
+    fun answer(allow: Boolean) {
+        val a = _ui.value.ask ?: return
+        if (allow) actAsking(a.what, a.go, a.needs.map { it.first }) else _ui.value = _ui.value.copy(ask = null, message = "Nothing changed.")
+    }
+
+    fun setEnabled(p: InstalledPlugin, on: Boolean) = actAsking("Switch on ${p.name}", { allow -> repo.setEnabled(p.key, on, allow) })
     fun run(p: InstalledPlugin, actionId: String) = act({ repo.run(p.key, actionId) }, reload = false)
     /** Saves one setting and changes just that value on the page (no reload: the whole page and the store were
      *  fetched again on every change, and focus jumped). */
@@ -128,7 +148,7 @@ class PluginsViewModel @Inject constructor(
             )
         }
     }
-    fun install(p: StorePlugin) = act({ repo.install(p) })
+    fun install(p: StorePlugin) = actAsking((if (p.status == "not_installed") "Install " else "Update ") + p.name, { allow -> repo.install(p, allow) })
     /** Reads the Viewarr plugin's "What it did last" again. */
     fun refreshActivity() {
         viewModelScope.launch { _ui.value = _ui.value.copy(activity = activity.load()) }
@@ -213,6 +233,16 @@ fun PluginsSettingsScreen(onBack: () -> Unit, vm: PluginsViewModel = hiltViewMod
             Column(Modifier.weight(1f).fillMaxHeight().leftReturnsTo { selected?.let { memory.of(if (it == STORE) "side:store" else "side:$it") } }) {
                 ui.message?.let { Text(it, fontSize = 14.sp, color = AppColors.Accent, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 26.dp, bottom = 6.dp, start = 4.dp)) }
                     ?: Spacer(Modifier.padding(top = 26.dp))
+                // Dispatcharr's permissions question (switching a plugin on, or an update that asks for more).
+                ui.ask?.let { a ->
+                    io.github.petebutty.viewarr.ui.common.OptionsPopup(
+                        title = a.what,
+                        subtitle = "It asks to be allowed to:",
+                        description = a.needs.joinToString("\n") { "• " + it.second },
+                        options = listOf(io.github.petebutty.viewarr.ui.common.PopupOption("Allow") { vm.answer(true) }),
+                        onClose = { vm.answer(false) },
+                    )
+                }
                 val plugin = ui.installed.firstOrNull { it.key == selected }
                 when {
                     plugin != null -> PluginDetail(plugin, ui.store.firstOrNull { it.slug == plugin.key || it.slug.replace('-', '_') == plugin.key }, vm,

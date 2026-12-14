@@ -142,7 +142,8 @@ class IntroSkip {
         return true
     }
 
-    private fun mode(m: SkipMarker, intro: SkipMode, credits: SkipMode) = if (m.kind == SkipMarker.Kind.Intro) intro else credits
+    // (A YouTube part carries its own setting: Settings → Playback → YouTube.)
+    private fun mode(m: SkipMarker, intro: SkipMode, credits: SkipMode) = m.mode ?: if (m.kind == SkipMarker.Kind.Intro) intro else credits
 
     /**
      * Called a few times a second while it plays. [hasNext]: the episode after this one is known (NextUp). [countdownMs]:
@@ -176,7 +177,8 @@ class IntroSkip {
             } else { nextLeftMs = -1; nextIn = null }
         } else nextIn = null
         // In a marked part (not its last second, where skipping would do nothing).
-        val here = markers.firstOrNull { positionMs >= it.startMs && positionMs < it.endMs - 1_000 && mode(it, intro, credits) != SkipMode.Off && it.startMs !in dismissed }
+        val here = markers.firstOrNull { positionMs >= it.startMs && positionMs < it.endMs - 1_000 && mode(it, intro, credits) != SkipMode.Off && it.startMs !in dismissed &&
+            (it.offerMs == null || positionMs < it.startMs + it.offerMs) }
         if (here == null) { offered = null; return }
         // The countdown is up: it takes the place of the credits button (OK plays the next episode there too).
         if (here.kind == SkipMarker.Kind.Credits && nextIn != null) { offered = null; return }
@@ -190,8 +192,8 @@ class IntroSkip {
             if (here.kind == SkipMarker.Kind.Credits && hasNext && !nextDone) { nextDone = true; onNext(); return }
             undoFrom = positionMs
             seek(here.endMs)
-            // The credits end the episode, so there's nothing to go back to: only the intro offers it.
-            if (here.kind == SkipMarker.Kind.Intro) { skipped = here; undoUntil = now + 6_000 }
+            // The credits end the episode, so there's nothing to go back to: only the intro (and a YouTube part) offers it.
+            if (here.kind != SkipMarker.Kind.Credits) { skipped = here; undoUntil = now + 6_000 }
             return
         }
         offered = if (mode(here, intro, credits) == SkipMode.Button) here else null
@@ -299,16 +301,18 @@ fun IntroSkipPill(skip: IntroSkip, modifier: Modifier = Modifier) {
             }
             skip.offered != null -> {
                 val intro = skip.offered?.kind == SkipMarker.Kind.Intro
-                SkipCard(modifier, if (intro) "intro" else "credits", progress = skip.offeredProgress) {
+                // (A YouTube part: "Skip sponsor", "Skip self-promotion"…)
+                val part = skip.offered?.takeIf { it.kind == SkipMarker.Kind.Segment }?.label
+                SkipCard(modifier, if (part != null) "part" else if (intro) "intro" else "credits", progress = skip.offeredProgress) {
                     SkipIcon(AppIcons.SkipNext)
-                    Text(if (intro) "Skip intro" else if (skip.creditsToNext) "Next episode" else "Skip credits", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                    Text(if (part == "Highlight") "Jump to highlight" else if (part != null) "Skip ${part.lowercase()}" else if (intro) "Skip intro" else if (skip.creditsToNext) "Next episode" else "Skip credits", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
                         maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp, end = 14.dp))
                     KeyCap("OK", null)
                 }
             }
             skip.skipped != null -> SkipCard(modifier, "skipped") {
                 SkipIcon(AppIcons.Replay)
-                Text("Intro skipped", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp, end = 14.dp))
+                Text(skip.skipped?.takeIf { it.kind == SkipMarker.Kind.Segment }?.label.let { if (it == "Highlight") "Jumped to highlight" else (it ?: "Intro") + " skipped" }, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp, end = 14.dp))
                 KeyCap("OK", "watch it")
             }
         }

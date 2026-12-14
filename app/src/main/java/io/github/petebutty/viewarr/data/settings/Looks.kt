@@ -70,8 +70,6 @@ object Looks {
     const val FILE = "look.txt"
     /** The community gallery: approved looks, kept for good (tools/looks/add.py adds one from its code). */
     const val GALLERY = "https://raw.githubusercontent.com/petebutty/viewarr/main/looks/index.json"
-    /** Where a look is put forward for the gallery (an issue form asking for its name and code). */
-    const val SUBMIT = "github.com/petebutty/viewarr/issues/new?template=look.yml"
 
     data class Look(val name: String, val values: JsonObject, val by: String = "", val about: String = "")
 
@@ -222,9 +220,6 @@ object Looks {
     private fun MutablePreferences.putSaved(list: List<Look>) {
         this[stringPreferencesKey(SAVED)] = JsonArray(list.map { buildJsonObject { put("name", it.name); put("look", it.values) } }).toString()
     }
-
-    /** Saves this TV's look as [name] (replacing one of that name). */
-    suspend fun saveCurrent(context: Context, name: String) = save(context, Look(name.trim().take(40), current(context)))
 
     suspend fun save(context: Context, look: Look) {
         context.appearanceStore.edit { p -> p.putSaved(savedFrom(p).filterNot { it.name.equals(look.name, ignoreCase = true) } + look) }

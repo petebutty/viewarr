@@ -95,13 +95,19 @@ fun playbackCategories(vm: PlaybackSettingsViewModel = hiltViewModel(), opts: Ui
     fun item(title: String, description: String, key: String, all: List<RemoteChoice>, current: RemoteChoice) =
         SettingItem(title, description, all, current) { vm.set(key, it) }.also { it.changed = current != (startsAt[key] ?: all.firstOrNull()); it.default = (startsAt[key] ?: all.firstOrNull()) as? RemoteChoice }
     val k = PlaybackStore.Companion
+    // (Previewarr gets mpv from a plugin: ui/media/MpvLibs.kt.)
+    val mpvContext = androidx.compose.ui.platform.LocalContext.current
+    val hasMpv = androidx.compose.runtime.remember { io.github.petebutty.viewarr.ui.media.MpvLibs.available(mpvContext) }
     // Low-memory mode: what it switches off stays listed, locked, with how to get it back.
     val lowLock = if (AppColors.palette.lowMemory) Locks.LOW_MEMORY else null
     val categories = listOfNotNull(
         SettingCategory(
             "Player", "Which player plays films, shows and recordings, and how it behaves.",
             listOf(
-                item("Player", "The built-in player is lighter and handles surround sound best. Choose mpv to use it for everything.", k.ENGINE, choices<PlayerEngine>(), s.engine),
+                item("Player", "The built-in player is lighter and handles surround sound best. Choose mpv to use it for everything." +
+                    (if (hasMpv) "" else " mpv comes as a plugin: get it in Settings → System → Plugins. Until then everything plays in the built-in player."),
+                    // (mpv is offered only with the mpv plugin installed: without it, the built-in player is the only choice.)
+                    k.ENGINE, if (hasMpv) choices<PlayerEngine>() else listOf(PlayerEngine.Builtin), s.engine),
                 item("Video output", "Standard: the box's own video hardware shows the film (lighter, HDR and Dolby Vision as the file has them, a smooth glide into the corner). Compatible: drawn by Viewarr, for a box where Standard leaves the picture black.", k.VIDEO_VIEW, choices<VideoView>(), s.videoView),
                 optItem(opts, "Tunnelled playback", "Lets the box's own hardware keep picture and sound in step, for live TV, for films and shows, or both (the built-in player only; mpv doesn't use it). It can cure stutter or lip-sync drift on some boxes; on others it gives a black picture, harsh crackling sound, or a picture that keeps stopping, so switch it off if that happens. With it on for live TV, a change of source isn't gap-free, and multi-view's extra windows don't use it. Applies from the next film, and to live TV once the app has been closed and opened again.", UiOpts.TUNNEL),
                 item("Resume", "Carry on where you stopped last time, or always start at the beginning.", k.RESUME, choices<ResumeMode>(), s.resume),
@@ -211,7 +217,7 @@ fun playbackCategories(vm: PlaybackSettingsViewModel = hiltViewModel(), opts: Ui
                     GroupNames.tidy,
                 ) { on -> appearance.setTitlePart(GroupNames.TIDY_KEY, !on) },
                 optItem(opts, "Inactivity timeout", "After this long without a button press, live TV asks whether you're still there and stops if nobody answers within a minute (frees a provider connection when the TV's left on).", UiOpts.STILL_WATCHING),
-                *(if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled) arrayOf(optItem(opts, "App opens on", "What Previewarr shows when it opens: its home screen; the TV guide; the channel you watched last, full screen; or the TV guide with the channel you watched last playing in its preview. Back from live TV still goes to the home screen.", UiOpts.LAUNCHER_START),
+                *(if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled) arrayOf(optItem(opts, "App opens on", "What Previewarr shows when it opens: its home screen; the TV guide; the channel you watched last, full screen; or the TV guide with the channel you watched last playing in its preview. Back from live TV still goes to the home screen, and so do the Home button and closing another app.", UiOpts.LAUNCHER_START),
                     optItem(opts, "Live TV opens", "What the home screen's Live TV tile opens: the TV guide; the channel you watched last, full screen; or the TV guide with the channel you watched last playing in its preview. (Just the TV guide until you've watched a channel.)", UiOpts.LIVE_TV_OPENS)) else emptyArray()),
                 // Best stream first: the Viewarr plugin's alone (one place, for the house: 2026-12-08).
                 *pluginBestStreamItems().toTypedArray(),
@@ -292,6 +298,19 @@ fun playbackCategories(vm: PlaybackSettingsViewModel = hiltViewModel(), opts: Ui
             },
         ),
         // Low-memory mode: no trailer previews (a second player while you browse): locked.
+        // YouTube videos played in the app (the Viewarr Tube plugin): only with it installed (an empty section isn't shown).
+        SettingCategory(
+            "YouTube", "YouTube videos played here (the Viewarr Tube plugin): their resolution, and skipping the parts the SponsorBlock community marked.",
+            if (!io.github.petebutty.viewarr.data.youtube.YouTubeEngine.here) emptyList() else listOf(
+                item("Resolution", "The highest resolution YouTube videos start in. Best for this TV picks it for you; a lower one saves data on a slow or capped connection. Change it for one video from Audio & subtitles → Resolution.",
+                    k.YT_QUALITY, choices<io.github.petebutty.viewarr.data.settings.YouTubeQuality>(), s.youtubeQuality),
+            ) + io.github.petebutty.viewarr.data.youtube.YouTubeSkips.kinds.map { kind ->
+                val key = io.github.petebutty.viewarr.data.youtube.YouTubeSkips.key(kind.id)
+                val now = s.youtubeSkips[kind.id] ?: kind.default
+                SettingItem(kind.title, kind.about + " Skip it by itself, show a Skip button, or leave it.", choices<SkipMode>(), now) { vm.set(key, it) }
+                    .also { it.changed = now != kind.default; it.default = kind.default }
+            },
+        ),
         SettingCategory(
             "Trailers", "YouTube trailers for films and shows, and YouTube in search.",
             listOf(
@@ -344,6 +363,7 @@ private val PlaybackKeys = PlaybackStore.run {
         STREAM_PICK, CACHED_ONLY, STREAM_FALLBACK, MAX_RES, PLEX_QUALITY, BUFFER, STREAM_RULES,
         SKIP_INTRO, SKIP_CREDITS, AUTO_NEXT, TRAILER_PREVIEW, TRAILER_DELAY, TRAILER_SOUND,
     )
+    // (Not the YouTube resolution or its skips: they're under System → Plugins → Viewarr Tube now, not this page.)
 }
 private val PlaybackOpts = UiOpts.run {
     // (The next episode countdown's older form, UP_NEXT, too: it's read when the newer one isn't set.)

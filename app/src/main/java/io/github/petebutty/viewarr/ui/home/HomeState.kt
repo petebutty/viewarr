@@ -952,7 +952,7 @@ class HomeState(
         }
         if (music.active && !music.nowPlayingOpen && !VodHost.active && !hs.backLongPress) {
             if (e.key == Key.Back && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount > 0) {
-                if (e.nativeKeyEvent.repeatCount == 1) { hs.backHoldJob?.cancel(); hs.backHoldJob = null; music.eatBackRelease = true; music.nowPlayingOpen = true }
+                if (e.nativeKeyEvent.repeatCount == 1) { hs.backHoldJob?.cancel(); hs.backHoldJob = null; music.eatBackRelease = true; if (music.station) music.stop() else music.nowPlayingOpen = true }
                 return@root true
             }
             if (e.type == KeyEventType.KeyDown) {

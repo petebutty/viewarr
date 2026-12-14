@@ -8,10 +8,11 @@ import android.os.Build
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
-/** Android's answers about an update install: shows its confirmation screen when needed, reports failures. */
+/** Android's answers about an install (an update, or a plugin being installed or removed): shows its confirmation screen when needed, reports failures. */
 @AndroidEntryPoint
 class InstallReceiver : BroadcastReceiver() {
     @Inject lateinit var updates: UpdateManager
+    @Inject lateinit var plugins: io.github.petebutty.viewarr.data.plugins.PluginManager
 
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
@@ -20,6 +21,9 @@ class InstallReceiver : BroadcastReceiver() {
             else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_INTENT)
             confirm?.let { runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
         }
-        updates.onInstallResult(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+        // A plugin's install or removal (Settings → Plugins) answers here too, marked with which plugin.
+        val plugin = intent.getStringExtra(io.github.petebutty.viewarr.data.plugins.PluginManager.EXTRA_PLUGIN)
+        if (plugin != null) plugins.onResult(plugin, status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+        else updates.onInstallResult(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
     }
 }

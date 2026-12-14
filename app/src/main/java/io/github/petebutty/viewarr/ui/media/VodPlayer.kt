@@ -166,7 +166,9 @@ fun VodPlayer(
                     .apply { if (DecoderQuirks.amlogic) forceDisableMediaCodecAsynchronousQueueing() }
                     .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON),
             )
-            .setMediaSourceFactory(DefaultMediaSourceFactory(io.github.petebutty.viewarr.data.net.reachOf(http)))
+            // (Web addresses over [http]; a list of streams handed over by another app on the box, a YouTube video's
+            // from Viewarr Tube, is read straight from it.)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(io.github.petebutty.viewarr.data.net.reachOf(androidx.media3.datasource.DefaultDataSource.Factory(context, http))))
             .setBandwidthMeter(speedMeter)
             // Settings → Playback → Buffer. Capped in bytes too, by the app's memory: with no cap ExoPlayer saves up
             // to ~140 MB of a film in the app's own memory, and a high-bitrate Plex file filled the AM9's 256 MB in
@@ -186,6 +188,10 @@ fun VodPlayer(
                 trackSelectionParameters = trackSelectionParameters.buildUpon().apply {
                     pb.audioCode()?.let { setPreferredAudioLanguage(it) }
                     if (pb.downmix == Downmix.Stereo) setMaxAudioChannelCount(2)
+                    // A YouTube video (Viewarr Tube) comes in every size: Settings → Playback → YouTube → Resolution caps the
+                    // picture it starts in (Best for this TV: the player's own pick for the screen). Resolution in the
+                    // hold-OK menu changes it for this video.
+                    if (stream.from == "YouTube") pb.youtubeQuality.height?.let { setMaxVideoSize(Int.MAX_VALUE, it) }
                     when (pb.subtitles) {
                         SubtitleMode.Off -> setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
                         SubtitleMode.On -> setPreferredTextLanguage(pb.subtitleCode()).setSelectUndeterminedTextLanguage(true)
@@ -208,12 +214,21 @@ fun VodPlayer(
     val nextCountdown by androidx.compose.runtime.rememberUpdatedState(
         if (pb.autoNext == AutoNext.On) maxOf(AppColors.palette.upNextSeconds * 1_000L, 1L) else 0L)
     // Its server's markers, else ones the community intro databases had (they can arrive a moment after it starts).
-    val skipMarkers by androidx.compose.runtime.rememberUpdatedState(stream.markers.ifEmpty { FoundMarkers.byUrl[stream.url].orEmpty() })
+    // (A YouTube video: SponsorBlock's parts instead, as Settings → Playback → YouTube says. data/youtube/YouTubeSkips.kt)
+    val skipMarkers by androidx.compose.runtime.rememberUpdatedState(
+        if (stream.from == "YouTube") io.github.petebutty.viewarr.data.youtube.YouTubeSkips.markers(io.github.petebutty.viewarr.data.youtube.YouTubeSkips.found[stream.url].orEmpty(), pb.youtubeSkips)
+        else stream.markers.ifEmpty { FoundMarkers.byUrl[stream.url].orEmpty() })
     // Report where you are every 15 s while playing, and on pause/stop.
     LaunchedEffect(player) {
         while (true) {
             if (player.isPlaying) skip.update(skipMarkers, player.currentPosition, player.duration.coerceAtLeast(0), skipModes.first, skipModes.second, { player.seekTo(it) },
                 hasNext = NextUp.episode != null, countdownMs = nextCountdown, onNext = { NextUp.play() })
+            // A YouTube part marked "mute" (SponsorBlock): quiet there, back up after.
+            if (stream.from == "YouTube") {
+                val quiet = io.github.petebutty.viewarr.data.youtube.YouTubeSkips.muted(io.github.petebutty.viewarr.data.youtube.YouTubeSkips.found[stream.url].orEmpty(), pb.youtubeSkips, player.currentPosition)
+                val want = if (quiet) 0f else 1f
+                if (player.volume != want) player.volume = want
+            }
             positionMs = player.currentPosition
             durationMs = player.duration.coerceAtLeast(0)
             bufferedMs = player.bufferedPosition
@@ -477,7 +492,7 @@ fun VodPlayer(
     val switchPlayer = onSwitchPlayer?.let { f -> { picks().let { (a, t) -> f(player.currentPosition, a, t) } } }
     // The info bar, the remote, the timers and focus: shared with the mpv player (FilmShared.kt).
     val wiring = rememberFilmWiring(remote, panels, menu, scrub, skip, seekMs, switchPlayer, onClose, showOsd = ::showOsd,
-        backStep = ::backStep)
+        backStep = ::backStep, youTube = stream.from == "YouTube")
     val buttons = wiring.buttons
     var hasFocus by remember { mutableStateOf(false) }
     FilmEffects(panels, menu, scrub, paused, mini, hasFocus, focus, hideOsd = { osdUntil = 0L })
@@ -527,10 +542,10 @@ fun VodPlayer(
             quality = player.videoFormat?.let { v -> StreamQuality.of(v.width, v.height, v.frameRate.takeIf { it > 0 } ?: countedFps ?: 0f, player.audioFormat?.channelCount ?: 0, StreamQuality.hdrOf(v), StreamQuality.audioOf(player.audioFormat)) })
         FilmOverlays(stream, art, state, mini, panels, menu, scrub, skip, buttons, thumbs, "mpv", error, focus,
             holdOsd = { show -> osdUntil = if (show) Long.MAX_VALUE else 0L }) {
-            TrackPicker(player, subtitlesFirst = tracksSubs, onSwitchPlayer = switchPlayer, onClose = { tracksOpen = false; takeFilmFocus(focus) }, modifier = Modifier.align(Alignment.CenterEnd))
+            TrackPicker(player, subtitlesFirst = tracksSubs, resolutionFirst = panels.resolutionFirst, youTube = stream.from == "YouTube", resolutionOnly = panels.resolutionFirst && stream.from == "YouTube", audioCode = pb.audioCode(), onSwitchPlayer = switchPlayer, onClose = { tracksOpen = false; takeFilmFocus(focus) }, modifier = Modifier.align(Alignment.CenterEnd))
         }
         // Hold OK on a bar button: the Info bar buttons list (FilmControls.kt).
-        FilmBarEditor(panels, menu, canSwitch = switchPlayer != null, mini = mini, focus = focus)
+        FilmBarEditor(panels, menu, canSwitch = switchPlayer != null, mini = mini, focus = focus, youTube = stream.from == "YouTube")
         // Media info (the bar's button, or Playback statistics); worked out all along for Send a report (FilmInfo.kt).
         ExoFilmInfo(player, stream, filmDecoders, { countedFps }, speedMeter, show = !mini && (pb.stats == StatsOverlay.On || menu.infoOn),
             modifier = Modifier.align(Alignment.TopStart))
@@ -558,15 +573,29 @@ private fun mediaItem(url: String, hls: Boolean): MediaItem =
 /** Audio and subtitle choice for the film player (hold OK, or the Menu key). */
 @OptIn(UnstableApi::class)
 @Composable
-private fun TrackPicker(player: ExoPlayer, subtitlesFirst: Boolean = false, onSwitchPlayer: (() -> Unit)?, onClose: () -> Unit, modifier: Modifier) {
+private fun TrackPicker(player: ExoPlayer, subtitlesFirst: Boolean = false, resolutionFirst: Boolean = false, youTube: Boolean = false, resolutionOnly: Boolean = false, audioCode: String? = null, onSwitchPlayer: (() -> Unit)?, onClose: () -> Unit, modifier: Modifier) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { awaitFrame(); runCatching { first.requestFocus() } }
     val groups = player.currentTracks.groups
     data class Choice(val label: String, val apply: () -> Unit)
     val choices = buildList {
+        // (Opened from a YouTube video's Resolution button: only the sizes, not every language of it.)
+        if (!resolutionOnly) {
         add(Choice("Audio") {})
-        groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO }.forEach { g ->
+        // A YouTube video's many dubs: only the viewer's audio language (Settings → Playback → Audio language), the
+        // original and the one playing, not every language YouTube made. (All of them if none of those is there;
+        // "Original language" chosen: the original and the one playing.) 2026-12-13.
+        val ytLang = if (youTube) audioCode else null
+        val keepAudio = { g: androidx.media3.common.Tracks.Group, i: Int ->
+            val f = g.getTrackFormat(i)
+            g.isTrackSelected(i) || f.label?.contains("original", ignoreCase = true) == true ||
+                (ytLang != null && f.language?.substringBefore('-')?.equals(ytLang, ignoreCase = true) == true)
+        }
+        val audioGroups = groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO }
+        val cut = youTube && audioGroups.any { g -> (0 until g.length).any { i -> keepAudio(g, i) } }
+        audioGroups.forEach { g ->
             for (i in 0 until g.length) {
+                if (cut && !keepAudio(g, i)) continue
                 val f = g.getTrackFormat(i)
                 val label = listOfNotNull(f.label, f.language?.uppercase(), f.sampleMimeType?.substringAfter('/')?.uppercase(), if (f.channelCount > 0) "${f.channelCount}ch" else null)
                     .joinToString(" · ").ifEmpty { "Track ${i + 1}" }
@@ -593,7 +622,42 @@ private fun TrackPicker(player: ExoPlayer, subtitlesFirst: Boolean = false, onSw
                 })
             }
         }
-        if (onSwitchPlayer != null) {
+        }
+        // Resolution, when the video comes in more than one size (YouTube; a plain file has one, so none shows).
+        // Auto: the player picks for the screen and the connection, up to Settings → Playback → YouTube → Resolution.
+        val video = androidx.media3.common.C.TRACK_TYPE_VIDEO
+        val videoGroups = groups.filter { it.type == video }
+        // One choice per height (the best frame rate of it), from the group playing now first, so a pick rarely
+        // swaps to another kind of video (another codec makes the picture pause a moment).
+        val sizes = videoGroups.sortedByDescending { it.isSelected }
+            .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { i -> g to i } }
+            .filter { (g, i) -> g.getTrackFormat(i).height > 0 }
+            .groupBy { (g, i) -> g.getTrackFormat(i).height }
+            .mapValues { (_, l) -> l.maxByOrNull { (g, i) -> g.getTrackFormat(i).frameRate } ?: l.first() }
+            .toSortedMap(compareByDescending { it })
+        // (A YouTube video that comes in one size only says so, rather than the Resolution button doing nothing.)
+        if (sizes.size <= 1 && youTube) {
+            add(Choice("Resolution") {})
+            add(Choice("   " + (sizes.keys.firstOrNull()?.let { "Only ${it}p is offered for this video" } ?: "No sizes offered for this video")) {})
+        }
+        if (sizes.size > 1) {
+            add(Choice("Resolution") {})
+            val chosen = player.trackSelectionParameters.overrides.keys.any { it.type == video }
+            val now = player.videoFormat?.height
+            add(Choice((if (!chosen) "✓ " else "   ") + "Auto" + (if (!chosen && now != null && now > 0) " (${now}p now)" else "")) {
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(video).build()
+            })
+            sizes.forEach { (h, pick) ->
+                val (g, i) = pick
+                val f = g.getTrackFormat(i)
+                val fps = f.frameRate.takeIf { it > 31f }?.let { Math.round(it).toString() }.orEmpty()
+                add(Choice((if (chosen && g.isTrackSelected(i)) "✓ " else "   ") + "${h}p$fps") {
+                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                        .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i)).build()
+                })
+            }
+        }
+        if (onSwitchPlayer != null && !resolutionOnly) {
             add(Choice("Player") {})
             add(Choice("   Switch to mpv (carries on from here)") { onSwitchPlayer() })
         }
@@ -603,11 +667,12 @@ private fun TrackPicker(player: ExoPlayer, subtitlesFirst: Boolean = false, onSw
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
     ) {
         // Focus starts on the first audio track, or (Subtitles button) on the subtitles' "Off".
-        val isHeader = { c: Choice -> c.label == "Audio" || c.label == "Subtitles" || c.label == "Player" }
+        val isHeader = { c: Choice -> c.label == "Audio" || c.label == "Subtitles" || c.label == "Resolution" || c.label == "Player" }
         val subsAt = choices.indexOfFirst { it.label == "Subtitles" }
-        val firstIdx = (if (subtitlesFirst && subsAt >= 0) subsAt + 1 else choices.indexOfFirst { !isHeader(it) }).coerceAtLeast(0)
+        val resAt = choices.indexOfFirst { it.label == "Resolution" }
+        val firstIdx = (if (resolutionFirst && resAt >= 0) resAt + 1 else if (subtitlesFirst && subsAt >= 0) subsAt + 1 else choices.indexOfFirst { !isHeader(it) }).coerceAtLeast(0)
         choices.forEachIndexed { idx, c ->
-            val header = c.label == "Audio" || c.label == "Subtitles" || c.label == "Player"
+            val header = isHeader(c)
             item(key = idx) {
                 if (header) Text(c.label, fontSize = 13.sp, color = AppColors.Accent, modifier = Modifier.padding(top = 10.dp, start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 else {

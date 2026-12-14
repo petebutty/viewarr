@@ -113,7 +113,7 @@ class Scrubber {
 }
 
 /** The buttons under the seek bar. [Guide]: the film goes to the corner, the TV guide opens. */
-enum class PlayerButton { Guide, PlayPause, Stop, Details, Audio, Subtitles, Info, SwitchPlayer, PrevEpisode, NextEpisode, Episodes, Sync, Sleep, Ha1, Ha2, Ha3, Ha4, Movies, Shows, Recordings, Search, Transparency, BarStyle, TvSettings, Settings }
+enum class PlayerButton { Guide, PlayPause, Stop, Details, Audio, Subtitles, Resolution, Info, SwitchPlayer, PrevEpisode, NextEpisode, Episodes, Sync, Sleep, Ha1, Ha2, Ha3, Ha4, Movies, Shows, Recordings, Search, Transparency, BarStyle, TvSettings, Settings }
 
 /** A control under the seek bar: an icon, with its name shown under it when focused; [groupEnd]: the divider after it. */
 class OsdButton(val icon: ImageVector, val label: String, val groupEnd: Boolean = false)
@@ -125,6 +125,7 @@ fun PlayerButton.osd(paused: Boolean, infoOn: Boolean, otherPlayer: String) = Os
         PlayerButton.Details -> AppIcons.Info
         PlayerButton.Audio -> AppIcons.Audio
         PlayerButton.Subtitles -> AppIcons.Subtitles
+        PlayerButton.Resolution -> AppIcons.Stats
         PlayerButton.Info -> AppIcons.Stats
         PlayerButton.Settings -> AppIcons.Settings
         PlayerButton.Transparency -> AppIcons.Opacity
@@ -269,6 +270,7 @@ fun PlayerButton.label(paused: Boolean, infoOn: Boolean, otherPlayer: String) = 
     PlayerButton.Details -> "Details"
     PlayerButton.Audio -> "Audio"
     PlayerButton.Subtitles -> "Subtitles"
+    PlayerButton.Resolution -> "Resolution"
     PlayerButton.Info -> if (infoOn) "Hide media info" else "Media info"
     PlayerButton.SwitchPlayer -> "Switch to $otherPlayer"
     PlayerButton.Stop -> "Stop"
@@ -319,6 +321,8 @@ fun PlayerOsd(
     from: String? = null,
     /** How far ahead the player has loaded: drawn on the seek bar, lighter, ahead of what's played. */
     bufferedMs: Long = 0,
+    /** Coloured stretches on the seek bar: a YouTube video's SponsorBlock parts (data/youtube/YouTubeSkips.kt). */
+    marks: List<io.github.petebutty.viewarr.data.youtube.YouTubeSkips.SeekMark> = emptyList(),
 ) {
     val scrubbing = scrubMs != null
     // (The bar's own parts at one size; the whole bar follows Info bar size.)
@@ -403,6 +407,10 @@ fun PlayerOsd(
                                     val buffered = if (durationMs > 0) (bufferedMs.toFloat() / durationMs).coerceIn(played, 1f) else 0f
                                     if (buffered > played) Box(Modifier.fillMaxHeight().fillMaxWidth(buffered).background(Color.White.copy(alpha = 0.35f)))
                                     Box(Modifier.fillMaxHeight().fillMaxWidth(played).background(if (scrubbing) Color.White.copy(alpha = 0.55f) else AppColors.Accent))
+                                    // (Over the played part too, so a sponsor already passed still shows where it was.)
+                                    marks.forEach { m ->
+                                        Box(Modifier.fillMaxHeight().width(barWidth * (m.to - m.from)).offset(x = barWidth * m.from).background(m.colour.copy(alpha = 0.85f)))
+                                    }
                                 }
                                 if (scrubbing) Box(
                                     Modifier.offset(x = (barWidth * marker - 9.dp).coerceAtLeast(0.dp)).size(18.dp).clip(CircleShape).background(AppColors.Accent)

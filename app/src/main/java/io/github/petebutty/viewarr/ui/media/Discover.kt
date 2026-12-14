@@ -58,6 +58,21 @@ object Discover {
         val out = io.github.petebutty.viewarr.data.media.sameTitleOnce(all)
         return MediaRow(id, title, out).takeIf { out.isNotEmpty() }
     }
+    /**
+     * Recently added, every library as one: newest first, by when each title came to its library. (The libraries took
+     * turns before, 2026-12-12: with a dozen libraries the row began with each one's newest, so a library that rarely
+     * changes kept the same title at the front for months and a film added today to the main one sat sixth.)
+     * Titles whose date isn't known keep their turns, after the dated ones.
+     */
+    private fun newest(id: String, title: String, rows: List<MediaRow>): MediaRow? {
+        if (rows.isEmpty()) return null
+        val turns = ArrayList<MediaItem>()
+        val longest = rows.maxOf { it.items.size }
+        for (i in 0 until longest) for (r in rows) r.items.getOrNull(i)?.let { turns += it }
+        val out = io.github.petebutty.viewarr.data.media.sameTitleOnce(
+            turns.filter { it.addedAt != null }.sortedByDescending { it.addedAt } + turns.filter { it.addedAt == null })
+        return MediaRow(id, title, out).takeIf { out.isNotEmpty() }
+    }
     private fun itemKey(i: MediaItem) = i.tmdbId?.let { "${i.type}:$it" } ?: i.imdbId ?: i.key
 
     /**
@@ -67,7 +82,7 @@ object Discover {
      */
     fun homeRows(type: MediaType, rows: List<MediaRow>): List<MediaRow> {
         val t = type.name
-        val recent = interleave("disc-recent-$t", "Recently added",
+        val recent = newest("disc-recent-$t", "Recently added",
             rows.filter { isRecent(it) && !NOT_TITLES.containsMatchIn(it.title) })
         fun id(x: String) = rows.firstOrNull { it.id == x }
         val picks = if (type == MediaType.Movie) listOf(
@@ -108,7 +123,7 @@ object Discover {
             val services = (m + s).filter(::isJustAdded).groupBy { RowSets.name(it) ?: it.title }
                 .mapNotNull { (name, rows) -> interleave("disc-new-$name", "New on $name", rows) }
             services + listOfNotNull(
-                pair("disc-new-lib", "Recently added to your library") { isRecent(it) && !NOT_TITLES.containsMatchIn(it.title) },
+                (m + s).filter { isRecent(it) && !NOT_TITLES.containsMatchIn(it.title) }.let { newest("disc-new-lib", "Recently added to your library", it) },
                 one(s, "upcoming-Show", "Upcoming episodes"),
                 pair("disc-new-iptv", "New on IPTV") { it.id.startsWith("xc-new-") },
                 pair("disc-new-latest", "Latest from your addons") { isLatest(it) },

@@ -26,7 +26,7 @@ import androidx.tv.material3.Text
 import io.github.petebutty.viewarr.ui.home.MenuIcons
 
 /**
- * The launcher's own tiles (Live TV, Movies, TV Shows, Trending, What's new, My Libraries, Music, Recordings) given a look of their own, as the
+ * The launcher's own tiles (Live TV, Movies, TV Shows, Trending, What's new, My Libraries, Music, Recordings, and what plugins add: Radio) given a look of their own, as the
  * streaming services have theirs (2026-11-25: "plain and boring"): each its colours, its symbol large and faint across
  * the tile, the symbol and name in front; Live TV with a LIVE badge.
  */
@@ -43,7 +43,17 @@ internal object LauncherTiles {
         "Music" to Look(Color(0xFF22C55E), Color(0xFF0E4224)),
         "Recordings" to Look(Color(0xFF3B82F6), Color(0xFF12245C)),
         "Home" to Look(Color(0xFFF97316), Color(0xFF5A1E0A)),
+        "Apps" to Look(Color(0xFF64748B), Color(0xFF1E293B)),
+        "YouTube" to Look(Color(0xFFFF3B30), Color(0xFF5A0F0B)),
+        // What the plugins add (SlotPlugins): "plugin:<its id>".
+        "plugin:radio" to Look(Color(0xFFEC4899), Color(0xFF5A0F3A)),
     )
+
+    /** [id]'s look. A plugin's tile without one of its own: a colour from its name, always the same one. */
+    private fun lookOf(id: String): Look? = looks[id] ?: if (!id.startsWith("plugin:")) null else {
+        val hue = (id.hashCode().toUInt() % 360u).toFloat()
+        Look(Color.hsv(hue, 0.7f, 0.85f), Color.hsv(hue, 0.8f, 0.3f))
+    }
 
     /** [id]'s tile face; [plain] for a tile without a look of its own. */
     @Composable
@@ -51,12 +61,12 @@ internal object LauncherTiles {
              lit: Boolean = false, plain: @Composable () -> Unit) {
         // Customise home screen → Tile style: a cinematic cover (LauncherCovers), made from the tile's own titles.
         val style = LauncherCovers.style
-        if (style > 0 && (id == "Sports" || looks.containsKey(id))) {
-            val colour = if (id == "Sports") Color(0xFF22A04B) else looks.getValue(id).from
+        if (style > 0 && (id == "Sports" || lookOf(id) != null)) {
+            val colour = if (id == "Sports") Color(0xFF22A04B) else lookOf(id)!!.from
             return LauncherCovers.Face(style, label, colour, items(), art(), lit, background = if (id == "Sports") ({ Pitch() }) else null)
         }
         if (id == "Sports") return SportsFace(label)
-        val look = looks[id] ?: return plain()
+        val look = lookOf(id) ?: return plain()
         val icon = MenuIcons.vector(id)
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(look.from, look.to), start = Offset.Zero, end = Offset(420f, 260f)))) {
             // The symbol, large and faint, running off the right edge.

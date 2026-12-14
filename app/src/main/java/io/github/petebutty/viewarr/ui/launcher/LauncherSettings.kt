@@ -266,6 +266,7 @@ private fun SettingsSubPage(key: String, start: Pair<String, String>?, close: ()
         "sports" -> SportsSettingsScreen(onBack = close)
         "plugins" -> PluginsSettingsScreen(onBack = close)
         "updates" -> io.github.petebutty.viewarr.ui.settings.UpdatesSettingsScreen(onBack = close)
+        "boxplugins" -> io.github.petebutty.viewarr.ui.settings.BoxPluginsScreen(onBack = close)
         "about" -> AboutSettingsScreen(onBack = close)
         else -> MappedSettingsScreen(key, onBack = close, startSection = start?.first, startItem = start?.second)
     }

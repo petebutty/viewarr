@@ -8,7 +8,7 @@ import io.github.petebutty.viewarr.ui.media.MediaViewModel
 
 /**
  * The home screen's pop-ups and helpers kept out of LauncherHome (2026-12-11): an open folder, putting a tile in a
- * folder, naming one, Quick settings, the safety lock's PIN, and the screensaver's idle timer and pictures.
+ * folder, naming one, the safety lock's PIN, and the screensaver's idle timer and pictures.
  */
 @Composable
 internal fun HomeExtras(
@@ -45,7 +45,6 @@ internal fun HomeExtras(
                 setNaming(null)
             }, onClose = { setNaming(null) })
     }
-    QuickSettings.Panel()
     SafetyLock.Prompt()
     // The screensaver: the wallpaper's pictures, after the idle time with nothing playing or open.
     LaunchedEffect(pictures) { Screensaver.offer(c, pictures) }

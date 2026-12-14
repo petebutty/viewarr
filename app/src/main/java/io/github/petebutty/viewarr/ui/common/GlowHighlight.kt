@@ -33,8 +33,6 @@ import io.github.petebutty.viewarr.ui.theme.AppColors
  * something has the highlight; each glow's outline is made once for its size.
  */
 object GlowClock {
-    /** One turn in this long (slow: 2026-11-25 "make rotation slower"). */
-    const val TURN_MS = 4_500L
     /** The ring moves on about this often (30 steps a second). */
     internal const val STEP_MS = 33L
     var angle by mutableFloatStateOf(0f)

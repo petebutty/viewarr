@@ -211,6 +211,19 @@ enum class MaxResolution(override val label: String, val height: Int?) : RemoteC
     R720("720p (slow internet)", 720),
 }
 
+/**
+ * YouTube videos (the Viewarr Tube plugin): the highest picture they start in. Auto = the best this TV shows; lower
+ * saves data on a slow or capped connection. Changed for one video from Audio & subtitles → Resolution.
+ */
+enum class YouTubeQuality(override val label: String, val height: Int?) : RemoteChoice {
+    Auto("Best for this TV", null),
+    R2160("4K (2160p)", 2160),
+    R1440("1440p", 1440),
+    R1080("1080p", 1080),
+    R720("720p", 720),
+    R480("480p (saves data)", 480),
+}
+
 enum class BufferSize(override val label: String, val mpvBytes: String, val exoMs: Int) : RemoteChoice {
     Normal("Normal", "64MiB", 50_000),
     Large("Large (slow or patchy internet)", "150MiB", 120_000),
@@ -279,6 +292,9 @@ data class PlaybackSettings(
     /** Auto-play match: the rules, in order, as saved (ui/media/StreamMatch.kt parse / save). */
     val streamRules: String = "",
     val maxResolution: MaxResolution = MaxResolution.entries.first(),
+    val youtubeQuality: YouTubeQuality = YouTubeQuality.entries.first(),
+    /** YouTube's marked parts (SponsorBlock): each kind's Skip setting, by its id (data/youtube/YouTubeSkips.kt). */
+    val youtubeSkips: Map<String, SkipMode> = io.github.petebutty.viewarr.data.youtube.YouTubeSkips.kinds.associate { it.id to it.default },
     val buffer: BufferSize = BufferSize.entries.first(),
     val autoNext: AutoNext = AutoNext.entries.first(),
     val skipIntro: SkipMode = SkipMode.entries.first(),
@@ -328,6 +344,11 @@ class PlaybackStore @Inject constructor(@ApplicationContext private val context:
             streamFallback = p.read(STREAM_FALLBACK),
             streamRules = p[stringPreferencesKey(STREAM_RULES)].orEmpty(),
             maxResolution = p.read(MAX_RES),
+            youtubeQuality = p.read(YT_QUALITY),
+            youtubeSkips = io.github.petebutty.viewarr.data.youtube.YouTubeSkips.kinds.associate { k ->
+                k.id to (p[stringPreferencesKey(io.github.petebutty.viewarr.data.youtube.YouTubeSkips.key(k.id))]
+                    ?.let { name -> SkipMode.entries.firstOrNull { it.name == name } } ?: k.default)
+            },
             buffer = p.read(BUFFER),
             autoNext = p.read(AUTO_NEXT),
             skipIntro = p.read(SKIP_INTRO),
@@ -381,6 +402,7 @@ class PlaybackStore @Inject constructor(@ApplicationContext private val context:
         const val STREAM_FALLBACK = "stream_fallback"
         const val STREAM_RULES = "stream_rules"
         const val MAX_RES = "max_res"
+        const val YT_QUALITY = "yt_quality"
         const val BUFFER = "buffer"
         const val AUTO_NEXT = "auto_next"
         const val SKIP_INTRO = "skip_intro"

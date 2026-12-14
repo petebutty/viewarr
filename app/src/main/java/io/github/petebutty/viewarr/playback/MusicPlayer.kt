@@ -70,6 +70,8 @@ object MusicPlayer {
 
     val current: Song? get() = queue.getOrNull(index)
     val active: Boolean get() = queue.isNotEmpty()
+    /** What's playing came from a plugin (a radio station): it has no queue to go back to, so hold Back stops it. */
+    val station: Boolean get() = current?.id?.startsWith("plugin:") == true
     val positionMs: Long get() = player?.currentPosition ?: 0
     val durationMs: Long get() = player?.duration?.takeIf { it > 0 } ?: ((current?.durationSec ?: 0) * 1000L)
 

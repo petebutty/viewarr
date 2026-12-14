@@ -1771,6 +1771,8 @@ private fun rememberInfoBarRows(hs: HomeState): List<OsdRow> {
         } ?: l
         val row = when (kind) {
             RowKind.NEXT -> return null
+            // (YouTube's rows: built by the player, YouTubeRows, not here.)
+            RowKind.YT_RECOMMENDED, RowKind.YT_CHANNEL -> return null
             // The film / show playing's page: its recommendations.
             RowKind.SIMILAR -> OsdRow("More like this", (if (showsVm.playing.value != null) showsVm else moviesVm).similarToPlaying().take(20).map { titleCard(it) })
             // (One list, the same everywhere: ContinueList.)

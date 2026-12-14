@@ -50,6 +50,8 @@ internal object Launcher {
         private set
     /** Previewarr went to the background: the next time it's opened counts as opening it. */
     fun leftApp() { startChecked = false }
+    /** Brought up in place of the box's launcher (an app closed with Back): the home screen, not "App opens on". */
+    fun stayHome() { startChecked = true }
     fun applyStart(choice: Int) {
         if (startChecked) return
         startChecked = true
@@ -135,6 +137,12 @@ internal object Launcher {
     /** Something picked in search / Settings now playing: it's what's on screen now, not a page under them. */
     fun overlayDone() { overlay = null }
 
+    /** Each press of the remote's Home button (HomeFocusEffects puts the highlight on the home screen for it). */
+    var homePresses by mutableStateOf(0)
+        private set
+    /** The last press the home screen has acted on (it's drawn afresh coming back from a page: not again then). */
+    var homeHandled = 0
+
     /** A title's page, already opened on [page]'s view model, straight away: no other page drawn first. */
     fun openTitle(page: Page) {
         open(page, readyWhen = { hs -> hs.moviesVm.detail.value != null || hs.showsVm.detail.value != null })
@@ -145,9 +153,14 @@ internal object Launcher {
      *  full screen made small (it carries on in the corner, as it does going home any other way). */
     fun homeButton() {
         if (!enabled) return
+        homePresses++
         settingsOpen = false
         io.github.petebutty.viewarr.ui.guide.HomeCustomise.open = false
         LauncherLibrary.close()
+        io.github.petebutty.viewarr.ui.youtube.YouTubePage.close()
+        io.github.petebutty.viewarr.ui.plugins.PluginPage.close()
+        AllApps.open = false
+        AppTiles.picking = false
         val vod = io.github.petebutty.viewarr.ui.media.VodHost
         if (vod.active && !vod.mini) { vod.behind = false; vod.minimise() }
         goHome()

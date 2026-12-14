@@ -77,6 +77,33 @@ import kotlinx.coroutines.delay
 import io.github.petebutty.viewarr.ui.media.VodHost
 import io.github.petebutty.viewarr.ui.theme.UiOpts
 
+/**
+ * The remote while music plays in the small bar, on the screens that aren't Viewarr's own pages (Previewarr's home
+ * screen, a plugin's page): hold Back does what the bar says (a radio station stops, as hold Back closes everything
+ * else that's playing; your own music opens Now Playing), and the remote's play, pause and stop buttons work. True:
+ * the press was used.
+ */
+object MusicKeys {
+    fun handle(e: androidx.compose.ui.input.key.KeyEvent): Boolean {
+        val m = MusicPlayer
+        // The rest of the held Back that opened Now Playing.
+        if (e.key == Key.Back && m.eatBackRelease) { if (e.type == KeyEventType.KeyUp) m.eatBackRelease = false; return true }
+        if (!m.active || m.nowPlayingOpen || VodHost.active || e.type != KeyEventType.KeyDown) return false
+        val repeat = e.nativeKeyEvent.repeatCount
+        if (e.key == Key.Back) {
+            if (repeat == 0) return false
+            if (repeat == 1) { m.eatBackRelease = true; if (m.station) m.stop() else m.nowPlayingOpen = true }
+            return true
+        }
+        if (repeat != 0) return false
+        return when (e.nativeKeyEvent.keyCode) {
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, android.view.KeyEvent.KEYCODE_MEDIA_PLAY, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> { m.toggle(); true }
+            android.view.KeyEvent.KEYCODE_MEDIA_STOP -> { m.stop(); true }
+            else -> false
+        }
+    }
+}
+
 /** At the root, over every page: the Now Playing screen, or the small now-playing bar while you browse. */
 @Composable
 fun MusicLayer() {
@@ -144,7 +171,8 @@ private fun MiniBar(position: Long) {
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(s.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(s.artist, fontSize = 12.sp, color = AppColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (MusicPlayer.isPlaying) "Hold Back: Now playing" else "Paused · ⏯ to play · hold Back: Now playing", fontSize = 10.sp, color = AppColors.TextSecondary.copy(alpha = 0.8f), modifier = Modifier.padding(top = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (MusicPlayer.station) (if (MusicPlayer.isPlaying) "Hold Back: stop" else "Paused · ⏯ to play · hold Back: stop")
+                else if (MusicPlayer.isPlaying) "Hold Back: Now playing" else "Paused · ⏯ to play · hold Back: Now playing", fontSize = 10.sp, color = AppColors.TextSecondary.copy(alpha = 0.8f), modifier = Modifier.padding(top = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Progress(position, MusicPlayer.durationMs, Modifier.padding(top = 5.dp).height(3.dp))
         }
         Visualiser(Modifier.width(70.dp).height(44.dp).padding(end = 12.dp), bands = 12, reflection = false)

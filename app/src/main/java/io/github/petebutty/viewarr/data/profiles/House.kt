@@ -56,19 +56,6 @@ class House @Inject constructor(
     /** The plugin's Backups switch (its "backups" setting; not there, as in older plugins: on). */
     suspend fun backupsOn(s: Session) = (entry(s)?.child("settings")?.child("backups") as? JsonPrimitive)?.booleanOrNull != false
 
-    /**
-     * Saves [away] (home → outside) to the plugin (admins only: Dispatcharr refuses anyone else). The plugin's other
-     * settings are kept (Dispatcharr replaces them all on save). False: no plugin, or it wasn't saved.
-     */
-    suspend fun saveAway(s: Session, away: Map<String, String>): Boolean {
-        val e = entry(s)?.takeIf(::enabled) ?: return false
-        val current = (e["settings"] as? JsonObject) ?: JsonObject(emptyMap())
-        val lines = away.entries.joinToString("\n") { (home, out) -> "$home = $out" }
-        val settings = buildJsonObject { current.forEach { (k, v) -> put(k, v) }; put("away", JsonPrimitive(lines)) }
-        val r = runCatching { http.post(base(s) + "/$KEY/settings/", buildJsonObject { put("settings", settings) }, h(s)) }.getOrNull()
-        return r?.ok == true
-    }
-
     // ---------------------------------------------------------------- backups (admins: plugin actions are admin-only)
 
     data class Backup(val id: String, val name: String, val savedAt: Long, val device: String, val size: Long = 0)

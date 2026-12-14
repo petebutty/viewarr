@@ -99,9 +99,11 @@ class SettingItem(
     var changed: Boolean = false
     /** Its default choice, where the row's builder knows it (a Customise panel's "Reset to defaults" puts these back). */
     var default: RemoteChoice? = null
+    /** Hold OK on the row: more it can do (a plugin's row: look for an update, remove). Not on a reorderable row. */
+    var hold: (() -> Unit)? = null
     /** This row locked with [note] (null: as it is). */
     fun locked(note: String?): SettingItem =
-        if (note == null) this else SettingItem(title, description, choices, current, action, slider, null, note, onSelect).also { it.changed = changed; it.default = default }
+        if (note == null) this else SettingItem(title, description, choices, current, action, slider, null, note, onSelect).also { it.changed = changed; it.default = default; it.hold = hold }
 }
 
 /** A choice that is only a label: an action row's status ("OK: check"), or a named mode. */
@@ -425,7 +427,7 @@ fun SettingsPage(
                             item, enabled = choosing == null, focus = rowFocusReq,
                             moving = moving == item.title,
                             onMove = { picked -> moving = if (picked) item.title else null },
-                            onLongClick = if (item.reorder != null && item.locked == null) ({ menuFor = item.title }) else null,
+                            onLongClick = if (item.reorder != null && item.locked == null) ({ menuFor = item.title }) else item.hold,
                             onMoved = {
                                 moveAnchor = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
                                 movedTitle = item.title

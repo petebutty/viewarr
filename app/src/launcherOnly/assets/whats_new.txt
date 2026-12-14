@@ -1,8 +1,8 @@
 # Shown once, the first time a new version opens (not on a fresh install). Lines starting with "- " are the points;
 # the first other line is the heading.
-# hand-written for 0.32.1
-Previewarr 0.32.1: app channels, folders, a screensaver, and live TV that carries on through stream breaks.
-- Live TV no longer freezes for seconds when a provider's stream jumps in time
-- An (i) button on the home screen when a sign-in stops working (Trakt, Plex, Dispatcharr…)
-- App channels as rows (Customise → Home screen), and folders: hold OK on a tile
-- Screensaver, Safety lock and Quick settings (Settings → Home screen; the sliders button by the clock)
+# hand-written for 0.33.0
+Previewarr 0.33.0: plugins, native YouTube, and a much smaller app.
+- Plugins (Settings → System → Plugins): add only what you want; Previewarr is now 11 MB
+- mpv is now a plugin: install Viewarr mpv there to keep using it
+- Native YouTube with the Viewarr Tube plugin: sign in, subscriptions, sponsor skipping
+- Quick settings in the corner by the clock, and an All apps tile

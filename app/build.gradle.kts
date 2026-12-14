@@ -25,8 +25,8 @@ android {
         applicationId = "io.github.petebutty.viewarr"
         minSdk = 26
         targetSdk = 34
-        versionCode = 89
-        versionName = "0.32.1"
+        versionCode = 90
+        versionName = "0.33.0"
         // Trakt device login needs a client id from your own Trakt app (trakt.tv/oauth/applications). Blank = no Trakt.
         // Android TV boxes are ARM; leaving out x86 keeps the APK smaller.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
@@ -86,6 +86,8 @@ android {
     sourceSets["mobile"].assets.srcDirs("src/launcher/assets")
     // (Previewarr's own files, not shared with Previewarr Mobile, which takes src/launcher/assets too: its What's new card.)
     sourceSets["launcher"].assets.srcDirs("src/launcherOnly/assets")
+    // (Previewarr's mpv from the plugin: its own copy of libmpv's MPVLib class.)
+    sourceSets["launcher"].java.srcDirs("src/launcherMpv/java")
 
     signingConfigs {
         if (keystore.getProperty("storeFile") != null) {
@@ -167,8 +169,11 @@ dependencies {
     coreLibraryDesugaring(libs.desugar.nio)
     // Prebuilt FFmpeg audio decoders (DTS, TrueHD, MP2…) for soundtracks the box can't decode itself.
     implementation(libs.media3.ffmpeg)
-    // mpv (MIT): the alternative player for films, shows and recordings.
-    implementation(libs.libmpv) { exclude(group = "org.jetbrains.kotlin") }
+    // mpv (MIT): the alternative player for films, shows and recordings. Built into Viewarr and Previewarr Mobile;
+    // Previewarr gets it from the mpv plugin (:mpvplugin, ~40 MB it no longer carries) and has its own copy of
+    // libmpv's one Java class (src/launcherMpv), which loads mpv from the plugin.
+    "viewarrImplementation"(libs.libmpv) { exclude(group = "org.jetbrains.kotlin") }
+    "mobileImplementation"(libs.libmpv) { exclude(group = "org.jetbrains.kotlin") }
     implementation(libs.zxing.core)
     implementation(libs.bouncycastle)
 }

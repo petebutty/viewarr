@@ -96,7 +96,8 @@ class MainActivity : ComponentActivity() {
         io.github.petebutty.viewarr.ui.common.RemoteTouch.send = { dispatchKeyEvent(it) }
         io.github.petebutty.viewarr.ui.common.TouchScreen.measure(this)
         // (Only a fresh start: Android hands a restored app its original link again, which replayed it on every restart.)
-        if (savedInstanceState == null) { DeepLink.handle(intent?.data); voiceRequest(intent); fromAccessibility(intent) }
+        if (savedInstanceState == null) { DeepLink.handle(intent?.data); voiceRequest(intent); fromAccessibility(intent); youTubeCard(intent) }
+        if (intent?.getBooleanExtra(io.github.petebutty.viewarr.ui.launcher.HomeButtonService.HOME_ONLY, false) == true) io.github.petebutty.viewarr.ui.launcher.Launcher.stayHome()
         // (Previewarr: Live TV's own colours while it's on screen.)
         lifecycleScope.launch {
             kotlinx.coroutines.flow.combine(themeStore.palette, androidx.compose.runtime.snapshotFlow { io.github.petebutty.viewarr.ui.launcher.LauncherLook.liveUp }) { p, live ->
@@ -149,6 +150,15 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         io.github.petebutty.viewarr.ui.home.AndroidPip.update(this)
+        if (BuildConfig.LAUNCHER) io.github.petebutty.viewarr.ui.launcher.HomeButtonService.inFront(this, true)
+        io.github.petebutty.viewarr.ui.launcher.QuickSettings.inFront = true
+        io.github.petebutty.viewarr.data.youtube.YouTubeEngine.look(this)
+        if (BuildConfig.LAUNCHER) io.github.petebutty.viewarr.ui.plugins.PluginPage.look(this)
+    }
+    override fun onPause() {
+        io.github.petebutty.viewarr.ui.launcher.QuickSettings.inFront = false
+        if (BuildConfig.LAUNCHER) io.github.petebutty.viewarr.ui.launcher.HomeButtonService.inFront(this, false)
+        super.onPause()
     }
 
     /** Home pressed while something plays: it carries on in Android's small window (AndroidPip). */
@@ -169,12 +179,23 @@ class MainActivity : ComponentActivity() {
         // (Previewarr as the box's home app: the remote's Home button, while it's open, goes to its home screen.)
         if (BuildConfig.LAUNCHER && (intent.action == io.github.petebutty.viewarr.ui.launcher.HomeButtonService.ACTION ||
                 (intent.action == android.content.Intent.ACTION_MAIN && intent.hasCategory(android.content.Intent.CATEGORY_HOME)))) {
+            if (intent.getBooleanExtra(io.github.petebutty.viewarr.ui.launcher.HomeButtonService.HOME_ONLY, false)) io.github.petebutty.viewarr.ui.launcher.Launcher.stayHome()
             io.github.petebutty.viewarr.ui.launcher.Launcher.homeButton()
             return
         }
         if (fromAccessibility(intent)) return
+        if (youTubeCard(intent)) return
         DeepLink.handle(intent.data)
         voiceRequest(intent)
+    }
+
+    /** A YouTube card on the TV home screen (Viewarr Tube's channels, Previewarr's launcher only): a video plays here, or the YouTube page opens on its tab. */
+    private fun youTubeCard(intent: android.content.Intent?): Boolean {
+        if (!BuildConfig.LAUNCHER || intent?.action != "io.github.petebutty.viewarr.YOUTUBE") return false
+        val video = intent.getStringExtra("video")
+        if (video != null) io.github.petebutty.viewarr.ui.youtube.YouTubePlayer.play(this, video, intent.getStringExtra("title").orEmpty().ifBlank { "YouTube" })
+        else io.github.petebutty.viewarr.ui.youtube.YouTubePage.show(tab = intent.getIntExtra("tab", 0))
+        return true
     }
 
     /** Android's Accessibility → Previewarr → Settings (the HomeButtonSettings alias): Previewarr's Settings. */

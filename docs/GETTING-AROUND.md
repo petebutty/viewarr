@@ -103,7 +103,6 @@ Choose how the bar looks in **Settings → Appearance → Info bar & controls �
 | Setting | Choices | What it does |
 |---|---|---|
 | **List headings** | Heading, Off, Path (Live TV › Channel groups) | A heading at the top of each list, or the path to it. |
-| **Source in the Live TV heading** | On, Off | With more than one Live TV source, its name goes in the heading ("LIVE TV · DISPATCHARR"). |
 | **TV mark on channel groups** | Off, On | A small TV mark before each channel group's name. |
 | **Colour edge** | Off, On | A thin bar down each list's edge in your highlight colour. |
 | **Colour tint** | Off, On | Each list's glass faintly tinted in its section's colour. |

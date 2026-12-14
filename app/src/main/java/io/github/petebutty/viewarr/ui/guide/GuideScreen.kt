@@ -721,15 +721,16 @@ private fun InfoPanel(
                 // A tester's TCL TV, 2026-11-19: the synopsis showed only with the banner.)
                 Row(Modifier.clipToBounds(), verticalAlignment = Alignment.CenterVertically) {
                     InfoTimes(program, channel, now)
-                    // A film's score and year from TMDB (Settings → Appearance → TV guide → Film ratings).
-                    if (filmRating != null) Text(
-                        "★ " + String.format(java.util.Locale.UK, "%.1f", filmRating.first) + (filmRating.second?.let { "  ·  $it" } ?: ""),
-                        // (The usual text colour, not the highlight: on a dark highlight the score couldn't be read.)
-                        fontSize = 14.sp, color = AppColors.TextSecondary, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp),
-                    )
                     Badges(program)
                     if (!sideColumn) InfoBadges(channel, program, now, recorded)
                 }
+                // A film's score and year from TMDB (Settings → Appearance → TV guide → Film ratings): on a line of its own,
+                // so the year isn't cut off when the times and "min left" fill the row (beside Next and Then).
+                if (filmRating != null) Text(
+                    "★ " + String.format(java.util.Locale.UK, "%.1f", filmRating.first) + (filmRating.second?.let { "  ·  $it" } ?: ""),
+                    // (The usual text colour, not the highlight: on a dark highlight the score couldn't be read.)
+                    fontSize = 14.sp, color = AppColors.TextSecondary, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 2.dp),
+                )
                 Spacer(Modifier.height(8.dp))
                 val description = listOfNotNull(program.subTitle, program.description).joinToString(" — ")
                 Text(

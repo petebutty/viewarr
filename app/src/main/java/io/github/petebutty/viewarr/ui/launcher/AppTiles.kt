@@ -77,6 +77,20 @@ internal object AppTiles {
         val i = pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg)
         if (i == null || runCatching { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure)
             android.widget.Toast.makeText(c, "That app couldn't be opened", android.widget.Toast.LENGTH_SHORT).show()
+        else markUsed(c, pkg)
+    }
+
+    /**
+     * When each app was last opened from Previewarr (its tiles, All apps), newest first: All apps' "Recently used".
+     * Kept here, not asked of Android (its own record needs a special permission few TV boxes offer a page for); an
+     * app opened some other way (a remote's Netflix button) isn't counted.
+     */
+    fun used(c: Context): List<Pair<String, Long>> = prefs(c).getString("app_used", "").orEmpty().split('\n')
+        .mapNotNull { l -> l.split('\t').takeIf { it.size == 2 }?.let { p -> p[1].toLongOrNull()?.let { p[0] to it } } }
+        .sortedByDescending { it.second }
+    private fun markUsed(c: Context, pkg: String) {
+        val list = (listOf(pkg to System.currentTimeMillis()) + used(c).filter { it.first != pkg }).take(30)
+        prefs(c).edit().putString("app_used", list.joinToString("\n") { "${it.first}\t${it.second}" }).apply()
     }
 
     private fun clearBanner(pm: android.content.pm.PackageManager, pkg: String): ImageBitmap? = runCatching {

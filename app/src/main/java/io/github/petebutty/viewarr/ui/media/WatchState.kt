@@ -105,13 +105,6 @@ fun mergeContinue(rows: List<MediaRow>, isContinue: (MediaRow) -> Boolean, finis
     }
 }
 
-/**
- * The combined Continue watching row (under the info bars): Trakt's, then the servers', then IPTV's, each title once
- * (each still switched on or off in Settings → Home page & menu → Continue watching from).
- */
-fun continueInOrder(servers: List<MediaItem>, iptv: List<MediaItem>, trakt: List<MediaItem>, finished: (MediaItem) -> Boolean = { false }): List<MediaItem> =
-    trakt + (servers + iptv).filterNot(finished)
-
 /** "Marked as watched on Trakt and Plex" (or just "Marked as watched" when only this TV's record took it). */
 fun markedMessage(watched: Boolean, where: List<String>, title: String? = null): String {
     val what = if (title != null) "Marked $title as" else "Marked as"

@@ -147,19 +147,6 @@ object GameMatch {
         return verdict(teamIn(text, p.home, p.homeTelling), teamIn(text, p.away, p.awayTelling))
     }
 
-    /** How surely a listing's two team names are the game's (either way round). */
-    fun teamsAreGame(home: String, away: String, g: SportGame): Int {
-        if (g.isEvent) return textIsGame("$home $away", g)
-        val text = " " + norm("$home $away") + " "
-        val p = prep(g)
-        if (sideMismatch(text, p)) return NO
-        // (A name that is one of the aliases is found whole in itself: 2.)
-        val h = " " + norm(home) + " "; val a = " " + norm(away) + " "
-        val straight = verdict(teamIn(h, p.home, p.homeTelling), teamIn(a, p.away, p.awayTelling))
-        val swapped = verdict(teamIn(h, p.away, p.awayTelling), teamIn(a, p.home, p.homeTelling))
-        return maxOf(straight, swapped)
-    }
-
     private fun verdict(h: Int, a: Int) = when {
         h >= 1 && a >= 1 && h + a >= 3 -> SURE
         (h == 2 && a == 0) || (a == 2 && h == 0) -> POSSIBLE

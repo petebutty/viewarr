@@ -50,8 +50,9 @@ internal object MenuIcons {
         Section.Tv.name -> AppIcons.LiveTv; Section.Movies.name -> AppIcons.Movie; Section.Shows.name -> AppIcons.Tv
         Section.Library.name -> AppIcons.Library; Section.Music.name -> AppIcons.MusicNote; Section.Recordings.name -> AppIcons.Recordings
         Section.Search.name -> AppIcons.Search; Section.Settings.name -> AppIcons.Settings
-        "Sports" -> Sports; "Home" -> AppIcons.Home; Discover.TRENDING_ENTRY -> Trending; Discover.NEW_ENTRY -> New
-        else -> null
+        "Sports" -> Sports; "Home" -> AppIcons.Home; "Apps" -> AppIcons.Apps; "YouTube" -> AppIcons.YouTube; Discover.TRENDING_ENTRY -> Trending; Discover.NEW_ENTRY -> New
+        "plugin:radio" -> AppIcons.Radio
+        else -> if (id.startsWith("plugin:")) AppIcons.Apps else null
     }
 
     /** An entry's icon at [size], in the row's own colour (white, or dark on the highlight); a service's logo in colour. */

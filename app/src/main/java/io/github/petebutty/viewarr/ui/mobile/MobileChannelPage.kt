@@ -186,13 +186,6 @@ internal fun MobileChannelPage(ch: ChannelListItem, session: Session?) {
     }
 }
 
-@Composable
-private fun PageIcon(icon: ImageVector, label: String, onTap: () -> Unit) {
-    Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable(onClick = onTap), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(26.dp))
-    }
-}
-
 /** The live picture (the player's own view), as big as [modifier] makes it. */
 @Composable
 internal fun LivePicture(pb: PlaybackViewModel, modifier: Modifier) {

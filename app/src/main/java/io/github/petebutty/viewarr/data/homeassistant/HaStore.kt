@@ -101,7 +101,6 @@ object HaStore {
     fun setHomeHidden(id: String, hide: Boolean) = edit { p -> p[HOME_HIDDEN] = p[HOME_HIDDEN].orEmpty().let { if (hide) it + id else it - id } }
     /** Home page: [id] pinned to the top or not. */
     fun setHomePinned(id: String, pin: Boolean) = edit { p -> p[HOME_PINNED] = p[HOME_PINNED].orEmpty().let { if (pin) it + id else it - id } }
-    fun clearHomeHidden() = edit { it.remove(HOME_HIDDEN) }
     /** Info bar button [n] (1-4): what it does and its name ([id] blank: removes it). */
     fun setButton(n: Int, id: String, name: String) = edit { p -> if (id.isBlank()) { p.remove(btnId(n)); p.remove(btnName(n)) } else { p[btnId(n)] = id; p[btnName(n)] = name.ifBlank { id } } }
     /** Forget Home Assistant on this TV: address, token and both switches. */

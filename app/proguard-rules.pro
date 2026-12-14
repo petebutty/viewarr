@@ -16,3 +16,8 @@
 # Hilt finds view models by class name. Two view models a flavour never uses can be merged into one class by R8,
 # giving two map entries with the same key and a crash at start. Keep each one its own class.
 -keep,allowobfuscation,allowshrinking @dagger.hilt.android.lifecycle.HiltViewModel class *
+
+# mpv: its native code calls MPVLib's methods by name (eventProperty, event, logMessage). Previewarr has its own copy
+# of the class (src/launcherMpv), so libmpv's own keep rule doesn't come with it.
+-keep class dev.jdtech.mpv.MPVLib { *; }
+-keep interface dev.jdtech.mpv.MPVLib$* { *; }

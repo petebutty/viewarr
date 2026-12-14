@@ -451,29 +451,6 @@ class CatalogRepository @Inject constructor(
         )
     }
 
-    /** A person's films and shows (acting, and directing / writing), most popular first. */
-    suspend fun personCredits(personId: String, name: String): List<MediaRow> {
-        val key = store.current().tmdbKey ?: return emptyList()
-        val r = http.get(tmdb.url("/person/$personId/combined_credits", key, mapOf("language" to "en-GB")), tmdb.headers(key))
-        if (!r.ok) return emptyList()
-        fun pop(j: JsonElement?) = (j.child("popularity") as? JsonPrimitive)?.doubleOrNull ?: 0.0
-        fun items(list: List<JsonElement>, type: MediaType) = list.sortedByDescending { pop(it) }
-            .mapNotNull { tmdbItem(it, type) }.filter { it.poster != null }.distinctBy { it.key }.take(40)
-        // Not their talk-show and news guest spots, nor appearances as themselves: their own work.
-        fun self(j: JsonElement?) = j.str("character")?.trim()?.let { c ->
-            c.equals("Self", true) || c.startsWith("Himself", true) || c.startsWith("Herself", true) || c.startsWith("Themselves", true) || c.startsWith("Self ", true) || c.startsWith("Self -", true)
-        } == true
-        fun talkOrNews(j: JsonElement?) = j.array("genre_ids").any { g -> g.toString().let { it == "10767" || it == "10763" } }
-        val cast = r.body.array("cast").filter { !self(it) && !talkOrNews(it) }
-        val crew = r.body.array("crew").filter { it.str("job") == "Director" || it.str("department") == "Writing" }
-        return listOfNotNull(
-            MediaRow("person-films", "Films with $name", items(cast.filter { it.str("media_type") == "movie" }, MediaType.Movie)),
-            MediaRow("person-shows", "Shows with $name", items(cast.filter { it.str("media_type") == "tv" }, MediaType.Show)),
-            MediaRow("person-made", "Directed or written by $name", items(crew.filter { it.str("media_type") == "movie" }, MediaType.Movie) +
-                items(crew.filter { it.str("media_type") == "tv" }, MediaType.Show)),
-        ).filter { it.items.isNotEmpty() }
-    }
-
     private val personCache = BoundedCache<String, PersonDetails>(12)
 
     /**
@@ -946,17 +923,33 @@ class CatalogRepository @Inject constructor(
             async {
                 val id = show.child("ids").int("trakt") ?: return@async null
                 val p = limit.withPermit {
-                    runCatching { http.get("https://api.trakt.tv/shows/$id/progress/watched?specials=false", trakt.headers(t.accessToken)) }.getOrNull()
+                    runCatching { http.get("https://api.trakt.tv/shows/$id/progress/watched?specials=false&extended=full", trakt.headers(t.accessToken)) }.getOrNull()
                 }?.takeIf { it.ok } ?: return@async null
                 val next = p.body.child("next_episode") ?: return@async null
                 val s = next.int("season") ?: return@async null
                 val e = next.int("number") ?: return@async null
+                // Trakt's "next" is the next episode whether or not it's out: one still to air, or with no date yet,
+                // isn't something to carry on with (2026-12-12: next week's episode sat in Continue watching).
+                if (!limit.withPermit { traktAired(next, id, s, e, t.accessToken) }) return@async null
                 traktItem(show, MediaType.Show, "Trakt")?.let { item ->
                     item.copy(key = item.key + ":trakt-next", nextSeason = s, nextEpisode = e, subtitle = "S$s · E$e  " + next.str("title").orEmpty(), lastWatchedAt = lastAt[id])
                 }
             }
         }.awaitAll().filterNotNull()
         enrich(a, items)
+    }
+
+    /**
+     * Whether a Trakt episode is out: not when it's dated in the future or has no date yet. [next]: the episode as
+     * Trakt gave it; without its air date in it, the episode is asked for. True when the date can't be asked for (a
+     * lookup that failed never hides a show).
+     */
+    private suspend fun traktAired(next: JsonElement?, show: Int, season: Int, episode: Int, token: String): Boolean {
+        val ep = if ((next as? JsonObject)?.containsKey("first_aired") == true) next
+            else runCatching { http.get("https://api.trakt.tv/shows/$show/seasons/$season/episodes/$episode?extended=full", trakt.headers(token)) }
+                .getOrNull()?.takeIf { it.ok }?.body ?: return true
+        val at = ep.str("first_aired")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return false
+        return !at.isAfter(Instant.now())
     }
 
     fun inTraktWatchlist(item: MediaItem) = item.tmdbId?.let { "${item.type.name}:$it" in traktWatchlist } == true
@@ -1577,6 +1570,7 @@ class CatalogRepository @Inject constructor(
             imdbId = imdbId,
             rating = (j.child("audienceRating") as? JsonPrimitive)?.doubleOrNull,
             origin = if (isMainPlex(p)) "Plex" else "Plex · ${p.serverName}",
+            addedAt = j.long("addedAt"),
             marks = run {
                 val left = if (type == MediaType.Show) j.int("leafCount")?.let { all -> (all - (j.int("viewedLeafCount") ?: 0)).coerceAtLeast(0) } else null
                 val length = j.long("duration") ?: 0L
@@ -1951,6 +1945,7 @@ class CatalogRepository @Inject constructor(
             imdbId = j.child("ProviderIds").str("Imdb"),
             rating = (j.child("CommunityRating") as? JsonPrimitive)?.doubleOrNull,
             origin = origin,
+            addedAt = j.str("DateCreated")?.let { d -> runCatching { Instant.parse(d).epochSecond }.getOrNull() },
             marks = j.child("UserData")?.let { u ->
                 Marks(
                     watched = (u.child("Played") as? JsonPrimitive)?.booleanOrNull == true,
@@ -1966,7 +1961,7 @@ class CatalogRepository @Inject constructor(
         val name = if (emby) "Emby" else "Jellyfin"
         val kind = if (type == MediaType.Movie) "Movie" else "Series"
         val r = http.get(
-            "${s.serverUrl}/Users/${s.userId}/Items?IncludeItemTypes=$kind&SortBy=DateCreated&SortOrder=Descending&Recursive=true&Limit=30&Fields=ProviderIds,Overview,ProductionYear",
+            "${s.serverUrl}/Users/${s.userId}/Items?IncludeItemTypes=$kind&SortBy=DateCreated&SortOrder=Descending&Recursive=true&Limit=30&Fields=ProviderIds,Overview,ProductionYear,DateCreated",
             mediaServers.headers(emby, a.deviceId, s.token),
         )
         if (!r.ok) return null
@@ -4090,9 +4085,6 @@ class CatalogRepository @Inject constructor(
     }
 
     private val trailerCache = ConcurrentHashMap<String, String>()
-
-    /** The YouTube id of the title's trailer on TMDB (official English trailer first, then teasers), or null. */
-    suspend fun trailerKey(item: MediaItem): String? = trailerKeys(item).firstOrNull()
 
     /**
      * Every YouTube trailer and teaser TMDB lists for [item], best first (official English trailers first): when one

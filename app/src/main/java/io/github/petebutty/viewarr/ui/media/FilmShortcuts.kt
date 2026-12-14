@@ -23,6 +23,17 @@ internal object FilmShortcuts {
      * so next episodes is there (first) even when it isn't chosen.
      */
     fun downRows(withNext: Boolean = false): List<OsdRow> {
+        // A YouTube video: only its own rows (the YouTube kinds chosen), in place of the film rows.
+        if (VodHost.source?.playing?.value?.from == "YouTube") {
+            val yt = io.github.petebutty.viewarr.ui.youtube.YouTubeRows
+            return InfoRows.active(InfoRows.FILM).mapNotNull { k ->
+                when (k) {
+                    InfoRows.Kind.YT_RECOMMENDED -> yt.recommended
+                    InfoRows.Kind.YT_CHANNEL -> yt.channel
+                    else -> null
+                }
+            }
+        }
         val next = NextUp.cards().takeIf { NextUp.upcoming.isNotEmpty() && it.isNotEmpty() }?.let { OsdRow(NEXT_TITLE, it) }
         val kinds = InfoRows.active(InfoRows.FILM)
         val rows = kinds.flatMap { k ->

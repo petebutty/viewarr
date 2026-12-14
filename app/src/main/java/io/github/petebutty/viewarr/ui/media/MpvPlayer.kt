@@ -669,7 +669,11 @@ fun PlayerHost(
 ) {
     // The engine from Settings, swappable for this film from the hold-OK menu (picks up at the same moment).
     val default = LocalPlayback.current.engine
-    var engine by remember(stream) { mutableStateOf(default) }
+    // (Previewarr without the mpv plugin: the built-in player only, nothing offers mpv. MpvLibs.) YouTube always plays in
+    // the built-in player: its resolution, skip and mute parts and Viewarr Tube's stream hand-over are only there.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val hasMpv = remember(stream) { stream.from != "YouTube" && MpvLibs.available(context) }
+    var engine by remember(stream) { mutableStateOf(if (hasMpv) default else PlayerEngine.Builtin) }
     var current by remember(stream) { mutableStateOf(stream) }
     val switch: (Long, Int?, Int?) -> Unit = { pos, audio, subs ->
         // Same moment, same soundtrack and subtitles.
@@ -680,7 +684,7 @@ fun PlayerHost(
     androidx.compose.runtime.key(engine) {
         when (engine) {
             PlayerEngine.Mpv -> MpvPlayer(current, onClose, onProgress, switch, art)
-            PlayerEngine.Builtin -> VodPlayer(current, onClose, onProgress, switch, art)
+            PlayerEngine.Builtin -> VodPlayer(current, onClose, onProgress, switch.takeIf { hasMpv }, art)
         }
     }
 }

@@ -930,6 +930,14 @@ class PlaybackViewModel @Inject constructor(
         val s = session ?: return
         val ch = _channel.value ?: return
         if (_mpvLive.value != null) return
+        // (Previewarr without the mpv plugin: no second player to try. MpvLibs.)
+        if (!io.github.petebutty.viewarr.ui.media.MpvLibs.available(context)) {
+            Log.i("Playback", "channel ${ch.id}: the built-in player couldn't start it ($why); no mpv plugin to try")
+            retryJob?.cancel(); stallJob?.cancel(); rebufferJob?.cancel(); frozenJob?.cancel()
+            player?.stop()
+            _state.value = PlaybackState.Error("This channel won't play in the built-in player. Try another source (Source on the info bar), or get the mpv plugin (Settings → System → Plugins), which plays more kinds of stream.")
+            return
+        }
         Log.i("Playback", "channel ${ch.id}: the built-in player couldn't start it ($why): trying mpv")
         retryJob?.cancel(); stallJob?.cancel(); rebufferJob?.cancel(); frozenJob?.cancel()
         player?.stop()

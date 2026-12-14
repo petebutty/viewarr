@@ -38,6 +38,8 @@ object SettingsMap {
     const val SYSTEM = "system"
     const val ADVANCED = "advanced"
     const val ACCOUNTS = "accounts"
+    /** A plugin's own settings: opened from its tile under System → Plugins, not from the Settings menu. */
+    const val TUBE = "tube"
 
     /** The warning that starts every section of the Advanced page. */
     private const val CARE = "Careful: leave these alone unless you've been asked to change one or know why."
@@ -79,7 +81,7 @@ object SettingsMap {
             Section("Home screen", "Which tiles the home screen shows. (Hold OK on a tile there to move or hide it. Sizes, wallpaper and weather: Customise → Home screen.)", all(L, "Home screen")),
             // (Previewarr has no side menu: the settings for its channel groups list are under Channel list.)
             if (modern) null else Section("Menu", "How the menu on the left looks: headings, colours, hints and marks.",
-                r(A, "Main menu", "List headings", "Source in the Live TV heading", "Colour edge", "Colour tint", "Left / Right hints", "TV mark on channel groups")),
+                r(A, "Main menu", "List headings", "Colour edge", "Colour tint", "Left / Right hints", "TV mark on channel groups")),
             Section("Channel list", "The channel list over live TV (Left while watching), and the channel groups beside the guide.",
                 // (Previewarr's channel groups list settings are in the guide's panel: GuideCustomise.GROUPS.)
                 r(A, "Live TV", "Channel list width", "Channel list progress", "Highlighted progress colour")),
@@ -149,11 +151,16 @@ object SettingsMap {
             // App opens on, in both apps here (Viewarr's was under Navigation → Start): each app's own choices.
             Section("Start", "What shows when the app opens.", r(P, "Live TV", "App opens on") + all(N, "Start")),
             Section("Updates", "New versions: checking for one, and installing it.", all(L, "Updates")),
+            Section("Plugins", "Extras that aren't part of the app itself, for those who want them: installed on this TV, kept up to date and removed here. Each installed plugin's own settings are here too.", all(L, "Plugins")),
             Section("Home Assistant", "Optional: tell Home Assistant what's playing (for lights and scenes), and show its pop-ups, like a doorbell camera.", all(L, "Home Assistant")),
             Section("Troubleshooting", "Tools for when something doesn't play right, or the box struggles.",
                 r(P, "Troubleshooting", "Playback statistics", "Low-memory mode", "Touch controls", "Send a report", "Send a note")),
             Section("Settings codes", "A short code that copies your settings to another TV, or someone else's to this one.", all(P, "Troubleshooting")),
             Section("About", "Version, this TV, what's stored (and clearing it), and your live TV sources.", all(L, "About")),
+        )),
+        // (Each installed plugin's settings: a page of its own, opened from its tile under System → Plugins.)
+        Page(TUBE, "Viewarr Tube", listOf(
+            Section("Viewarr Tube", "YouTube videos played here: their resolution, and skipping sponsors and the other parts the SponsorBlock community marked.", all(P, "YouTube")),
         )),
         // (Its settings are back with their topics, as each page's last section. Kept, empty, so an old link to it opens nothing rather than crashing.)
         Page(ADVANCED, "Advanced", emptyList()),
@@ -361,7 +368,7 @@ private fun linkEntries(): List<SettingsMap.Entry> {
     // Previewarr as the box's home app (the one the remote's Home button goes to).
     // (As Projectivy does it: an accessibility service that catches the Home button, HomeButtonService. Works on Google TV too.)
     val homeOn = io.github.petebutty.viewarr.ui.launcher.HomeButtonService.on(context)
-    add("Home screen", SettingItem("Use as launcher", "Makes Previewarr your launcher: the remote's Home button opens Previewarr's home screen instead of the box's own. OK opens Android's Accessibility settings: " +
+    add("Home screen", SettingItem("Use as launcher", "Makes Previewarr your launcher: the remote's Home button opens Previewarr's home screen instead of the box's own, and Previewarr opens when the box starts or whenever its own launcher would show. OK opens Android's Accessibility settings: " +
         "pick \"Previewarr launcher\" there and switch it on (it only listens for the Home button; nothing on screen is read). Switch it off there to use Previewarr as an ordinary app again.",
         emptyList(), PlainChoice(if (homeOn) "On" else "OK: switch on"),
         action = { io.github.petebutty.viewarr.ui.launcher.Launcher.openAccessibility(context) }, onSelect = {}))
@@ -401,6 +408,13 @@ private fun linkEntries(): List<SettingsMap.Entry> {
     link("Sport", "Teams and leagues", "Follow your teams and leagues: their games, and the channel showing each.", "sports")
     if (SettingsJump.admin) link("Server", "Dispatcharr plugins", "The plugins on your Dispatcharr server: switch them on or off and change their settings (admins only).", "plugins")
     link("Updates", "Updates", "Check for a new version and install it, check automatically, and test versions.", "updates")
+    // (Previewarr on a TV only: what the plugins add, the YouTube page so far, is drawn there.)
+    if (io.github.petebutty.viewarr.BuildConfig.LAUNCHER && !io.github.petebutty.viewarr.BuildConfig.MOBILE) {
+        link("Plugins", "Install plugins", "Install, update or remove a plugin: Viewarr Tube for YouTube inside Previewarr, mpv as a second player, and Viewarr Radio for internet radio.", "boxplugins")
+        if (io.github.petebutty.viewarr.data.youtube.YouTubeEngine.here) {
+            link("Plugins", "Viewarr Tube", "Its settings: the resolution YouTube videos start in, and skipping sponsors and the other parts the SponsorBlock community marked.", SettingsMap.TUBE)
+        }
+    }
     add("Home Assistant", SettingItem("Home Assistant", "Its address and access token, a test, and the two switches: tell it what's playing, and show its pop-ups.", emptyList(), PlainChoice("OK: open"),
         action = { HaSettings.open = true }, onSelect = {}))
     link("About", "About", "Version and changelog, the tour, this TV, what's stored (and clearing it), and your live TV sources.", "about")

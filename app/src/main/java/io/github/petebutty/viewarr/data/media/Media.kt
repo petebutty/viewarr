@@ -38,6 +38,8 @@ data class MediaItem(
     val lastWatchedAt: Long? = null,
     /** In a library's wall of posters: what your server says about you and this title (null: it doesn't say). */
     val marks: Marks? = null,
+    /** When it came to its library (seconds; null: not known): Recently added runs newest first across libraries by it. */
+    val addedAt: Long? = null,
 )
 
 /**
@@ -179,8 +181,17 @@ data class VodStream(
 )
 
 /** An intro or the credits in a film or episode ([startMs] up to [endMs]; [endMs] 0: to the end of the file). */
-data class SkipMarker(val kind: Kind, val startMs: Long, val endMs: Long) {
-    enum class Kind { Intro, Credits }
+data class SkipMarker(
+    val kind: Kind, val startMs: Long, val endMs: Long,
+    /** A [Kind.Segment]'s name on the pill ("Sponsor": "Skip sponsor", "Sponsor skipped"). */
+    val label: String? = null,
+    /** Its own Skip setting (a [Kind.Segment]); null: Settings → Playback → Episodes' intro / credits ones. */
+    val mode: io.github.petebutty.viewarr.data.settings.SkipMode? = null,
+    /** Offered only this long after [startMs] (YouTube's "Jump to highlight", from the start); null: all through it. */
+    val offerMs: Long? = null,
+) {
+    /** Segment: a marked part of a YouTube video (SponsorBlock, data/youtube/YouTubeSkips.kt), skipped like an intro. */
+    enum class Kind { Intro, Credits, Segment }
 }
 
 /**

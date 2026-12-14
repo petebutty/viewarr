@@ -42,7 +42,6 @@ object LooksUi {
     var step by mutableStateOf<Step?>(null)
     var saved by mutableStateOf<List<Looks.Look>?>(null)
     var community by mutableStateOf<List<Looks.Look>?>(null)
-    var communityNote by mutableStateOf<String?>(null)
     var night by mutableStateOf<Looks.Night?>(null)
     var undo by mutableStateOf<Boolean?>(null)
     /** Your own setup is kept (a look was tried since): Back to my own setup shows. */

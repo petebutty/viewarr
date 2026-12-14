@@ -53,6 +53,10 @@ object FrameRateMatcher {
             if (restoreMode == null) restoreMode = previous
         }
         fun restore(activity: Activity) {
+            // (Not on a screen that's closing: its window goes, and Android picks the next app's mode itself. Changing
+            // it as it went made a second switch straight after, and the TV's picture broke till its input was
+            // changed. 2026-12-13.)
+            if (activity.isFinishing || activity.isDestroyed) { restoreMode = null; return }
             restoreMode?.let { restore(activity, it) }
             restoreMode = null
         }

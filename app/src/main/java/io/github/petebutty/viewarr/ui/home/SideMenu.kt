@@ -503,11 +503,6 @@ internal fun MenuOverlay(
         previewJob?.cancel()
         previewJob = menuScope.launch { delay(550); if (vm.groupId.value != id) vm.selectGroup(id) }
     }
-    // The Live TV heading's source name: only with two or more sources (and the switch on).
-    val liveSources: LiveSourcesViewModel = hiltViewModel()
-    val savedSources by liveSources.saved.collectAsStateWithLifecycle()
-    val activeSource by liveSources.active.collectAsStateWithLifecycle()
-    val headSource = activeSource?.label?.takeIf { savedSources.size > 1 && AppColors.palette.opt(UiOpts.MENU_HEAD_SOURCE) == 0 }
     LaunchedEffect(fullPage) { onFullPage(fullPage) }
     // Beside the preview: the strip steps out of the way (still there underneath for focus to come back to).
     val besidePreview = fullPage && previewOn
@@ -932,14 +927,15 @@ internal fun MenuOverlay(
             val heading = when {
                 fullPage || AppColors.palette.opt(UiOpts.MENU_HEADINGS) == 1 -> null
                 svc != null || (editingMain && !menuEditing) -> null
-                // The path: "Live TV › Channel groups" (and the source); else the heading in capitals.
+                // The path: "Live TV › Channel groups"; else the heading in capitals. (No source name: it never fitted, and the
+                // source row under it says it.)
                 AppColors.palette.opt(UiOpts.MENU_HEADINGS) == 2 -> sectionIcon(section) + "  " + section.label + when (section) {
-                    Section.Tv -> " › Channel groups" + (headSource?.let { " · $it" } ?: "")
+                    Section.Tv -> " › Channel groups"
                     Section.Movies, Section.Shows -> menuCats?.let { " › " + it.title } ?: ""
                     else -> ""
                 }
                 else -> sectionIcon(section) + "  " + when (section) {
-                    Section.Tv -> "LIVE TV · CHANNEL GROUPS" + (headSource?.let { " · " + it.uppercase() } ?: "")
+                    Section.Tv -> "LIVE TV · CHANNEL GROUPS"
                     else -> section.label.uppercase()
                 }
             }

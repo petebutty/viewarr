@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.petebutty.viewarr.ui.theme.AppColors
+import io.github.petebutty.viewarr.data.youtube.YouTubeEngine
 import io.github.petebutty.viewarr.ui.theme.UiOpts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -50,7 +51,9 @@ import org.schabi.newpipe.extractor.stream.StreamType
 /**
  * YouTube in search (2026-12-10: "drummer boy review" → a row of results): the videos YouTube itself gives for
  * what's typed, found with NewPipe Extractor (already in the app for trailers: no key, nothing to sign in to), played
- * in SmartTube (or the YouTube app). At the end, "More on YouTube" opens SmartTube's own results, and "Search in …"
+ * in SmartTube (or the YouTube app). With Viewarr Tube on the box ([YouTubeEngine]) the results are its own (your
+ * account's, signed in) and play here, in the app's own player. At the end, "More on YouTube" opens the YouTube page's
+ * results (SmartTube's own without Viewarr Tube), and "Search in …"
  * any other app on the box that takes a search from another app. Settings → Playback → Trailers → YouTube in search.
  */
 object YouTubeSearch {
@@ -73,9 +76,16 @@ object YouTubeSearch {
     fun on(): Boolean = AppColors.palette.opt(UiOpts.SEARCH_YOUTUBE) == 0
 
     /** Up to 20 videos for [query] (no Shorts, no live streams); empty when YouTube can't be reached. */
-    suspend fun search(query: String): List<Video> = withContext(Dispatchers.IO) {
+    suspend fun search(context: Context, query: String): List<Video> = withContext(Dispatchers.IO) {
         val q = query.trim()
         synchronized(cache) { cache[q] }?.let { return@withContext it }
+        // Viewarr Tube's own results when it's on the box; the built-in finder below if it doesn't answer.
+        if (YouTubeEngine.here) runCatching {
+            YouTubeEngine.search(context, q).flatMap { it.items }
+                .filter { it.kind == "video" && it.videoId != null && !it.live && !it.shorts && !it.upcoming }
+                .distinctBy { it.videoId }.take(20)
+                .map { Video(it.videoId.orEmpty(), it.title, it.subtitle.orEmpty(), it.durationMs / 1000, it.thumb) }
+        }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { found -> synchronized(cache) { cache[q] = found }; return@withContext found }
         runCatching {
             if (NewPipe.getDownloader() == null) {
                 synchronized(this@YouTubeSearch) { if (NewPipe.getDownloader() == null) NewPipe.init(io.github.petebutty.viewarr.data.trailers.OkHttpDownloader(okhttp3.OkHttpClient())) }
@@ -98,21 +108,27 @@ object YouTubeSearch {
     private fun start(context: Context, intent: Intent): Boolean =
         runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)
 
-    /** Plays [v] in SmartTube, else the YouTube app, else whatever opens YouTube links. */
+    /** Plays [v] here with Viewarr Tube on the box; else in SmartTube, the YouTube app, or whatever opens YouTube links. */
     fun play(context: Context, v: Video) {
+        if (YouTubeEngine.here) { io.github.petebutty.viewarr.ui.youtube.YouTubePlayer.play(context, v.id, v.title, v.thumb, v.channel); return }
         val url = Uri.parse("https://www.youtube.com/watch?v=${v.id}")
         if (PLAYERS.none { start(context, Intent(Intent.ACTION_VIEW, url).setPackage(it)) }) start(context, Intent(Intent.ACTION_VIEW, url))
     }
 
-    /** SmartTube's own results for [query] (or YouTube's search page in the YouTube app). */
+    /** The YouTube page's results for [query] (Previewarr with Viewarr Tube); else SmartTube's own, or the YouTube app's. */
     fun more(context: Context, query: String) {
+        if (YouTubeEngine.here && io.github.petebutty.viewarr.ui.launcher.Launcher.enabled) {
+            io.github.petebutty.viewarr.ui.youtube.YouTubePage.show(search = query)
+            io.github.petebutty.viewarr.ui.launcher.Launcher.goHome()
+            return
+        }
         if (SMARTTUBE.any { start(context, Intent(Intent.ACTION_SEARCH).setPackage(it).putExtra(SearchManager.QUERY, query)) }) return
         val url = Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query))
         if (PLAYERS.drop(5).none { start(context, Intent(Intent.ACTION_VIEW, url).setPackage(it)) }) start(context, Intent(Intent.ACTION_VIEW, url))
     }
 
     /** Whether something on this box can show YouTube (else the row isn't shown: nothing could play it). */
-    fun canPlay(context: Context): Boolean = PLAYERS.any { runCatching { context.packageManager.getPackageInfo(it, 0) }.isSuccess }
+    fun canPlay(context: Context): Boolean = YouTubeEngine.installed(context) || PLAYERS.any { runCatching { context.packageManager.getPackageInfo(it, 0) }.isSuccess }
 
     class App(val pkg: String, val name: String)
 
@@ -124,7 +140,7 @@ object YouTubeSearch {
         val pm = context.packageManager
         pm.queryIntentActivities(Intent(Intent.ACTION_SEARCH), 0)
             .map { it.activityInfo.packageName }.distinct()
-            .filter { it != context.packageName && it !in SMARTTUBE && pm.getLeanbackLaunchIntentForPackage(it) != null }
+            .filter { it != context.packageName && it != YouTubeEngine.PKG && it !in SMARTTUBE && pm.getLeanbackLaunchIntentForPackage(it) != null }
             .map { App(it, pm.getApplicationLabel(pm.getApplicationInfo(it, 0)).toString()) }
             .sortedBy { it.name.lowercase() }
     }.getOrDefault(emptyList())
@@ -154,7 +170,7 @@ internal fun YouTubeSearchResults(query: String, canFocus: Boolean) {
         value = null
         if (!playable) { value = emptyList(); return@produceState }
         delay(700)
-        value = YouTubeSearch.search(q)
+        value = YouTubeSearch.search(context, q)
     }
     val list = videos
     if (list != null && list.isEmpty() && apps.isEmpty() && !playable) return

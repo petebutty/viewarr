@@ -34,6 +34,8 @@ class FilmPanels {
     var tracksOpen by mutableStateOf(false)
     /** Audio & subtitles opened from the Subtitles button: start on the subtitles. */
     var tracksSubs by mutableStateOf(false)
+    /** Audio & subtitles opened from the Resolution button (YouTube): start on the Resolution choices. */
+    var resolutionFirst by mutableStateOf(false)
     /** The Transparency panel (the same as live TV's), from its button. */
     var transOpen by mutableStateOf(false)
     /** The Audio sync choices, from its button. */
@@ -51,10 +53,12 @@ class FilmPanels {
 }
 
 /** Every button the film bar can have just now (BarLayout arranges them and leaves out the hidden ones). */
-private fun filmAll(canSwitch: Boolean): List<PlayerButton> =
+private fun filmAll(canSwitch: Boolean, youTube: Boolean): List<PlayerButton> =
     listOfNotNull(
         // The TV guide first (live TV comes first in Viewarr).
-        PlayerButton.Guide, PlayerButton.PlayPause, PlayerButton.Stop, PlayerButton.Details, PlayerButton.Audio, PlayerButton.Subtitles, PlayerButton.Info,
+        PlayerButton.Guide, PlayerButton.PlayPause, PlayerButton.Stop, PlayerButton.Details, PlayerButton.Audio, PlayerButton.Subtitles,
+        // (YouTube videos come in several sizes: the Resolution choices, as the hold-OK menu has them.)
+        if (youTube) PlayerButton.Resolution else null, PlayerButton.Info,
         if (canSwitch) PlayerButton.SwitchPlayer else null,
         // (Previous / Next episode: extras for shows, each only when there is one. Episodes: only with more to come.)
         if (NextUp.previous != null) PlayerButton.PrevEpisode else null, if (NextUp.episode != null) PlayerButton.NextEpisode else null,
@@ -68,8 +72,8 @@ private fun filmAll(canSwitch: Boolean): List<PlayerButton> =
  * The info bar's buttons, as you've arranged them (hold OK on one: the Info bar buttons list, FilmBarEditor; see
  * BarLayout). [canSwitch]: the other player is available. Also tells [menu] where Play / Pause is.
  */
-fun filmButtons(menu: PlayerMenu, canSwitch: Boolean): List<PlayerButton> {
-    val buttons = BarLayout.arrange(filmAll(canSwitch), { BarLayout.filmId(it.name) }, editing = false, bar = BarLayout.Bar.Film)
+fun filmButtons(menu: PlayerMenu, canSwitch: Boolean, youTube: Boolean = false): List<PlayerButton> {
+    val buttons = BarLayout.arrange(filmAll(canSwitch, youTube), { BarLayout.filmId(it.name) }, editing = false, bar = BarLayout.Bar.Film)
     menu.home = buttons.indexOf(PlayerButton.PlayPause).coerceAtLeast(0)
     return buttons
 }
@@ -92,8 +96,9 @@ fun pressFilmButton(
 ): Boolean {
     when (b) {
         PlayerButton.PlayPause -> p.togglePause()
-        PlayerButton.Audio -> { panels.tracksSubs = false; panels.tracksOpen = true }
-        PlayerButton.Subtitles -> { panels.tracksSubs = true; panels.tracksOpen = true }
+        PlayerButton.Audio -> { panels.tracksSubs = false; panels.resolutionFirst = false; panels.tracksOpen = true }
+        PlayerButton.Subtitles -> { panels.tracksSubs = true; panels.resolutionFirst = false; panels.tracksOpen = true }
+        PlayerButton.Resolution -> { panels.tracksSubs = false; panels.resolutionFirst = true; panels.tracksOpen = true }
         PlayerButton.Transparency -> { menu.open = false; panels.transOpen = true; return false }
         PlayerButton.TvSettings -> { menu.open = false; panels.tvOpen = true; return false }
         // The next info bar style, shown at once on this bar.
@@ -189,7 +194,7 @@ fun filmHooks(
     return VodHooks(
         buttons = buttons, press = press,
         seekMs = seekMs, showOsd = showOsd,
-        openTracks = { subs -> subs?.let { panels.tracksSubs = it }; panels.tracksOpen = true },
+        openTracks = { subs -> subs?.let { panels.tracksSubs = it }; panels.resolutionFirst = false; panels.tracksOpen = true },
         toggleDetails = { panels.detailsOn = !panels.detailsOn }, showDetails = { panels.detailsOn = true }, stop = onClose,
         // Back: the mini player (its last step); hold Back: close the player (as live TV).
         backMode = 3,
@@ -223,13 +228,13 @@ fun filmOsdButtons(buttons: List<PlayerButton>, menu: PlayerMenu, paused: Boolea
  * corner closes it. Both players call this, beside FilmOverlays.
  */
 @Composable
-fun FilmBarEditor(panels: FilmPanels, menu: PlayerMenu, canSwitch: Boolean, mini: Boolean, focus: FocusRequester) {
+fun FilmBarEditor(panels: FilmPanels, menu: PlayerMenu, canSwitch: Boolean, mini: Boolean, focus: FocusRequester, youTube: Boolean = false) {
     LaunchedEffect(mini) { if (mini) panels.barOpen = false }
     if (!panels.barOpen || mini) return
     val appearance: AppearanceViewModel = androidx.hilt.navigation.compose.hiltViewModel()
     LaunchedEffect(Unit) { while (true) { menu.touch(); delay(2_000) } }
     DisposableEffect(Unit) { menu.editing = true; onDispose { menu.editing = false } }
-    val items = filmAll(canSwitch).map { b ->
+    val items = filmAll(canSwitch, youTube).map { b ->
         val id = BarLayout.filmId(b.name)
         // (Its plain name, as Settings lists it: not "Pause" / "Switch to mpv" as the bar says just now.)
         BarItem(id, b.osd(paused = false, infoOn = false, otherPlayer = "").icon, BarLayout.labels[id] ?: b.name)

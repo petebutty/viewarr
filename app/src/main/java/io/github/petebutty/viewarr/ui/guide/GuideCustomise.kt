@@ -77,7 +77,7 @@ object GuideCustomise {
         // The channel groups list (Left from the guide): on these rows the list is opened beside the guide, so the
         // change shows ([showGroups]). (Previewarr: in Viewarr the headings and marks are its side menu's, under Menu.)
         GROUPS to listOf("Live TV/Channel groups: colour tint", "Live TV/Channel groups: colour edge") +
-            (if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled) listOf("Main menu/List headings", "Main menu/Source in the Live TV heading",
+            (if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled) listOf("Main menu/List headings",
                 "Main menu/TV mark on channel groups", "Main menu/Hidden groups row", "Main menu/Left / Right hints") else emptyList()),
     )
     internal const val GROUPS = "Channel groups list"
@@ -142,6 +142,9 @@ internal fun ChannelListCustomisePanel() = CustomisePanel("Customise channel lis
 private const val THIS_PANEL = "This panel"
 
 /** The next (+1) or previous (-1) choice of a setting: a slider stops at its ends, a list goes round. */
+/** How solid a Customise panel is: 10% see-through, as Panel transparency started (its slider is gone). */
+private const val CUSTOMISE_ALPHA = 0.98f
+
 private fun step(item: SettingItem, by: Int) {
     val n = item.choices.size
     if (item.locked != null || n < 2) return
@@ -249,15 +252,26 @@ private fun CustomisePanel(title: String, rows: List<Pair<String, List<String>>>
     var about by remember { mutableStateOf("") }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { awaitFrame(); awaitFrame(); runCatching { first.requestFocus() } }
-    BackHandler(onBack = close)
+    val done: () -> Unit = close
+    // Changing something fades the panel's background for a moment, so the screen behind shows the change, then it
+    // comes back (2026-12-13: replaced the Panel transparency slider, which had to be put back by hand).
+    var peekJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var peeking by remember { mutableStateOf(false) }
+    val peekScope = androidx.compose.runtime.rememberCoroutineScope()
+    val peek: () -> Unit = {
+        peekJob?.cancel(); peeking = true
+        peekJob = peekScope.launch { kotlinx.coroutines.delay(1_200); peeking = false }
+    }
+    val panelAlpha by androidx.compose.animation.core.animateFloatAsState(if (peeking) 0.12f else CUSTOMISE_ALPHA, label = "panelPeek")
+    BackHandler(onBack = done)
     // (Its own window, with no backdrop drawn: the guide stays in full view beside the panel.)
-    ViewarrPopup(onClose = close) {
+    ViewarrPopup(onClose = done) {
         Box(Modifier.fillMaxSize().padding(14.dp).padding(bottom = bottomClear), contentAlignment = Alignment.CenterEnd) {
             Column(
                 // (Solid: at the pop-ups' usual see-through the guide's text showed through the rows. 2026-11-30.)
                 Modifier.width(340.dp).fillMaxHeight()
                     // (Its own slider and colour, Panel transparency and Panel colour, at the foot of the list.)
-                    .background((io.github.petebutty.viewarr.ui.theme.GuideColours.surface(AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.PANEL_COLOUR)) ?: AppColors.tinted(AppColors.Background)).copy(alpha = AppColors.palette.panelAlpha), RoundedCornerShape(Tokens.PopupRadius))
+                    .background((io.github.petebutty.viewarr.ui.theme.GuideColours.surface(AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.PANEL_COLOUR)) ?: AppColors.tinted(AppColors.Background)).copy(alpha = panelAlpha), RoundedCornerShape(Tokens.PopupRadius))
                     // (Its edge: Glass border's, as every floating panel's: thin, thick, extra thick or off.)
                     .then(io.github.petebutty.viewarr.ui.common.glassBorderWidth()?.let { Modifier.border(it, io.github.petebutty.viewarr.ui.common.glassBorderColour(Color.White.copy(alpha = 0.22f)), RoundedCornerShape(Tokens.PopupRadius)) } ?: Modifier)
                     .padding(horizontal = 16.dp, vertical = 14.dp).trapFocus(),
@@ -269,13 +283,9 @@ private fun CustomisePanel(title: String, rows: List<Pair<String, List<String>>>
                     var firstDone = false
                     // (Every row shown, for Reset to defaults below.)
                     val shown = ArrayList<SettingItem>()
-                    // This panel's own see-through, the last group of every panel (not part of Reset to defaults: it's the
-                    // panel's, not the screen's).
-                    val panelSee = io.github.petebutty.viewarr.ui.settings.optSlider(optsVm, "Panel transparency", "Left / Right: how see-through this panel is, so you can see what's behind it as you change things. The same for every Customise panel.",
-                        io.github.petebutty.viewarr.ui.theme.UiOpts.PANEL_SEE, AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.PANEL_SEE))
                     // (A row ending in a star: every setting of that section.)
                     (rows.map { (h, titles) -> h to titles.flatMap { k -> if (k.endsWith("/*")) pool.filter { it.key.startsWith(k.dropLast(1)) }.map { it.item } else listOfNotNull(byTitle[k]) } } +
-                        (THIS_PANEL to listOf(panelSee, io.github.petebutty.viewarr.ui.settings.panelColourItem(optsVm)))).forEach { (heading, items) ->
+                        (THIS_PANEL to listOf(io.github.petebutty.viewarr.ui.settings.panelColourItem(optsVm)))).forEach { (heading, items) ->
                         if (items.isEmpty()) return@forEach
                         if (heading != THIS_PANEL) shown += items
                         // (Not the highlight colour: a dark or dimmed highlight left the headings unreadable.)
@@ -289,13 +299,13 @@ private fun CustomisePanel(title: String, rows: List<Pair<String, List<String>>>
                             MenuItem(
                                 text = item.title, trailing = if (item.action != null) item.current.label else "‹ ${item.current.label} ›", selected = false, compact = true, dim = item.locked != null,
                                 // (A row that opens something, the buttons editor or the rows chooser: OK opens it.)
-                                onClick = { item.action?.invoke() ?: step(item, 1) },
+                                onClick = { item.action?.invoke() ?: run { step(item, 1); peek() } },
                                 modifier = (if (isFirst) Modifier.focusRequester(first) else Modifier)
                                     .bringIntoViewRequester(bring)
                                     .onFocusChanged { if (it.isFocused) { about = item.locked ?: item.description; onHeading(heading); onRow(item.title); scope.launch { awaitFrame(); runCatching { bring.bringIntoView() } } } }
                                     .onPreviewKeyEvent { e ->
                                         if (item.action != null || (e.key != Key.DirectionLeft && e.key != Key.DirectionRight)) return@onPreviewKeyEvent false
-                                        if (e.type == KeyEventType.KeyDown) step(item, if (e.key == Key.DirectionRight) 1 else -1)
+                                        if (e.type == KeyEventType.KeyDown) { step(item, if (e.key == Key.DirectionRight) 1 else -1); peek() }
                                         true
                                     },
                             )

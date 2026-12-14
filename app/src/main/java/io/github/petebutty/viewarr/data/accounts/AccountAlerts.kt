@@ -23,6 +23,10 @@ import io.github.petebutty.viewarr.ui.common.PopupOption
  * Kept on the box, so a restart doesn't lose it.
  *
  * [id]: one per sign-in ("trakt", "plex:<server>", "dispatcharr"…); [service]: its name as people know it.
+ *
+ * One problem that isn't a sign-in uses the same button and banner ([LAUNCHER], 2026-12-12): Previewarr was the box's
+ * launcher and its Home button service has been switched off (Android does that after some updates), which otherwise
+ * only shows as the Home button quietly going back to the box's own launcher.
  */
 object AccountAlerts {
     data class Alert(val id: String, val service: String, val text: String, val at: Long)
@@ -30,6 +34,8 @@ object AccountAlerts {
     /** Where it's fixed, unless the alert's own text says (Home Assistant: Settings → This TV). */
     private const val FIX = "Sign in to it again in Settings → Accounts & sources."
 
+    /** Launcher mode switched off behind your back ([service] is then the whole heading). */
+    const val LAUNCHER = "launcher"
     private const val PREFS = "account_alerts"
     private const val TAG = "AccountAlerts"
     private var prefs: android.content.SharedPreferences? = null
@@ -67,7 +73,8 @@ object AccountAlerts {
         prefs?.edit()?.putString("alert:$id", "${a.service}\t${a.at}\t${a.text}")?.apply()
         // (A little later, so it isn't lost behind the splash when it's found at start-up.)
         Handler(Looper.getMainLooper()).postDelayed({
-            if (active.any { it.id == id }) AlertBanner.show("$service: sign in again. Details under (i) on the home screen")
+            if (active.any { it.id == id }) AlertBanner.show(if (id == LAUNCHER) "$service. Details under (i) on the home screen"
+                else "$service: sign in again. Details under (i) on the home screen")
         }, 15_000)
     }
 
@@ -105,13 +112,15 @@ object AccountAlerts {
         val a = active.firstOrNull()
         if (!open || a == null) { if (open && a == null) open = false; return }
         val more = active.size - 1
+        val context = androidx.compose.ui.platform.LocalContext.current
         OptionsPopup(
-            title = "${a.service}: sign-in stopped working",
+            title = if (a.id == LAUNCHER) a.service else "${a.service}: sign-in stopped working",
             subtitle = "Since " + java.text.SimpleDateFormat("EEE d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(a.at)) +
                 (if (more > 0) "  ·  $more more after this" else ""),
             description = a.text + (if ("Settings →" in a.text) "" else "\n\n" + FIX) + "\n\nThis stays here until you press OK or it works again.",
             options = listOf(
-                PopupOption("Open Settings") { open = false; onSignIn() },
+                if (a.id == LAUNCHER) PopupOption("Switch it back on") { open = false; io.github.petebutty.viewarr.ui.launcher.Launcher.openAccessibility(context) }
+                else PopupOption("Open Settings") { open = false; onSignIn() },
                 PopupOption("OK", keepOpen = more > 0) { acknowledge(a.id) },
             ),
             onClose = { open = false },

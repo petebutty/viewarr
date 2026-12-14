@@ -33,7 +33,10 @@ object InfoRows {
         RECORDINGS("recordings", "Recordings", "Your latest recordings.", live = true, film = true),
         RECENTLY_ADDED("recent_added", "Recently added", "The newest films and shows on your servers.", live = true, film = true),
         WATCHLIST("watchlist", "Your watchlist", "Your Trakt watchlist.", live = true, film = true),
-        SIMILAR("similar", "More like this", "Films or shows like the one playing.", live = false, film = true);
+        SIMILAR("similar", "More like this", "Films or shows like the one playing.", live = false, film = true),
+        // YouTube videos only (Viewarr Tube): these rows show only while a YouTube video plays, in place of the film rows.
+        YT_RECOMMENDED("yt_recommended", "YouTube: recommended", "Videos YouTube suggests for the one playing. Only when watching a YouTube video.", live = false, film = true, onFilm = true),
+        YT_CHANNEL("yt_channel", "YouTube: more from the channel", "More videos from the channel of the one playing. Only when watching a YouTube video.", live = false, film = true, onFilm = true);
 
         fun allowed(player: String) = if (player == LIVE) live else film
         fun default(player: String) = if (player == LIVE) onLive else onFilm

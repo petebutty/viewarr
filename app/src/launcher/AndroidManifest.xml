@@ -12,6 +12,11 @@
     <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" />
     <!-- (And this one, asked for once: without it Android shows an app only its own channels. Projectivy holds both.) -->
     <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
+    <!-- Quick settings: the Wi-Fi signal's strength, and closing background apps (Memory). -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
+    <!-- All apps → hold OK → Uninstall: Android's own "uninstall this app?" question (it asks; nothing is removed silently). -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Android apps as home screen tiles (AppTiles): the box's apps, to list and open. -->
     <queries>
         <intent>
@@ -62,6 +67,11 @@
             <!-- From the Home button service below. -->
             <intent-filter>
                 <action android:name="io.github.petebutty.viewarr.HOME_BUTTON" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- A YouTube card on the TV home screen (Viewarr Tube's channels): a video here, or the YouTube page. -->
+            <intent-filter>
+                <action android:name="io.github.petebutty.viewarr.YOUTUBE" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>

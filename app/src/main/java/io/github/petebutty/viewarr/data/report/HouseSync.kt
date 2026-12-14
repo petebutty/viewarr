@@ -83,8 +83,6 @@ class HouseSync @Inject constructor(
     val data = _data.asStateFlow()
     /** A channel the plugin lists as quiet (club TV, event channels): being off air isn't a fault, so no automatic report or fail. */
     fun quiet(channelId: Int): Boolean = _data.value?.quiet?.contains(channelId) == true
-    /** Every quiet channel id (empty: no plugin, or nothing read yet). */
-    fun quietIds(): Set<Int> = _data.value?.quiet.orEmpty()
     /** The stream an admin set as this channel's best by hand (Source → hold OK), as the plugin shares it; null: none. */
     fun pinnedStream(channelId: Int): Int? = _data.value?.pinned?.get(channelId)
 

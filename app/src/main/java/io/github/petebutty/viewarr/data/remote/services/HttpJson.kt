@@ -32,6 +32,8 @@ class HttpJson @Inject constructor(shared: OkHttpClient, val json: Json) {
      * so a slow server trickling a reply could hold a call for minutes. These are all small API replies.
      */
     private val client: OkHttpClient = shared.newBuilder().callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build()
+    /** For the few calls where the server does long work before answering (installing a plugin). */
+    private val slowClient: OkHttpClient = shared.newBuilder().readTimeout(150, java.util.concurrent.TimeUnit.SECONDS).callTimeout(150, java.util.concurrent.TimeUnit.SECONDS).build()
 
     suspend fun get(url: String, headers: Map<String, String> = emptyMap()): JsonResponse {
         // The Viewarr plugin's own app-data keys on a Dispatcharr without the plugin (or before it first writes them):
@@ -42,9 +44,9 @@ class HttpJson @Inject constructor(shared: OkHttpClient, val json: Json) {
         return call(Request.Builder().url(url).get(), headers).also { r -> if (appData && r.code == 404) appDataMissing[url] = System.currentTimeMillis() }
     }
 
-    suspend fun post(url: String, body: JsonElement? = null, headers: Map<String, String> = emptyMap()): JsonResponse {
+    suspend fun post(url: String, body: JsonElement? = null, headers: Map<String, String> = emptyMap(), slow: Boolean = false): JsonResponse {
         val payload = (body?.toString() ?: "").toRequestBody(JSON_TYPE)
-        return call(Request.Builder().url(url).post(payload), headers)
+        return call(Request.Builder().url(url).post(payload), headers, slow)
     }
 
     suspend fun put(url: String, body: JsonElement, headers: Map<String, String> = emptyMap()): JsonResponse =
@@ -66,11 +68,11 @@ class HttpJson @Inject constructor(shared: OkHttpClient, val json: Json) {
         return send(b.build()) { r -> r.code to r.body?.string().orEmpty() }
     }
 
-    private suspend fun call(builder: Request.Builder, headers: Map<String, String>): JsonResponse {
+    private suspend fun call(builder: Request.Builder, headers: Map<String, String>, slow: Boolean = false): JsonResponse {
         headers.forEach { (k, v) -> builder.header(k, v) }
         if ("Accept" !in headers) builder.header("Accept", "application/json")
         builder.header("User-Agent", "Viewarr/0.7")
-        return send(builder.build()) { r ->
+        return send(builder.build(), slow) { r ->
             val text = r.body?.string().orEmpty()
             JsonResponse(r.code, runCatching { json.parseToJsonElement(text) }.getOrNull())
         }
@@ -82,8 +84,8 @@ class HttpJson @Inject constructor(shared: OkHttpClient, val json: Json) {
      * withContext ignored cancellation, so every withTimeoutOrNull around these only gave up when the socket did.
      * (Not enqueue(): OkHttp's queue allows 5 calls per server, which would have held up rows loading side by side.)
      */
-    private suspend fun <T> send(request: Request, read: (Response) -> T): T {
-        val call = client.newCall(request)
+    private suspend fun <T> send(request: Request, slow: Boolean = false, read: (Response) -> T): T {
+        val call = (if (slow) slowClient else client).newCall(request)
         return suspendCancellableCoroutine { cont ->
             cont.invokeOnCancellation { call.cancel() }
             BLOCKING.execute { cont.resumeWith(runCatching { call.execute().use(read) }) }

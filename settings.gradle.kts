@@ -17,3 +17,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "Viewarr"
 include(":app")
+// The mpv plugin: mpv's libraries as their own package, for Previewarr (mpvplugin/build.gradle.kts).
+include(":mpvplugin")
+// The Radio plugin: internet radio as its own package, for Previewarr (radioplugin/build.gradle.kts).
+include(":radioplugin")

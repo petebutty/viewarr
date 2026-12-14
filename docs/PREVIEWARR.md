@@ -55,6 +55,8 @@ The tiles open the main parts of the app:
 | **Music** | Your music (when it's set up). |
 | **Sports** | The fixtures for your teams and leagues, and the channel showing each (the football pitch tile). |
 | **Streaming services** | Netflix, Disney+, BBC iPlayer and the rest, each with its own logo: new, originals, popular and top rated on that service. These come from your addons' rows. |
+| **All apps** | Every app on the box (0.33.0 and later): OK opens one, hold OK for more. |
+| **YouTube (native)** | YouTube inside Previewarr, once the Viewarr Tube plugin is installed (0.33.0 and later). See [YouTube](#youtube). |
 | **Pinned libraries** | Libraries you've pinned from the Library page (see [Library](#library)): **OK** goes straight into that library, **Back** comes home. |
 
 Live TV and Sports need live TV to be set up.
@@ -168,7 +170,54 @@ New in 0.32.1, under **Settings → Home screen**:
 
 - **Screensaver**: the home screen's wallpaper pictures full screen with the clock and the weather, after 5 to 60 minutes with nothing pressed and nothing playing. **Box screensaver** makes it the box's own screensaver too.
 - **Safety lock**: a 4-digit PIN asked for before Settings, the Customise panels or changing the home screen, so children can't change things by accident. Watching is never locked.
-- **Quick settings**: the sliders button at the top right of the home screen opens the box's own settings people use most (network, Bluetooth, sound, display, storage, apps) and All settings.
+- **Quick settings**: the sliders button at the top right of the home screen opens a widget of live tiles under it, on the home screen itself: the network and the box's address, remotes and headphones connected, the display, storage and memory, as they are now. What an app may change is changed right there: a **Sleep timer** (OK steps through 15 to 120 minutes; playback stops, and with Previewarr as the launcher the box goes to sleep), **Memory** (OK closes background apps), **Screensaver** (start it now), **Restart Previewarr** (closes the app and opens it again, for when something's stuck) and, on a TV, **Source** (its HDMI and other inputs). Choosing a Wi-Fi network, pairing a remote and the resolution belong to Android: OK on those tiles opens that one Android page, and Back comes back. Back, or Up off the widget, closes it. (0.32.1 had a list of shortcuts here.)
+
+New in 0.33.0:
+
+- **Use as launcher** (Settings → Home screen): with it on, the remote's Home button opens Previewarr, and Previewarr also opens when the box starts and whenever the box's own launcher would show (an app closed with Back, after an update). If Android switches it off, which it can after some updates, the **(i)** button on the home screen says so, with **Switch it back on**.
+- **All apps** tile: every app on the box, with the ones you opened from Previewarr most recently in a row at the top. **OK** opens one; **hold OK** to put it on the home screen or take it off, open its page in Android's settings, or uninstall it (apps you installed).
+
+## Plugins
+
+New in 0.33.0. Some parts of Previewarr come as **plugins**: small extra packages you add only if you want them, so the app itself stays small (about 11 MB, down from 55 MB). They're found and installed from inside Previewarr, in **Settings → System → Plugins → Install plugins**:
+
+| Plugin | What it adds |
+|---|---|
+| **Viewarr Tube** | Native YouTube: your YouTube home, subscriptions, history and playlists, played in Previewarr's own player. See [YouTube](#youtube). |
+| **Viewarr mpv** | The mpv player, as a second player next to the built-in one. Without it everything plays in the built-in player, and the mpv choice and **Switch to mpv** don't show. |
+| **Viewarr Radio** | Internet radio: a **Radio** tile on the home screen with stations from around the world. See [Radio](#radio). |
+
+Each plugin has one row that says whether it's installed. **OK** installs it, or updates it when there's a newer one; **hold OK** on an installed plugin for **Look for an update** and **Remove**. Android asks you to confirm each install, once Previewarr is allowed to install apps (Android asks the first time).
+
+Previewarr looks for plugin updates by itself. When one is out, a banner says so and a **download button** appears by the clock on the home screen: it opens Install plugins directly. A plugin with settings of its own (Viewarr Tube) has a tile for them under **Settings → System → Plugins**.
+
+Plugins come from Previewarr's own GitHub releases and must be signed with the same key as Previewarr; anything else is refused. They have no icon of their own and don't open by themselves.
+
+If you used mpv in 0.32.x: after updating, install **Viewarr mpv** from Settings → System → Plugins → Install plugins and your mpv settings carry on as they were.
+
+## YouTube
+
+New in 0.33.0, with the **Viewarr Tube** plugin installed: the **YouTube (native)** tile opens YouTube inside Previewarr. (The plain **YouTube** tile is the YouTube app, if it's on the box.)
+
+- **Sign in** with the code shown, on your phone or computer, to see your own Home, Subscriptions, History and Playlists. Without signing in you can still search.
+- **Channels**: your subscribed channels, with a search box to find any YouTube channel.
+- **Search**: Previewarr's own search shows YouTube results too, and **More on YouTube** opens them here.
+- Videos play in Previewarr's own player, with its info bar and remote buttons.
+- The info bar has a **Resolution** button for the video's sizes, and **Audio** shows only your audio language (Settings → Playback → Audio language), the original and the one playing, not every dubbed language.
+- Down on the info bar: **YouTube: recommended** and **YouTube: more from the channel** rows, only while a YouTube video is playing. Switch either off in the info bar's rows settings.
+- **Skipping** (SponsorBlock): sponsors, self-promotion and "like and subscribe" reminders are skipped by themselves; intros, outros, previews, filler and off-topic music parts get a skip button. Each one can be **Skip by itself**, **Button** or **Off** in **Settings → System → Plugins → Viewarr Tube**, where the start **Resolution** is too. The parts show on the seek bar in their own colours.
+- **TV home rows**: Viewarr Tube offers Home, Subscriptions, History and Playlists as rows; switch them on in **Customise → Home screen → App channels** (off until you do).
+
+Viewarr Tube is built on the open-source libraries behind SmartTube (MIT licence). Like SmartTube, it talks to YouTube the way YouTube's own TV app does, which YouTube doesn't officially allow: it's your choice to install it.
+
+## Radio
+
+New in 0.33.0, with the **Viewarr Radio** plugin installed: the **Radio** tile opens internet radio, from the free [Radio Browser](https://www.radio-browser.info) community directory. No account is needed.
+
+- **Rows**: your favourites, popular stations in your country and around the world, genres and countries. A search box finds a station by name.
+- **OK** plays a station. It plays like music: the small now-playing bar shows it, and it carries on while you browse. OK on the station that's playing opens the player screen.
+- **Hold OK** on a station: add it to your favourites, or take it out. Favourites are kept on this TV.
+- **Hold Back** stops the station, wherever you are.
 
 ## The remote
 

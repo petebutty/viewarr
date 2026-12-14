@@ -126,12 +126,8 @@ data class Palette(val main: Color, val highlight: Color, val transparency: Floa
     val glassTint: Color? get() = GlassTints.getOrNull(opt(UiOpts.GLASS_TINT))?.second
     /** Hours of no button presses on Live TV before "Still watching?" (0 = never). */
     val stillWatchingHours get() = intArrayOf(0, 2, 3, 4, 6)[opt(UiOpts.STILL_WATCHING).coerceIn(0, 4)]
-    /** Settings → Live TV → Best stream first (Dispatcharr channels start on their best-ranked stream). */
-    val bestSource get() = opt(UiOpts.BEST_SOURCE) == 0 // (0: On; Off unless chosen, UiOpts.defaults)
     /** Settings → Live TV → Live timeshift: the Viewarr plugin's timeshift (ServerTimeshift). */
     val serverTimeshift get() = opt(UiOpts.SERVER_TIMESHIFT) == 0
-    /** Settings → Live TV → Event channels: only with a listing (the plugin's event channels wait for a programme). */
-    val eventOnlyListed get() = opt(UiOpts.EVENT_ONLY_LISTED) == 0
     // The sliders' percentages as they look over a TV picture: a straight 1 - t left a dark panel looking all but
     // clear from about 50% (and invisible at 100%, the text on the bare picture). A curve keeps the middle of the
     // slider useful and leaves a trace of the panel at 100% so text stays readable.
@@ -350,7 +346,6 @@ object AppColors {
     val Accent get() = palette.accent
     val OnAccent get() = palette.onHighlight
     val CellFuture get() = palette.cellFuture
-    val CellPast get() = palette.cellPast
     val CellCurrent get() = palette.cellCurrent
     /** The highlighted item (the accent unless Previewarr's Live TV colours give it its own), and text on it. */
     val Selection get() = palette.selectionColour
@@ -446,7 +441,6 @@ object UiOpts {
     /** The menu: a heading on each list ("LIVE TV · CHANNEL GROUPS", "MOVIES"…), so groups and libraries aren't confused. */
     const val MENU_HEADINGS = "menu_headings"
     /** The Live TV heading names the source (Dispatcharr, an IPTV login…) when there are two or more. */
-    const val MENU_HEAD_SOURCE = "menu_head_source"
     /** A TV mark before each channel group's name. */
     const val MENU_GROUP_ICON = "menu_group_icon"
     /** A thin bar down a menu list's edge in its section's colour (Live TV red, Movies blue…). */
@@ -690,7 +684,7 @@ object UiOpts {
         HIGHLIGHT_ZOOM to 2, // (10% to start: 2026-12-03, it was about 5%)
         // (The Viewarr look: light glass, as "Info bar: glass" Light was.)
         POPUP_GLASS to 2,
-        PANEL_SEE to 2, // (20% see-through)
+        PANEL_SEE to 1, // (10% see-through to start: 2026-12-13, it was 20%)
         UP_NEXT_S to 4,
         TRAILER_GROW to 4, // (5 seconds)
         AFR_SOUND_DELAY to 2, // (3 seconds)
@@ -725,7 +719,6 @@ object UiOpts {
         INFOBAR_STYLE to listOf("Glass", "Square glass", "Pill", "Fade", "Full-width bar", "Minimal", "Faded glass", "Feathered glass", "Side fade", "Outline", "Corner card", "Floating card", "Slim strip", "Frosted"),
         INFOBAR_CORNERS to listOf("Medium", "Small", "Large"),
         LIVE_UPDOWN to listOf("Change channel", "Browse in the info bar, OK changes", "Browse in the info bar, changes when you stop"),
-        MENU_HEAD_SOURCE to listOf("On", "Off"),
         MENU_GROUP_ICON to listOf("Off", "On"),
         MENU_HINTS to listOf("On", "Off"),
         MUSIC_LRCLIB to listOf("Off", "On"),

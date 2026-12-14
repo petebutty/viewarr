@@ -94,12 +94,6 @@ class SourceRank(context: Context) {
         )
     }
 
-    /** The best source whose provider isn't [busy] (the caller knows the lines free), else the best of all. */
-    fun bestFor(key: String, sources: List<LiveSource>, dispatcharrOrder: List<Int>, busy: (LiveSource) -> Boolean): LiveSource? {
-        val ranked = order(key, sources, dispatcharrOrder)
-        return ranked.firstOrNull { !busy(it) } ?: ranked.firstOrNull()
-    }
-
     companion object {
         const val DAY = 86_400_000L
         const val WEEK = 7 * DAY

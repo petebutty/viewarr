@@ -103,58 +103,17 @@ internal data class Tile(val icon: String, val label: String, val about: String,
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun LauncherHome() {
-    // Settings → Live TV → App opens on: the guide or the last channel at start, instead of here (once per start).
-    val startOpts: io.github.petebutty.viewarr.ui.settings.UiOptsViewModel = hiltViewModel()
-    val startScope = androidx.compose.runtime.rememberCoroutineScope()
-    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    androidx.compose.runtime.DisposableEffect(owner) {
-        val watch = androidx.lifecycle.LifecycleEventObserver { _, e ->
-            when (e) {
-                androidx.lifecycle.Lifecycle.Event.ON_START -> startScope.launch { Launcher.applyStart(startOpts.saved(io.github.petebutty.viewarr.ui.theme.UiOpts.LAUNCHER_START)) }
-                androidx.lifecycle.Lifecycle.Event.ON_STOP -> Launcher.leftApp()
-                else -> Unit
-            }
-        }
-        owner.lifecycle.addObserver(watch)
-        onDispose { owner.lifecycle.removeObserver(watch) }
-    }
     val movies: MediaViewModel = hiltViewModel(key = "media-Movie")
     val shows: MediaViewModel = hiltViewModel(key = "media-Show")
+    HomeStartEffects(movies, shows)
     // (Continue watching and Trakt's next episodes for Play next: Viewarr's pages asked for them, so before any had
     // opened Play next only had the new-episode cards.)
     LaunchedEffect(Unit) { movies.load(MediaType.Movie); shows.load(MediaType.Show); shows.loadContinueList(MediaType.Show) }
     val all by Discover.rows.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
-    // Previewarr's one remote preset, Classic, set on its first start (the buttons can each be changed after).
-    val remoteVm: io.github.petebutty.viewarr.ui.settings.RemoteViewModel = hiltViewModel()
-    LaunchedEffect(Unit) {
-        val prefs = context.getSharedPreferences("launcher", android.content.Context.MODE_PRIVATE)
-        if (prefs.getBoolean("classic_set", false)) return@LaunchedEffect
-        val s = remoteVm.settings.first { st -> st.loaded }
-        if (s.presetBase != io.github.petebutty.viewarr.data.settings.ControlPreset.Classic) remoteVm.applyPreset(io.github.petebutty.viewarr.data.settings.ControlPreset.Classic)
-        prefs.edit().putBoolean("classic_set", true).apply()
-    }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // Back: "Press Back again to exit" first (one press closed the app straight away).
     var exitArmed by remember { mutableLongStateOf(0L) }
-    // Links that arrive while home is showing (a Play next card on the Android home screen, Home Assistant): a title
-    // opens its page; a channel or a command opens Viewarr's screens, which carry it out.
-    val linkTitle by io.github.petebutty.viewarr.data.media.DeepLink.pending.collectAsStateWithLifecycle()
-    val linkChannel by io.github.petebutty.viewarr.data.media.DeepLink.pendingChannel.collectAsStateWithLifecycle()
-    val linkCommand by io.github.petebutty.viewarr.data.media.DeepLink.pendingCommand.collectAsStateWithLifecycle()
-    LaunchedEffect(linkTitle) {
-        val item = linkTitle ?: return@LaunchedEffect
-        io.github.petebutty.viewarr.data.media.DeepLink.pending.value = null
-        val show = item.type == MediaType.Show
-        movies.closeTitlePages(); shows.closeTitlePages()
-        if (io.github.petebutty.viewarr.data.media.DeepLink.takePlay()) (if (show) shows else movies).openAndPlay(item, item.nextSeason, item.nextEpisode)
-        else (if (show) shows else movies).open(item)
-        Launcher.openTitle(if (show) Page.Shows else Page.Movies)
-    }
-    // (Not a search: LauncherVoice opens that over the home screen, so closing it comes back here.)
-    val linkMultiView by io.github.petebutty.viewarr.data.media.DeepLink.pendingMultiView.collectAsStateWithLifecycle()
-    LaunchedEffect(linkChannel, linkCommand, linkMultiView) { if (linkChannel != null || linkMultiView != null || (linkCommand != null && linkCommand?.kind != "search" && linkCommand?.kind != "voice")) Launcher.open(Page.Tv) }
-
     // ---- What's on it ----
     // (The rows worked out once per change of what's loaded, not on every press: they were rebuilt as the highlight moved.)
     val both = remember(all) { all[MediaType.Movie].orEmpty() + all[MediaType.Show].orEmpty() }
@@ -208,10 +167,21 @@ internal fun LauncherHome() {
         if (io.github.petebutty.viewarr.ui.homeassistant.HaHomeScreen.available) add(Tile("Home", "Home", "Your home from Home Assistant: rooms and lights, scenes and scripts, and the vacuum.") { io.github.petebutty.viewarr.ui.homeassistant.HaHomeScreen.show() })
         if (Access.liveTv) add(Tile("Recordings", "Recordings", "What you've recorded, what's recording now and what's coming up.") { Launcher.open(Page.Recordings) })
         services.forEach { name -> add(Tile("svc:$name", name, "New, originals, popular and top rated on $name.") { openServiceHere(name, movies, shows) }) }
+        // YouTube, once Viewarr Tube (the add-on that talks to YouTube) is on the box: the YouTube page (YouTubePage).
+        // (Labelled "native" so it's told apart from the YouTube app's own tile, which is also called YouTube.)
+        if (io.github.petebutty.viewarr.data.youtube.YouTubeEngine.here) add(Tile("YouTube", "YouTube (native)", "YouTube's home, your subscriptions, history and playlists.") {
+            io.github.petebutty.viewarr.ui.youtube.YouTubePage.show()
+        })
+        // What the plugins on the box add (SlotPlugins: Radio so far): a tile each, opening the plugin's page.
+        io.github.petebutty.viewarr.data.plugins.SlotPlugins.here.forEach { p ->
+            p.about?.let { a -> add(Tile("plugin:${a.id}", a.tileLabel, a.tileAbout) { io.github.petebutty.viewarr.ui.plugins.PluginPage.show(p) }) }
+        }
         // Android apps added to the home screen (AppTiles): uninstalled ones just don't show.
         AppTiles.added(context).forEach { pkg ->
             AppTiles.label(context, pkg)?.let { label -> add(Tile("app:$pkg", label, "Opens the $label app.") { AppTiles.open(context, pkg) }) }
         }
+        // Every app on the box (AllApps), after the ones put on the home screen themselves.
+        add(Tile("Apps", "All apps", "Every app on this box: OK opens one, hold OK for more.") { AllApps.open = true })
         pins.forEach { p ->
             add(Tile(p.icon, p.name, "Your ${if (p.type == MediaType.Show) "shows" else "films"} library on ${p.sources}: everything in it, sorted and filtered your way.", p) { LauncherLibrary.openPinned(p.key) })
         }
@@ -235,27 +205,7 @@ internal fun LauncherHome() {
         Launcher.open(Page.Tv, action = { hs -> hs.fullscreen = true; hs.showBanner() }, readyWhen = { hs -> hs.fullscreen })
     }
     else null
-    // A film made full screen from the Now playing tile plays over the home screen: its buttons (Settings, search, the
-    // guide, Movies / Shows / Recordings) do the launcher's thing here; Viewarr's screens set their own when they're up.
-    // (They pointed at Viewarr's screens that were gone: Settings stopped the film, the rest only shrank it.)
-    androidx.compose.runtime.SideEffect {
-        val pb = io.github.petebutty.viewarr.ui.player.PlayerBridge
-        fun shrink() { vod.behind = false; vod.minimise() }
-        vod.openMenu = {}
-        vod.openSearch = { shrink(); Launcher.openSearch() }
-        vod.afterStop = {}
-        pb.openSettings = { shrink(); Launcher.settingsOpen = true }
-        pb.openGuide = { shrink(); Launcher.open(Page.Tv) }
-        pb.openMenuOnLiveTv = {}
-        pb.openPage = { name ->
-            shrink()
-            when (name) {
-                "Movies" -> { movies.closeTitlePages(); movies.openLibrary(null, MediaType.Movie); movies.jumpTo(null); Launcher.open(Page.Movies) }
-                "Shows" -> { shows.closeTitlePages(); shows.openLibrary(null, MediaType.Show); shows.jumpTo(null); Launcher.open(Page.Shows) }
-                else -> Launcher.open(Page.Recordings)
-            }
-        }
-    }
+    HomeFilmButtons(movies, shows)
     // (Every tile it could show, for Settings → Home screen tiles; the hidden ones left out here.)
     LaunchedEffect(naturalTiles.map { it.icon }) { HomeTiles.remember(context, naturalTiles.map { it.icon to it.label }) }
     LaunchedEffect(Launcher.home) { hiddenTiles = HomeTiles.hidden(context) }
@@ -316,42 +266,7 @@ internal fun LauncherHome() {
     // Each tile's background: a picture of something it opens. One of its first titles with artwork, a different one
     // each time the home screen comes up and for each tile (it was always the first: the same picture every time,
     // and the same one as the first card of the row underneath. 2026-12-01).
-    val artTurn = remember { kotlin.random.Random.nextInt(0, 10_000) }
-    fun artOf(items: List<MediaItem>?, salt: Int = 0): String? {
-        val pictures = items.orEmpty().mapNotNull { it.backdrop }.distinct().take(16)
-        return if (pictures.isEmpty()) null else pictures[Math.floorMod(artTurn + salt, pictures.size)]
-    }
-    fun firstArt(rows: List<MediaRow>?, salt: Int = 0) = artOf(rows.orEmpty().flatMap { it.items.take(8) }, salt)
-    // (A cover's pictures: a dozen of its titles with artwork, in a different order for each tile and each visit.)
-    fun coverOf(items: List<MediaItem>?, salt: Int) = items.orEmpty().filter { it.backdrop != null }.distinctBy { it.key }.take(40)
-        .shuffled(kotlin.random.Random(artTurn + salt)).take(12)
-    fun coverRows(rows: List<MediaRow>?, salt: Int) = coverOf(rows.orEmpty().flatMap { it.items.take(10) }, salt)
-    tiles.forEach { t ->
-        t.items = when {
-            t.icon == "Movies" -> ({ coverRows(all[MediaType.Movie], 1) })
-            t.icon == "Shows" -> ({ coverRows(all[MediaType.Show], 2) })
-            t.icon == "Library" -> ({ coverOf(recent + playNext, 3) })
-            t.icon == Discover.TRENDING_ENTRY -> ({ coverRows(Discover.pageRows(Discover.TRENDING, all), 4) })
-            t.icon == Discover.NEW_ENTRY -> ({ coverRows(Discover.pageRows(Discover.NEW, all), 5) })
-            t.icon.startsWith("svc:") -> ({ coverOf(serviceRows.firstOrNull { it.first == t.icon.removePrefix("svc:") }?.second, t.icon.hashCode()) })
-            else -> ({ emptyList() })
-        }
-    }
-    tiles.forEach { t ->
-        t.art = when {
-            // (Live TV: its own picture, a wall of screens with a LIVE badge, tools/launcher/livetv_art.py; a
-            // programme on the last channel was a random one.)
-            t.icon == "Tv" -> ({ "file:///android_asset/launcher/live_tv.jpg" })
-            t.icon == "Movies" -> ({ firstArt(all[MediaType.Movie], 1) })
-            t.icon == "Shows" -> ({ firstArt(all[MediaType.Show], 2) })
-            t.icon == "Library" -> ({ artOf(recent, 3) ?: artOf(playNext, 3) })
-            t.icon == Discover.TRENDING_ENTRY -> ({ firstArt(Discover.pageRows(Discover.TRENDING, all), 4) })
-            t.icon == Discover.NEW_ENTRY -> ({ firstArt(Discover.pageRows(Discover.NEW, all), 5) })
-            t.icon.startsWith("svc:") -> ({ artOf(serviceRows.firstOrNull { it.first == t.icon.removePrefix("svc:") }?.second, t.icon.hashCode()) })
-            t.pin != null -> ({ t.pin.members.firstNotNullOfOrNull { LauncherLibrary.facts[it]?.first } })
-            else -> ({ null })
-        }
-    }
+    dressTiles(tiles, all, recent, playNext, serviceRows, remember { kotlin.random.Random.nextInt(0, 10_000) })
 
     // ---- The banner: the highlighted title (or tile) ----
     // (Kept as state objects and read only where they're shown (the banner, its trailer, the wallpaper): read here,
@@ -397,39 +312,7 @@ internal fun LauncherHome() {
             r?.let { runCatching { it.requestFocus() } }
         }
     }
-    LaunchedEffect(Unit) {
-        awaitFrame(); awaitFrame()
-        // (A film in the mini player or a live channel in the corner: its Now playing tile, first; but back from a page
-        // opened from one of the tiles (Music, Recordings…), on that tile again. 2026-11-28: it went to Now playing.)
-        val nowUp = (vod.active && vod.mini) || liveUp
-        val fromTile = Launcher.lastFocus?.startsWith("tiles|") == true
-        // (A tile further along the row isn't laid out yet when home comes back: the row is moved to it first, so
-        // there's a tile to put the highlight on.)
-        if (fromTile) {
-            val i = rowItems["tiles"]?.indexOf(Launcher.lastFocus!!.substringAfter('|')) ?: -1
-            if (i >= 0 && requesters[Launcher.lastFocus!!] == null) {
-                runCatching { Launcher.columnState.scrollToItem(0) }
-                Launcher.rowStates["tiles"]?.let { runCatching { it.scrollToItem(i) } }
-                awaitFrame(); awaitFrame()
-            }
-        }
-        val back = if (nowUp && !fromTile) null else Launcher.lastFocus?.let { requesters[it] }
-        if (back == null && nowUp) { runCatching { Launcher.columnState.scrollToItem(0) }; Launcher.rowStates["tiles"]?.let { runCatching { it.scrollToItem(0) } }; awaitFrame() }
-        if (back == null || runCatching { back.requestFocus() }.isFailure) runCatching { firstTile.requestFocus() }
-    }
-    // The film coming back to the mini player (from full screen) puts the highlight on its Now playing tile; the tile
-    // going (the film closed or ended) moves it to the first tile, rather than leaving nothing highlighted.
-    // (The live channel's Now playing tile as the film's: 2026-11-25, stopping it left nothing highlighted.)
-    var filmWas by remember { mutableStateOf((vod.active && vod.mini) || liveUp) }
-    LaunchedEffect(vod.active, vod.mini, liveUp) {
-        val mini = (vod.active && vod.mini) || liveUp
-        if (mini == filmWas) return@LaunchedEffect
-        filmWas = mini
-        awaitFrame(); awaitFrame()
-        if (mini) { Launcher.rowStates["tiles"]?.let { runCatching { it.scrollToItem(0) } }; awaitFrame(); runCatching { firstTile.requestFocus() } }
-        // (Not while the film is full screen over the home screen: the highlight is the player's then.)
-        else if (!vod.active && (Launcher.lastFocus == "tiles|playing" || Launcher.lastFocus == null)) { Launcher.lastFocus = null; runCatching { firstTile.requestFocus() } }
-    }
+    HomeFocusEffects(liveUp, rowItems, requesters, firstTile)
     fun focusKey(row: String, item: String) = "$row|$item"
 
     // The changing wallpaper (Customise home screen): on the tiles, a film or show from the chosen sources, every so often.
@@ -459,6 +342,8 @@ internal fun LauncherHome() {
     // The trailer's Full screen button (HeroTrailer): OK on it opens the highlighted title's trailer full screen.
     var fullTrailer by remember { mutableStateOf<MediaItem?>(null) }
     Box(Modifier.fillMaxSize().appBackground(titleArt = true).onPreviewKeyEvent { e ->
+        // (Music or a radio station in the small bar: hold Back for Now Playing, as on Viewarr's pages.)
+        if (io.github.petebutty.viewarr.ui.music.MusicKeys.handle(e)) return@onPreviewKeyEvent true
         if (fullTrailer == null) featuredState.value?.let { f ->
             val used = io.github.petebutty.viewarr.ui.media.HeroTrailer.key(e, full = { fullTrailer = f }, watch = {
                 // (Its page opened on Viewarr's screens' view model, as a press does, then it plays; Back comes home.)
@@ -479,6 +364,10 @@ internal fun LauncherHome() {
                 backHold[0]?.cancel()
                 backHold[0] = scope.launch {
                     delay(500); backHeld = true
+                    // (The rest of the press eaten app-wide too, MainActivity: the corner picture going took the focus
+                    // with it, and its release then reached Back's handler, leaving Previewarr: the Home button
+                    // service brought it straight back and the TV's picture broke. 2026-12-13.)
+                    io.github.petebutty.viewarr.ui.media.VodHost.swallowBack = true
                     if (io.github.petebutty.viewarr.ui.media.VodHost.active) io.github.petebutty.viewarr.ui.media.VodHost.close() else playback.stop()
                 }
                 false
@@ -495,84 +384,93 @@ internal fun LauncherHome() {
         Banner(featuredState, featuredTileState, movies, beside = (vod.active && vod.mini) || liveUp,
             rotState = rotState.takeIf { AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.HOME_WALL_INFO) == 0 }, onOpen = openTitle)
         TopCorner(Modifier.align(Alignment.TopEnd))
+        // Quick settings (the sliders button): a widget of live tiles under it.
+        QuickSettings.Widget(Modifier.align(Alignment.TopEnd))
+        // (Its sleep timer stops whatever's playing.)
+        androidx.compose.runtime.SideEffect { QuickSettings.stopPlayback = { if (io.github.petebutty.viewarr.ui.media.VodHost.active) io.github.petebutty.viewarr.ui.media.VodHost.close(); playback.stop() } }
         // (A photo as the wallpaper, on the tiles: its name and who took it, small at the foot. WallSources.)
         PhotoCredit(featuredState, pickState, Modifier.align(Alignment.BottomEnd))
         WeatherForecast()
         if (liveUp) LiveCorner(playback, Modifier.padding(start = io.github.petebutty.viewarr.ui.theme.CornerPicture.inset.first, top = io.github.petebutty.viewarr.ui.theme.CornerPicture.inset.second))
-        fullTrailer?.let { t ->
-            io.github.petebutty.viewarr.ui.media.TrailerPlayer(t, (if (t.type == MediaType.Show) shows else movies).trailers, onClose = {
-                fullTrailer = null
-                Launcher.lastFocus?.let { k -> scope.launch { awaitFrame(); runCatching { requesters[k]?.requestFocus() } } }
-            })
-        }
-        cardMenu?.let { (item, inList) ->
-            HomeCardMenu(item, movies, shows, inList, onClose = {
-                cardMenu = null
-                // (The highlight back on the card it was opened from. Removed (Remove, Drop show): on its neighbour, or
-                // the first tile when its row went with it. The row is rebuilt off the main thread, so it's watched for
-                // about a second. 2026-12-08: nothing was highlighted after a Remove.)
-                Launcher.lastFocus?.let { k ->
-                    val row = k.substringBefore('|'); val id = k.substringAfter('|')
-                    val was = rowItems[row].orEmpty(); val at = was.indexOf(id)
-                    scope.launch {
-                        awaitFrame(); runCatching { requesters[k]?.requestFocus() }
-                        repeat(60) {
-                            val now = rowItems[row].orEmpty()
-                            if (id !in now) {
-                                val next = (was.drop(at + 1) + was.take(at.coerceAtLeast(0)).reversed()).firstOrNull { it in now }
+        // (The pop-ups in pieces of their own: this function was past the size a method is kept under.)
+        val topMenus: @Composable () -> Unit = {
+            fullTrailer?.let { t ->
+                io.github.petebutty.viewarr.ui.media.TrailerPlayer(t, (if (t.type == MediaType.Show) shows else movies).trailers, onClose = {
+                    fullTrailer = null
+                    Launcher.lastFocus?.let { k -> scope.launch { awaitFrame(); runCatching { requesters[k]?.requestFocus() } } }
+                })
+            }
+            cardMenu?.let { (item, inList) ->
+                HomeCardMenu(item, movies, shows, inList, onClose = {
+                    cardMenu = null
+                    // (The highlight back on the card it was opened from. Removed (Remove, Drop show): on its neighbour, or
+                    // the first tile when its row went with it. The row is rebuilt off the main thread, so it's watched for
+                    // about a second. 2026-12-08: nothing was highlighted after a Remove.)
+                    Launcher.lastFocus?.let { k ->
+                        val row = k.substringBefore('|'); val id = k.substringAfter('|')
+                        val was = rowItems[row].orEmpty(); val at = was.indexOf(id)
+                        scope.launch {
+                            awaitFrame(); runCatching { requesters[k]?.requestFocus() }
+                            repeat(60) {
+                                val now = rowItems[row].orEmpty()
+                                if (id !in now) {
+                                    val next = (was.drop(at + 1) + was.take(at.coerceAtLeast(0)).reversed()).firstOrNull { it in now }
+                                    awaitFrame()
+                                    val r = next?.let { requesters["$row|$it"] }
+                                    if (r == null || runCatching { r.requestFocus() }.isFailure) runCatching { firstTile.requestFocus() }
+                                    return@launch
+                                }
                                 awaitFrame()
-                                val r = next?.let { requesters["$row|$it"] }
-                                if (r == null || runCatching { r.requestFocus() }.isFailure) runCatching { firstTile.requestFocus() }
-                                return@launch
                             }
-                            awaitFrame()
+                            // (Its whole row went (the last card): the row's list isn't redrawn, so the card can't be asked
+                            // for any more, and the first tile has it.)
+                            if (runCatching { requesters[k]?.requestFocus() ?: error("none") }.isFailure) runCatching { firstTile.requestFocus() }
                         }
-                        // (Its whole row went (the last card): the row's list isn't redrawn, so the card can't be asked
-                        // for any more, and the first tile has it.)
-                        if (runCatching { requesters[k]?.requestFocus() ?: error("none") }.isFailure) runCatching { firstTile.requestFocus() }
                     }
-                }
-            })
+                })
+            }
+            tileMenu?.let { t ->
+                val folder = folders.firstOrNull { it.icon == t.icon }
+                if (folder != null) io.github.petebutty.viewarr.ui.common.OptionsPopup(
+                    title = folder.name,
+                    description = "A folder: " + t.members.joinToString(", ") { it.label } + ".",
+                    options = listOf(
+                        io.github.petebutty.viewarr.ui.common.PopupOption("Move") { carrying = t.icon; okLetGoAfterMenu = true },
+                        io.github.petebutty.viewarr.ui.common.PopupOption("Rename folder") { naming = null to folder.id },
+                        io.github.petebutty.viewarr.ui.common.PopupOption("Remove folder (its tiles back on the row)") {
+                            TileFolders.remove(context, folder.id)
+                            scope.launch { awaitFrame(); awaitFrame(); runCatching { firstTile.requestFocus() } }
+                        },
+                    ),
+                    onClose = { tileMenu = null },
+                ) else io.github.petebutty.viewarr.ui.common.OptionsPopup(
+                    title = t.label,
+                    options = listOf(
+                        // Into a folder (TileFolders): one already made, or a new one.
+                        io.github.petebutty.viewarr.ui.common.PopupOption("Add to folder…") { folderFor = t },
+                        io.github.petebutty.viewarr.ui.common.PopupOption("Move") { carrying = t.icon; okLetGoAfterMenu = true },
+                        // (A pinned library: Unpin, as on the Library page; the rest hide, and come back in Settings.)
+                        io.github.petebutty.viewarr.ui.common.PopupOption(if (t.pin != null) "Unpin" else if (t.icon.startsWith("app:")) "Remove from home screen" else "Hide") {
+                            if (t.pin != null) pins = HomeTiles.setPinned(context, t.pin, false)
+                            else if (t.icon.startsWith("app:")) AppTiles.remove(context, t.icon.removePrefix("app:"))
+                            else hiddenTiles = HomeTiles.setHidden(context, t.icon, true)
+                            scope.launch { awaitFrame(); awaitFrame(); runCatching { firstTile.requestFocus() } }
+                        },
+                        // (Android apps as tiles: YouTube, SmartTube…)
+                        io.github.petebutty.viewarr.ui.common.PopupOption("Add an app…") { AppTiles.picking = true },
+                    ) + (if (hiddenRows.isEmpty()) emptyList() else listOf(
+                        // (Here too, in case every row has been hidden: there'd be no row left to ask from.)
+                        io.github.petebutty.viewarr.ui.common.PopupOption("Show hidden rows (${hiddenRows.size})") { hiddenRows = HomeTiles.setRowHidden(context, null, false) })),
+                    onClose = { tileMenu = null },
+                )
+            }
         }
-        tileMenu?.let { t ->
-            val folder = folders.firstOrNull { it.icon == t.icon }
-            if (folder != null) io.github.petebutty.viewarr.ui.common.OptionsPopup(
-                title = folder.name,
-                description = "A folder: " + t.members.joinToString(", ") { it.label } + ".",
-                options = listOf(
-                    io.github.petebutty.viewarr.ui.common.PopupOption("Move") { carrying = t.icon; okLetGoAfterMenu = true },
-                    io.github.petebutty.viewarr.ui.common.PopupOption("Rename folder") { naming = null to folder.id },
-                    io.github.petebutty.viewarr.ui.common.PopupOption("Remove folder (its tiles back on the row)") {
-                        TileFolders.remove(context, folder.id)
-                        scope.launch { awaitFrame(); awaitFrame(); runCatching { firstTile.requestFocus() } }
-                    },
-                ),
-                onClose = { tileMenu = null },
-            ) else io.github.petebutty.viewarr.ui.common.OptionsPopup(
-                title = t.label,
-                options = listOf(
-                    // Into a folder (TileFolders): one already made, or a new one.
-                    io.github.petebutty.viewarr.ui.common.PopupOption("Add to folder…") { folderFor = t },
-                    io.github.petebutty.viewarr.ui.common.PopupOption("Move") { carrying = t.icon; okLetGoAfterMenu = true },
-                    // (A pinned library: Unpin, as on the Library page; the rest hide, and come back in Settings.)
-                    io.github.petebutty.viewarr.ui.common.PopupOption(if (t.pin != null) "Unpin" else if (t.icon.startsWith("app:")) "Remove from home screen" else "Hide") {
-                        if (t.pin != null) pins = HomeTiles.setPinned(context, t.pin, false)
-                        else if (t.icon.startsWith("app:")) AppTiles.remove(context, t.icon.removePrefix("app:"))
-                        else hiddenTiles = HomeTiles.setHidden(context, t.icon, true)
-                        scope.launch { awaitFrame(); awaitFrame(); runCatching { firstTile.requestFocus() } }
-                    },
-                    // (Android apps as tiles: YouTube, SmartTube…)
-                    io.github.petebutty.viewarr.ui.common.PopupOption("Add an app…") { AppTiles.picking = true },
-                ) + (if (hiddenRows.isEmpty()) emptyList() else listOf(
-                    // (Here too, in case every row has been hidden: there'd be no row left to ask from.)
-                    io.github.petebutty.viewarr.ui.common.PopupOption("Show hidden rows (${hiddenRows.size})") { hiddenRows = HomeTiles.setRowHidden(context, null, false) })),
-                onClose = { tileMenu = null },
-            )
-        }
+        topMenus()
         // Customise home screen (Settings → Appearance → Customise → Home screen): its panel over the home screen.
         if (io.github.petebutty.viewarr.ui.guide.HomeCustomise.open && Launcher.home && !Launcher.settingsOpen)
             SafetyLock.Gated(onCancel = { io.github.petebutty.viewarr.ui.guide.HomeCustomise.open = false }) { io.github.petebutty.viewarr.ui.guide.HomeCustomisePanel() }
         if (AppTiles.picking && Launcher.home && !Launcher.settingsOpen) AppTiles.Picker()
+        if (AllApps.open && Launcher.home && !Launcher.settingsOpen) AllApps.Page()
         // The (i) button's sign-in problems: Open Settings goes to Accounts & sources.
         if (Launcher.home && !Launcher.settingsOpen) io.github.petebutty.viewarr.data.accounts.AccountAlerts.Popup {
             io.github.petebutty.viewarr.ui.settings.SettingsPlace.menu = io.github.petebutty.viewarr.ui.settings.SettingsMap.ACCOUNTS
@@ -580,27 +478,30 @@ internal fun LauncherHome() {
         }
         HomeExtras(folders, folderTiles, movies, openFolder, { openFolder = null }, folderFor, { folderFor = null }, naming, { naming = it },
             wallPool.mapNotNull { it.backdrop } + wallExtra.photos.map { it.art }, nothingUp = !liveUp && !vod.active && tileMenu == null && rowMenu == null && cardMenu == null)
-        // A row's gear (Left from its first card): hide it, or bring the hidden ones back. (Moving it is the control
-        // one more Left along: Up / Down there.)
-        rowMenu?.let { (key, title, _) ->
-            io.github.petebutty.viewarr.ui.common.OptionsPopup(
-                title = title,
-                description = "This row on the home screen.",
-                options = listOfNotNull(
-                    io.github.petebutty.viewarr.ui.common.PopupOption("Hide this row") {
-                        hiddenRows = HomeTiles.setRowHidden(context, key, true)
-                        // (The row has gone from under the highlight: back to the first tile, as hiding a tile does. The page
-                        // goes to its top first: down among the rows the tiles aren't drawn, and nothing took the highlight.)
-                        scope.launch {
-                            runCatching { Launcher.columnState.scrollToItem(0) }; Launcher.rowStates["tiles"]?.let { runCatching { it.scrollToItem(0) } }
-                            awaitFrame(); awaitFrame(); runCatching { firstTile.requestFocus() }
-                        }
-                    },
-                    if (hiddenRows.isEmpty()) null else io.github.petebutty.viewarr.ui.common.PopupOption("Show hidden rows (${hiddenRows.size})") { hiddenRows = HomeTiles.setRowHidden(context, null, false) },
-                ),
-                onClose = { rowMenu = null },
-            )
+        val rowMenus: @Composable () -> Unit = {
+            // A row's gear (Left from its first card): hide it, or bring the hidden ones back. (Moving it is the control
+            // one more Left along: Up / Down there.)
+            rowMenu?.let { (key, title, _) ->
+                io.github.petebutty.viewarr.ui.common.OptionsPopup(
+                    title = title,
+                    description = "This row on the home screen.",
+                    options = listOfNotNull(
+                        io.github.petebutty.viewarr.ui.common.PopupOption("Hide this row") {
+                            hiddenRows = HomeTiles.setRowHidden(context, key, true)
+                            // (The row has gone from under the highlight: back to the first tile, as hiding a tile does. The page
+                            // goes to its top first: down among the rows the tiles aren't drawn, and nothing took the highlight.)
+                            scope.launch {
+                                runCatching { Launcher.columnState.scrollToItem(0) }; Launcher.rowStates["tiles"]?.let { runCatching { it.scrollToItem(0) } }
+                                awaitFrame(); awaitFrame(); runCatching { firstTile.requestFocus() }
+                            }
+                        },
+                        if (hiddenRows.isEmpty()) null else io.github.petebutty.viewarr.ui.common.PopupOption("Show hidden rows (${hiddenRows.size})") { hiddenRows = HomeTiles.setRowHidden(context, null, false) },
+                    ),
+                    onClose = { rowMenu = null },
+                )
+            }
         }
+        rowMenus()
         /** A row moved up (-1) or down (+1) past the row next to it (its move control: Up / Down). */
         fun moveRow(key: String, by: Int) {
             val shown = rowsShown
@@ -626,7 +527,6 @@ internal fun LauncherHome() {
         val oneRow = HomeLook.oneRow
         // (The row's foot this far above the screen's bottom edge: 30 dp was too low, the tiles cut off on a TV. 2026-12-09.)
         val footGap = 64.dp
-        val density = androidx.compose.ui.platform.LocalDensity.current
         // (One row: the list is moved here, not by the highlight's own bring-into-view, which with quick presses went by
         // the old row and the new one together: the rows crept up the screen going up, and off it going down. 2026-12-09.)
         val topRow = remember(rowTitleRoom, oneRow) { if (oneRow) io.github.petebutty.viewarr.ui.media.NoRowScroll else topRow(rowTitleRoom) }
@@ -634,7 +534,8 @@ internal fun LauncherHome() {
         // and for moving to a row.)
         val rowNames = remember { arrayOf<List<Pair<String, String>>>(emptyList()) }
         // Other apps' channels (AppChannels): read now and every 10 minutes while home is up.
-        LaunchedEffect(Unit) { while (true) { AppChannels.load(context); kotlinx.coroutines.delay(10 * 60_000L) } }
+        // (Viewarr Tube's YouTube rows are written first when the plugin is on the box, so the load after them shows them.)
+        LaunchedEffect(Unit) { while (true) { if (io.github.petebutty.viewarr.data.youtube.YouTubeEngine.here) io.github.petebutty.viewarr.data.youtube.YouTubeEngine.publishChannels(context); AppChannels.load(context); kotlinx.coroutines.delay(10 * 60_000L) } }
         val hintHeight = 22.dp
         val focusRow = remember { mutableStateOf("tiles") }
         // (The row moved to fades in as the one left fades out: switched in one go, the row above showed for a frame in
@@ -649,30 +550,7 @@ internal fun LauncherHome() {
                 if (!oneRow || !shown || heldRows[0]) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(220), label = "row")
             return onFocusChanged { if (it.hasFocus) focusRow.value = key }.graphicsLayer { alpha = if (shown) a else 0f }
         }
-        // (Switched on with the highlight on the tiles (or in the Customise panel): the tiles brought to their place at once.)
-        LaunchedEffect(oneRow) { if (focusRow.value == "tiles") runCatching { Launcher.columnState.scrollToItem(0) } }
-        // One row: the row you're on put at the foot, its cards [footGap] above the bottom edge, the hint under them.
-        // Worked out afresh from where the rows are now on each move, so quick presses can't add up.
-        LaunchedEffect(focusRow.value, oneRow) {
-            if (!oneRow) return@LaunchedEffect
-            val key = focusRow.value
-            val st = Launcher.columnState
-            var info = st.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
-            if (info == null) {
-                val at = (listOf("tiles") + rowNames[0].map { it.first }).indexOf(key)
-                if (at < 0) return@LaunchedEffect
-                runCatching { st.scrollToItem(at) }; awaitFrame()
-                info = st.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return@LaunchedEffect
-            }
-            // (A row's foot: its cards, the 14 dp under them, then the hint.)
-            val target = st.layoutInfo.viewportEndOffset - with(density) { (footGap - 14.dp - hintHeight).toPx() }
-            val by = info.offset + info.size - target
-            if (kotlin.math.abs(by) < 1f) return@LaunchedEffect
-            runCatching {
-                if (io.github.petebutty.viewarr.ui.common.ListScroll.instant) st.scrollBy(by)
-                else st.animateScrollBy(by, androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
-            }
-        }
+        OneRowFoot(focusRow, oneRow, rowNames, footGap, hintHeight)
         /** One row: under a row, the name of the one below it (so you know there's more), or room for it. */
         @Composable fun NextHint(key: String) {
             if (!oneRow) return
@@ -805,12 +683,212 @@ internal fun LauncherHome() {
             val shownRows = specs.filter { it.items.isNotEmpty() && it.key !in hiddenRows }
                 .withIndex().sortedWith(compareBy({ placed[it.value.key] ?: Int.MAX_VALUE }, { it.index })).map { it.value }
             rowsShown = shownRows.map { it.key }
-            // (For Settings → Home screen's size sliders: saved only when it changes.)
-            HomeTiles.rememberRows(context, shownRows.map { it.key to it.title })
             rowNames[0] = shownRows.map { it.key to it.title }
             shownRows.forEach { row(it.key, it.title, it.items, it.lead) }
         }
         }
+        }
+    }
+}
+
+/** What the home screen does as it starts, and as links arrive while it is showing. */
+@Composable
+private fun HomeStartEffects(movies: MediaViewModel, shows: MediaViewModel) {
+    // Settings → Live TV → App opens on: the guide or the last channel at start, instead of here (once per start).
+    val startOpts: io.github.petebutty.viewarr.ui.settings.UiOptsViewModel = hiltViewModel()
+    val startScope = androidx.compose.runtime.rememberCoroutineScope()
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            when (e) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> startScope.launch { Launcher.applyStart(startOpts.saved(io.github.petebutty.viewarr.ui.theme.UiOpts.LAUNCHER_START)) }
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> Launcher.leftApp()
+                else -> Unit
+            }
+        }
+        owner.lifecycle.addObserver(watch)
+        onDispose { owner.lifecycle.removeObserver(watch) }
+    }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Previewarr's one remote preset, Classic, set on its first start (the buttons can each be changed after).
+    val remoteVm: io.github.petebutty.viewarr.ui.settings.RemoteViewModel = hiltViewModel()
+    LaunchedEffect(Unit) {
+        val prefs = context.getSharedPreferences("launcher", android.content.Context.MODE_PRIVATE)
+        if (prefs.getBoolean("classic_set", false)) return@LaunchedEffect
+        val s = remoteVm.settings.first { st -> st.loaded }
+        if (s.presetBase != io.github.petebutty.viewarr.data.settings.ControlPreset.Classic) remoteVm.applyPreset(io.github.petebutty.viewarr.data.settings.ControlPreset.Classic)
+        prefs.edit().putBoolean("classic_set", true).apply()
+    }
+    // Links that arrive while home is showing (a Play next card on the Android home screen, Home Assistant): a title
+    // opens its page; a channel or a command opens Viewarr's screens, which carry it out.
+    val linkTitle by io.github.petebutty.viewarr.data.media.DeepLink.pending.collectAsStateWithLifecycle()
+    val linkChannel by io.github.petebutty.viewarr.data.media.DeepLink.pendingChannel.collectAsStateWithLifecycle()
+    val linkCommand by io.github.petebutty.viewarr.data.media.DeepLink.pendingCommand.collectAsStateWithLifecycle()
+    LaunchedEffect(linkTitle) {
+        val item = linkTitle ?: return@LaunchedEffect
+        io.github.petebutty.viewarr.data.media.DeepLink.pending.value = null
+        val show = item.type == MediaType.Show
+        movies.closeTitlePages(); shows.closeTitlePages()
+        if (io.github.petebutty.viewarr.data.media.DeepLink.takePlay()) (if (show) shows else movies).openAndPlay(item, item.nextSeason, item.nextEpisode)
+        else (if (show) shows else movies).open(item)
+        Launcher.openTitle(if (show) Page.Shows else Page.Movies)
+    }
+    // (Not a search: LauncherVoice opens that over the home screen, so closing it comes back here.)
+    val linkMultiView by io.github.petebutty.viewarr.data.media.DeepLink.pendingMultiView.collectAsStateWithLifecycle()
+    LaunchedEffect(linkChannel, linkCommand, linkMultiView) { if (linkChannel != null || linkMultiView != null || (linkCommand != null && linkCommand?.kind != "search" && linkCommand?.kind != "voice")) Launcher.open(Page.Tv) }
+}
+
+/** The buttons of a film playing over the home screen. */
+@Composable
+private fun HomeFilmButtons(movies: MediaViewModel, shows: MediaViewModel) {
+    val vod = io.github.petebutty.viewarr.ui.media.VodHost
+    // A film made full screen from the Now playing tile plays over the home screen: its buttons (Settings, search, the
+    // guide, Movies / Shows / Recordings) do the launcher's thing here; Viewarr's screens set their own when they're up.
+    // (They pointed at Viewarr's screens that were gone: Settings stopped the film, the rest only shrank it.)
+    androidx.compose.runtime.SideEffect {
+        val pb = io.github.petebutty.viewarr.ui.player.PlayerBridge
+        fun shrink() { vod.behind = false; vod.minimise() }
+        vod.openMenu = {}
+        vod.openSearch = { shrink(); Launcher.openSearch() }
+        vod.afterStop = {}
+        pb.openSettings = { shrink(); Launcher.settingsOpen = true }
+        pb.openGuide = { shrink(); Launcher.open(Page.Tv) }
+        pb.openMenuOnLiveTv = {}
+        pb.openPage = { name ->
+            shrink()
+            when (name) {
+                "Movies" -> { movies.closeTitlePages(); movies.openLibrary(null, MediaType.Movie); movies.jumpTo(null); Launcher.open(Page.Movies) }
+                "Shows" -> { shows.closeTitlePages(); shows.openLibrary(null, MediaType.Show); shows.jumpTo(null); Launcher.open(Page.Shows) }
+                else -> Launcher.open(Page.Recordings)
+            }
+        }
+    }
+}
+
+/** Each tile's picture and the titles its cover is made from ([artTurn]: a different pick each time home comes up). */
+private fun dressTiles(tiles: List<Tile>, all: Map<MediaType, List<MediaRow>>, recent: List<MediaItem>, playNext: List<MediaItem>,
+                       serviceRows: List<Pair<String, List<MediaItem>>>, artTurn: Int) {
+    fun artOf(items: List<MediaItem>?, salt: Int = 0): String? {
+        val pictures = items.orEmpty().mapNotNull { it.backdrop }.distinct().take(16)
+        return if (pictures.isEmpty()) null else pictures[Math.floorMod(artTurn + salt, pictures.size)]
+    }
+    fun firstArt(rows: List<MediaRow>?, salt: Int = 0) = artOf(rows.orEmpty().flatMap { it.items.take(8) }, salt)
+    // (A cover's pictures: a dozen of its titles with artwork, in a different order for each tile and each visit.)
+    fun coverOf(items: List<MediaItem>?, salt: Int) = items.orEmpty().filter { it.backdrop != null }.distinctBy { it.key }.take(40)
+        .shuffled(kotlin.random.Random(artTurn + salt)).take(12)
+    fun coverRows(rows: List<MediaRow>?, salt: Int) = coverOf(rows.orEmpty().flatMap { it.items.take(10) }, salt)
+    tiles.forEach { t ->
+        t.items = when {
+            t.icon == "Movies" -> ({ coverRows(all[MediaType.Movie], 1) })
+            t.icon == "Shows" -> ({ coverRows(all[MediaType.Show], 2) })
+            t.icon == "Library" -> ({ coverOf(recent + playNext, 3) })
+            t.icon == Discover.TRENDING_ENTRY -> ({ coverRows(Discover.pageRows(Discover.TRENDING, all), 4) })
+            t.icon == Discover.NEW_ENTRY -> ({ coverRows(Discover.pageRows(Discover.NEW, all), 5) })
+            t.icon.startsWith("svc:") -> ({ coverOf(serviceRows.firstOrNull { it.first == t.icon.removePrefix("svc:") }?.second, t.icon.hashCode()) })
+            else -> ({ emptyList() })
+        }
+    }
+    tiles.forEach { t ->
+        t.art = when {
+            // (Live TV: its own picture, a wall of screens with a LIVE badge, tools/launcher/livetv_art.py; a
+            // programme on the last channel was a random one.)
+            t.icon == "Tv" -> ({ "file:///android_asset/launcher/live_tv.jpg" })
+            t.icon == "Movies" -> ({ firstArt(all[MediaType.Movie], 1) })
+            t.icon == "Shows" -> ({ firstArt(all[MediaType.Show], 2) })
+            t.icon == "Library" -> ({ artOf(recent, 3) ?: artOf(playNext, 3) })
+            t.icon == Discover.TRENDING_ENTRY -> ({ firstArt(Discover.pageRows(Discover.TRENDING, all), 4) })
+            t.icon == Discover.NEW_ENTRY -> ({ firstArt(Discover.pageRows(Discover.NEW, all), 5) })
+            t.icon.startsWith("svc:") -> ({ artOf(serviceRows.firstOrNull { it.first == t.icon.removePrefix("svc:") }?.second, t.icon.hashCode()) })
+            t.pin != null -> ({ t.pin.members.firstNotNullOfOrNull { LauncherLibrary.facts[it]?.first } })
+            else -> ({ null })
+        }
+    }
+}
+
+/** Where the highlight goes as home comes up, and as a Now playing tile comes and goes. */
+@Composable
+private fun HomeFocusEffects(liveUp: Boolean, rowItems: Map<String, List<String>>, requesters: Map<String, FocusRequester>, firstTile: FocusRequester) {
+    val vod = io.github.petebutty.viewarr.ui.media.VodHost
+    // The remote's Home button: the highlight on the Now playing tile when something is in the corner, else the first
+    // tile. Put there once the window has the remote again: asked for while Android was still bringing Previewarr to
+    // the front, it went to the tile without showing, and the first press only brought it up.
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current
+    val liveNow by androidx.compose.runtime.rememberUpdatedState(liveUp)
+    LaunchedEffect(Launcher.homePresses) {
+        if (Launcher.homePresses == Launcher.homeHandled) return@LaunchedEffect
+        Launcher.homeHandled = Launcher.homePresses
+        androidx.compose.runtime.snapshotFlow { window.isWindowFocused }.first { it }
+        awaitFrame(); awaitFrame()
+        val nowUp = (vod.active && vod.mini) || liveNow
+        if (nowUp || Launcher.lastFocus == null) {
+            runCatching { Launcher.columnState.scrollToItem(0) }
+            Launcher.rowStates["tiles"]?.let { runCatching { it.scrollToItem(0) } }
+            awaitFrame()
+            runCatching { firstTile.requestFocus() }
+        }
+    }
+    LaunchedEffect(Unit) {
+        awaitFrame(); awaitFrame()
+        // (A film in the mini player or a live channel in the corner: its Now playing tile, first; but back from a page
+        // opened from one of the tiles (Music, Recordings…), on that tile again. 2026-11-28: it went to Now playing.)
+        val nowUp = (vod.active && vod.mini) || liveUp
+        val fromTile = Launcher.lastFocus?.startsWith("tiles|") == true
+        // (A tile further along the row isn't laid out yet when home comes back: the row is moved to it first, so
+        // there's a tile to put the highlight on.)
+        if (fromTile) {
+            val i = rowItems["tiles"]?.indexOf(Launcher.lastFocus!!.substringAfter('|')) ?: -1
+            if (i >= 0 && requesters[Launcher.lastFocus!!] == null) {
+                runCatching { Launcher.columnState.scrollToItem(0) }
+                Launcher.rowStates["tiles"]?.let { runCatching { it.scrollToItem(i) } }
+                awaitFrame(); awaitFrame()
+            }
+        }
+        val back = if (nowUp && !fromTile) null else Launcher.lastFocus?.let { requesters[it] }
+        if (back == null && nowUp) { runCatching { Launcher.columnState.scrollToItem(0) }; Launcher.rowStates["tiles"]?.let { runCatching { it.scrollToItem(0) } }; awaitFrame() }
+        if (back == null || runCatching { back.requestFocus() }.isFailure) runCatching { firstTile.requestFocus() }
+    }
+    // The film coming back to the mini player (from full screen) puts the highlight on its Now playing tile; the tile
+    // going (the film closed or ended) moves it to the first tile, rather than leaving nothing highlighted.
+    // (The live channel's Now playing tile as the film's: 2026-11-25, stopping it left nothing highlighted.)
+    var filmWas by remember { mutableStateOf((vod.active && vod.mini) || liveUp) }
+    LaunchedEffect(vod.active, vod.mini, liveUp) {
+        val mini = (vod.active && vod.mini) || liveUp
+        if (mini == filmWas) return@LaunchedEffect
+        filmWas = mini
+        awaitFrame(); awaitFrame()
+        if (mini) { Launcher.rowStates["tiles"]?.let { runCatching { it.scrollToItem(0) } }; awaitFrame(); runCatching { firstTile.requestFocus() } }
+        // (Not while the film is full screen over the home screen: the highlight is the player's then.)
+        else if (!vod.active && (Launcher.lastFocus == "tiles|playing" || Launcher.lastFocus == null)) { Launcher.lastFocus = null; runCatching { firstTile.requestFocus() } }
+    }
+}
+
+/** One row at a time: the row you are on kept at the foot of the screen. */
+@Composable
+private fun OneRowFoot(focusRow: androidx.compose.runtime.State<String>, oneRow: Boolean, rowNames: Array<List<Pair<String, String>>>,
+                       footGap: androidx.compose.ui.unit.Dp, hintHeight: androidx.compose.ui.unit.Dp) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // (Switched on with the highlight on the tiles (or in the Customise panel): the tiles brought to their place at once.)
+    LaunchedEffect(oneRow) { if (focusRow.value == "tiles") runCatching { Launcher.columnState.scrollToItem(0) } }
+    // One row: the row you're on put at the foot, its cards [footGap] above the bottom edge, the hint under them.
+    // Worked out afresh from where the rows are now on each move, so quick presses can't add up.
+    LaunchedEffect(focusRow.value, oneRow) {
+        if (!oneRow) return@LaunchedEffect
+        val key = focusRow.value
+        val st = Launcher.columnState
+        var info = st.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+        if (info == null) {
+            val at = (listOf("tiles") + rowNames[0].map { it.first }).indexOf(key)
+            if (at < 0) return@LaunchedEffect
+            runCatching { st.scrollToItem(at) }; awaitFrame()
+            info = st.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return@LaunchedEffect
+        }
+        // (A row's foot: its cards, the 14 dp under them, then the hint.)
+        val target = st.layoutInfo.viewportEndOffset - with(density) { (footGap - 14.dp - hintHeight).toPx() }
+        val by = info.offset + info.size - target
+        if (kotlin.math.abs(by) < 1f) return@LaunchedEffect
+        runCatching {
+            if (io.github.petebutty.viewarr.ui.common.ListScroll.instant) st.scrollBy(by)
+            else st.animateScrollBy(by, androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
         }
     }
 }
@@ -1049,13 +1127,15 @@ private fun TopCorner(modifier: Modifier) {
         // (i): a sign-in that stopped working (AccountAlerts), in amber, until it's acknowledged or works again.
         if (io.github.petebutty.viewarr.data.accounts.AccountAlerts.active.isNotEmpty())
             RoundIcon(AppIcons.Info, tint = Color(0xFFFFB300)) { io.github.petebutty.viewarr.data.accounts.AccountAlerts.open = true }
+        // A plugin on this TV has a newer version out: a button in the accent colour, straight to Install plugins.
+        io.github.petebutty.viewarr.ui.settings.PluginUpdateButton { tint, open -> RoundIcon(AppIcons.Download, tint = tint, onClick = open) }
         // (The box's own Android settings, as a launcher has: Wi-Fi, display, sound, apps. Only with Previewarr as the
         // launcher (Home button service on): used as an app, the home screen is as it was. Looked at again on coming back.)
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val asLauncher = remember(Launcher.home, Launcher.settingsOpen) { Launcher.isHome(ctx) }
         // (Quick settings, 2026-12-11: the box's settings people go to most, and All settings. Shown always.)
         @Suppress("UNUSED_VARIABLE") val unused = asLauncher
-        RoundIcon(AppIcons.Tune) { QuickSettings.open = true }
+        RoundIcon(AppIcons.Tune, modifier = Modifier.focusRequester(QuickSettings.button)) { QuickSettings.toggle() }
         // (The weather beside the clock: Customise home screen → Temperature by the clock.)
         val w = HomeLook.now
         // (The temperature and clock on a dark pill of their own, readable on any wallpaper.)
@@ -1076,11 +1156,11 @@ private fun TopCorner(modifier: Modifier) {
 }
 
 @Composable
-private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color? = null, onClick: () -> Unit) {
+private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
     // (A dark round behind each, as behind the clock: a faint white one was lost on bright wallpapers. 2026-12-09.)
     // (Highlighted: filled white with a dark icon, and a little bigger: the glow alone was lost on bright wallpapers.)
     var lit by remember { mutableStateOf(false) }
-    FocusCard(onClick = onClick, modifier = Modifier.size(36.dp).onFocusChanged { lit = it.isFocused }, shape = RoundedCornerShape(50),
+    FocusCard(onClick = onClick, modifier = modifier.size(36.dp).onFocusChanged { lit = it.isFocused }, shape = RoundedCornerShape(50),
         containerColor = Color.Black.copy(alpha = 0.45f), focusedContainerColor = Color.White, focusedScale = 1.18f, smoothScale = true) {
         androidx.compose.material3.Icon(icon, null, tint = if (lit) Color.Black else tint ?: AppColors.TextPrimary, modifier = Modifier.align(Alignment.Center).size(18.dp))
     }

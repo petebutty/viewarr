@@ -356,6 +356,10 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
                         else if (io.github.petebutty.viewarr.ui.launcher.LauncherLibrary.open) io.github.petebutty.viewarr.ui.launcher.LauncherLibraryPages()
                         // (The Home page: Home Assistant's rooms, lights, scenes and vacuum. HaHomePage.)
                         else if (io.github.petebutty.viewarr.ui.homeassistant.HaHomeScreen.open) io.github.petebutty.viewarr.ui.homeassistant.HaHomePage()
+                        // (The YouTube page, with Viewarr Tube on the box: YouTubePage.)
+                        else if (io.github.petebutty.viewarr.ui.youtube.YouTubePage.open) io.github.petebutty.viewarr.ui.youtube.YouTubePageScreen()
+                        // (A plugin's page, from its home screen tile: PluginPage.)
+                        else if (io.github.petebutty.viewarr.ui.plugins.PluginPage.open != null) io.github.petebutty.viewarr.ui.plugins.PluginPage.open?.let { io.github.petebutty.viewarr.ui.plugins.PluginPageScreen(it) }
                         // (A phone or tablet: its own screens, made for fingers. ui/mobile.)
                         else if (io.github.petebutty.viewarr.ui.mobile.Mobile.on) io.github.petebutty.viewarr.ui.mobile.MobileRoot(s.session, systemDensity, vm::signOut)
                         else io.github.petebutty.viewarr.ui.launcher.LauncherHome()

@@ -64,16 +64,6 @@ internal object HomeTiles {
         if (percent == 100) sizes.remove(group(key)) else sizes[group(key)] = percent
         prefs(c).edit().putString("row_sizes", sizes.entries.joinToString("\n") { "${it.key}\t${it.value}" }).apply()
     }
-    /** Every size back to 100%. */
-    fun resetSizes(c: Context) { readSizes(c); sizes.clear(); prefs(c).edit().remove("row_sizes").apply() }
-
-    /** The rows the home screen had last: key and name, in its order (for Settings, which can't work them out). */
-    fun knownRows(c: Context): List<Pair<String, String>> =
-        prefs(c).getString("known_rows", "").orEmpty().split('\n').mapNotNull { l -> l.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] } }
-    fun rememberRows(c: Context, rows: List<Pair<String, String>>) {
-        val text = rows.joinToString("\n") { "${it.first}\t${it.second.replace('\t', ' ').replace('\n', ' ')}" }
-        if (prefs(c).getString("known_rows", "") != text) prefs(c).edit().putString("known_rows", text).apply()
-    }
 
     /** A library (or several merged into one) pinned to the home screen's tiles from the Library page. */
     class Pin(val key: String, val name: String, val type: io.github.petebutty.viewarr.data.media.MediaType, val sources: String, val members: List<String>) {

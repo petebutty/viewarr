@@ -168,12 +168,6 @@ private class Choice(override val label: String, val value: Any) : RemoteChoice 
     override fun hashCode() = value.hashCode()
 }
 
-private val MainColourNames = listOf("Charcoal (Viewarr)", "Classic blue", "Graphite", "Deep teal", "Plum", "Oxblood", "Forest", "Slate", "Aubergine", "OLED black", "Ocean blue", "Sky blue")
-private val HighlightNames = listOf("Cyan", "Pink", "Sky blue", "Blue", "Teal", "Lilac", "Orange", "Green", "Amber", "Rose", "Bright cyan")
-
-// Previewarr's own guide colours: the first ones in LiveColours' lists (Viewarr's were added after them).
-private const val LIVE_OWN_BACKGROUNDS = 14
-private const val LIVE_OWN_ACCENTS = 14
 // Previewarr's colours whose names Viewarr's lists already use for a different shade.
 private val ExtraNames = mapOf("Charcoal" to "Soft charcoal", "Slate" to "Night slate", "Forest" to "Pine", "Plum" to "Dark plum",
     "Teal" to "Dark teal", "Rose" to "Dusk rose", "Sky blue" to "Light sky blue")
@@ -191,8 +185,6 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
     val transparencies = (0..100 step 10).map { Choice("$it%", it) }
     val currentT = ((palette.transparency * 100).roundToInt() / 10 * 10).coerceIn(0, 100)
     val currentG = ((palette.guideTransparency * 100).roundToInt() / 10 * 10).coerceIn(0, 100)
-    val wallModes = WallpaperModes.map { (v, n) -> Choice(n, v) }
-    val wallStyles = WallpaperStyles.mapIndexed { i, w -> Choice(w.name, i) }
     val dims = (30..90 step 10).map { Choice("$it%", it) }
     // Low-memory mode: its settings stay listed, locked, with how to get them back.
     val lowLock = if (palette.lowMemory) Locks.LOW_MEMORY else null
@@ -419,7 +411,6 @@ fun appearanceCategories(vm: AppearanceViewModel = hiltViewModel(), opts: UiOpts
             "Main menu", "What's listed in the menu on the left. Live TV and Settings are always there; streaming services appear once your addons' rows have loaded.",
             listOf(
                 optItem(opts, "List headings", "A heading at the top of each list in the menu (\"LIVE TV · CHANNEL GROUPS\", \"MOVIES\", \"SETTINGS\"…), or the path to it (\"Live TV › Channel groups\"), so the guide's channel groups are never mistaken for your libraries.", UiOpts.MENU_HEADINGS),
-                optItem(opts, "Source in the Live TV heading", "With more than one Live TV source: its name in the heading (\"LIVE TV · DISPATCHARR\").", UiOpts.MENU_HEAD_SOURCE),
                 optItem(opts, "TV mark on channel groups", "A small 📺 before each channel group's name.", UiOpts.MENU_GROUP_ICON),
                 optItem(opts, "Colour edge", "A thin bar down the edge of each list in your highlight colour.", UiOpts.MENU_EDGE),
                 menuTintItem(opts, "Colour tint", "The menu's glass tinted: faintly in each section's colour, or in one colour of your own for every list.", "Each section's colour"),
@@ -449,7 +440,7 @@ private val AppearanceOpts = UiOpts.run {
         CHANNEL_LOGOS, GUIDE_ROWS, GUIDE_EPISODE, CHLIST_WIDTH, CHLIST_PROGRESS, CHLIST_PROGRESS_COLOUR, GUIDE_SPAN, CATCHUP_ICONS, GUIDE_SHADE, GUIDE_ART, GUIDE_ART_PLACE, WALL_SHADE, GUIDE_NEXT, GUIDE_EPISODE_BADGE, GUIDE_CATCHUP_BADGE, TITLE_BG, GUIDE_WALL, // TV guide
         INFOBAR_STYLE, INFOBAR_CORNERS, INFOBAR_SIZE, INFOBAR_CLOCK, INFOBAR_WIDTH, CARD_SIZE,
         BANNER_NUMBER, BANNER_EPISODE, BANNER_BADGES, BANNER_SOURCE, BANNER_FPS, CONTROLS_SIZE, // Info bar & controls
-        MENU_HEADINGS, MENU_HEAD_SOURCE, MENU_EDGE, MENU_TINT, MENU_HINTS, MENU_GROUP_ICON, MENU_LIVE_MARK, MENU_HIDDEN, BUTTON_HINTS, // Menu
+        MENU_HEADINGS, MENU_EDGE, MENU_TINT, MENU_HINTS, MENU_GROUP_ICON, MENU_LIVE_MARK, MENU_HIDDEN, BUTTON_HINTS, // Menu
         NEWS_INFOBAR, NEWS_GUIDE, NEWS_PAGES, NEWS_SPEED, // News ticker
         HERO_STYLE, ROW_POSTERS, LIBRARY_POSTERS, ROW_CARDS, BADGE_SOURCE, BADGE_PROGRESS, POSTER_DIM, POSTER_ZOOM, HIGHLIGHT_ZOOM, HIGHLIGHT_GLOW, AGE_RATING, // Browsing style, Posters, Title pages
         MUSIC_ART, MUSIC_VIS, MUSIC_SAVER, MUSIC_LYRICS, LIST_SCROLL, // Music, Motion

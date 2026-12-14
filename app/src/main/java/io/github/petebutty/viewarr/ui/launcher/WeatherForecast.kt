@@ -60,7 +60,7 @@ internal fun WeatherForecast() {
                 FocusCard(onClick = {}, modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).size(64.dp, 96.dp),
                     shape = RoundedCornerShape(10.dp), containerColor = Color.White.copy(alpha = 0.06f)) {
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(if (i == 0) "Now" else h.time.take(5), fontSize = 12.sp, color = AppColors.TextSecondary)
+                        Text(if (i == 0) "Now" else hourText(h.time), fontSize = 12.sp, color = AppColors.TextSecondary)
                         Text(HomeLook.glyph(h.code, h.day), fontSize = 20.sp)
                         Text("${h.temp}°", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary)
                         Text(if (h.rain >= 10) "${h.rain}%" else " ", fontSize = 11.sp, color = Color(0xFF8EC5FF))
@@ -80,9 +80,14 @@ internal fun WeatherForecast() {
                     Text(if (d.rain >= 10) "💧 ${d.rain}%" else "", fontSize = 13.sp, color = Color(0xFF8EC5FF), modifier = Modifier.width(80.dp))
                     Text("${d.high}°", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, modifier = Modifier.width(48.dp))
                     Text("${d.low}°", fontSize = 15.sp, color = AppColors.TextSecondary, modifier = Modifier.width(48.dp))
-                    if (i == 0) Text("☀ ${d.sunrise.take(5)}  ☾ ${d.sunset.take(5)}", fontSize = 12.sp, color = AppColors.TextSecondary)
+                    if (i == 0) Text("☀ ${hourText(d.sunrise)}  ☾ ${hourText(d.sunset)}", fontSize = 12.sp, color = AppColors.TextSecondary)
                 }
             }
         }
     }
 }
+
+/** An hour of the forecast ("19:00" from Open-Meteo) in the viewer's time format: 19:00 or 7:00 pm (Dates). */
+// (2026-12-13, reported on Discord: the forecast always showed 24-hour times.)
+private fun hourText(raw: String): String =
+    runCatching { io.github.petebutty.viewarr.ui.theme.Dates.time(java.time.LocalTime.parse(raw.take(5))) }.getOrDefault(raw.take(5))

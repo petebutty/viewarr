@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Radio plugin: no screens and no icon. Previewarr shows and plays everything itself. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application
+        android:label="Viewarr Radio"
+        android:allowBackup="false">
+        <!-- Exported, but RadioProvider only answers apps signed with the same key as this one. -->
+        <provider
+            android:name=".RadioProvider"
+            android:authorities="io.github.petebutty.viewarr.radio"
+            android:exported="true" />
+    </application>
+</manifest>

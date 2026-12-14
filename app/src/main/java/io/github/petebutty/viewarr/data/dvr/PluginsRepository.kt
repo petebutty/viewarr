@@ -66,7 +66,11 @@ data class StorePlugin(
     val installedVersion: String?,
 )
 
-class PluginResult(val ok: Boolean, val message: String)
+/**
+ * [needs]: Dispatcharr wants its permissions question answered first (switching a plugin on, or an update that asks for
+ * more): each permission's id and what it says about it. The same call sent again with those ids allowed goes through.
+ */
+class PluginResult(val ok: Boolean, val message: String, val needs: List<Pair<String, String>> = emptyList())
 
 @Singleton
 class PluginsRepository @Inject constructor(private val http: HttpJson, private val sessions: SessionStore) {
@@ -142,7 +146,10 @@ class PluginsRepository @Inject constructor(private val http: HttpJson, private 
         }
     }
 
-    suspend fun setEnabled(key: String, on: Boolean): PluginResult = post("plugins/$key/enabled/", buildJsonObject { put("enabled", on) })
+    suspend fun setEnabled(key: String, on: Boolean, allow: List<String> = emptyList()): PluginResult = post("plugins/$key/enabled/", buildJsonObject {
+        put("enabled", on)
+        if (allow.isNotEmpty()) put("acknowledge_capabilities", kotlinx.serialization.json.JsonArray(allow.map { JsonPrimitive(it) }))
+    })
 
     /** Runs a plugin action; [params] go with it (e.g. the Viewarr plugin's undo_change takes {"id": …}). */
     suspend fun run(key: String, action: String, params: JsonObject = JsonObject(emptyMap())): PluginResult {
@@ -185,7 +192,9 @@ class PluginsRepository @Inject constructor(private val http: HttpJson, private 
         return post("plugins/${p.key}/settings/", buildJsonObject { put("settings", JsonObject(fresh + (id to value))) })
     }
 
-    suspend fun install(p: StorePlugin): PluginResult = post("repos/install/", buildJsonObject {
+    /** (The long wait: the server downloads the plugin and loads it before it answers.) */
+    suspend fun install(p: StorePlugin, allow: List<String> = emptyList()): PluginResult = post("repos/install/", slow = true, body = buildJsonObject {
+        if (allow.isNotEmpty()) put("acknowledge_capabilities", kotlinx.serialization.json.JsonArray(allow.map { JsonPrimitive(it) }))
         put("repo_id", p.repoId)
         put("slug", p.slug)
         put("version", p.version)
@@ -195,11 +204,20 @@ class PluginsRepository @Inject constructor(private val http: HttpJson, private 
         p.maxVersion?.let { put("max_dispatcharr_version", it) }
     })
 
-    private suspend fun post(path: String, body: JsonObject): PluginResult {
+    private suspend fun post(path: String, body: JsonObject, slow: Boolean = false): PluginResult {
         val s = session() ?: return PluginResult(false, "Not signed in to Dispatcharr.")
-        val r = runCatching { http.post(url(s, path), body, h(s)) }.getOrNull() ?: return PluginResult(false, "No answer from Dispatcharr.")
-        return if (r.code in 200..299 && r.body.child("success")?.let { (it as? JsonPrimitive)?.booleanOrNull } != false) PluginResult(true, "Done.")
-        else PluginResult(false, r.body.str("error") ?: "Failed (${r.code}).")
+        val r = runCatching { http.post(url(s, path), body, h(s), slow = slow) }.getOrNull()
+            ?: return PluginResult(false, if (slow) "No answer from Dispatcharr yet: it may still be working. Look again in a minute." else "No answer from Dispatcharr.")
+        if (r.code in 200..299 && r.body.child("success")?.let { (it as? JsonPrimitive)?.booleanOrNull } != false) return PluginResult(true, "Done.")
+        // Its permissions question (409): what the plugin may do, to be allowed before it's switched on or updated.
+        if (r.body.str("error_code") == "capability_confirmation_required") {
+            val needs = r.body.array("capabilities").mapNotNull { c ->
+                val id = c.str("id") ?: return@mapNotNull null
+                id to listOfNotNull(c.str("label"), c.str("description")?.takeIf { it.isNotBlank() }).joinToString(": ").ifEmpty { id }
+            }
+            if (needs.isNotEmpty()) return PluginResult(false, "This needs your say-so first.", needs)
+        }
+        return PluginResult(false, r.body.str("error") ?: "Failed (${r.code}).")
     }
 
     private fun JsonElement?.bool(k: String) = (this.child(k) as? JsonPrimitive)?.booleanOrNull == true

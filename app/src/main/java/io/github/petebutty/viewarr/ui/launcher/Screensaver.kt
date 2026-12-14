@@ -50,6 +50,9 @@ object Screensaver {
     /** Any button: the idle time starts again; true if it ended the screensaver (the press does nothing else). */
     fun poke(): Boolean { lastKey = System.currentTimeMillis(); if (showing) { showing = false; return true }; return false }
 
+    /** Started by hand (Quick settings); false with no pictures to show yet. */
+    fun start(c: Context): Boolean { if (pictures.isEmpty()) return false; saveWeather(c); showing = true; return true }
+
     fun minutes(c: Context) = prefs(c).getInt("saver_minutes", 0)
     fun setMinutes(c: Context, m: Int) { prefs(c).edit().putInt("saver_minutes", m).apply(); lastKey = System.currentTimeMillis() }
 

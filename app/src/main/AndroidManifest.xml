@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- In-app updates (Settings → Updates): hands the downloaded APK to Android's installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Settings → Plugins → Remove: taking a plugin off the TV again (Android asks first). -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -24,6 +26,10 @@
         <intent>
             <action android:name="android.intent.action.SEARCH" />
         </intent>
+        <!-- Viewarr Tube, the add-on that talks to YouTube (YouTubeEngine). -->
+        <package android:name="io.github.petebutty.viewarr.tube" />
+        <!-- The plugins that add a tile and a page (SlotPlugins). -->
+        <package android:name="io.github.petebutty.viewarr.radio" />
         <package android:name="org.smarttube.stable" />
         <package android:name="org.smarttube.beta" />
         <package android:name="com.teamsmart.videomanager.tv" />

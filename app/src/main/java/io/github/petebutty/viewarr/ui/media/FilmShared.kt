@@ -59,11 +59,11 @@ class FilmWiring(val buttons: List<PlayerButton>, val keys: VodKeys, val hooks: 
 @Composable
 fun rememberFilmWiring(
     remote: VodRemote, panels: FilmPanels, menu: PlayerMenu, scrub: Scrubber, skip: IntroSkip, seekMs: Long,
-    switchPlayer: (() -> Unit)?, onClose: () -> Unit, showOsd: () -> Unit, backStep: () -> Unit,
+    switchPlayer: (() -> Unit)?, onClose: () -> Unit, showOsd: () -> Unit, backStep: () -> Unit, youTube: Boolean = false,
 ): FilmWiring {
     val barAppearance: AppearanceViewModel = androidx.hilt.navigation.compose.hiltViewModel()
     val barOpts: UiOptsViewModel = androidx.hilt.navigation.compose.hiltViewModel()
-    val buttons = filmButtons(menu, canSwitch = switchPlayer != null)
+    val buttons = filmButtons(menu, canSwitch = switchPlayer != null, youTube = youTube)
     val keys = remember { VodKeys(scrub, menu) }
     DisposableEffect(Unit) { onDispose { if (VodHost.remote != null) VodHost.remote = null } }
     SideEffect { VodHost.remote = remote }
@@ -161,6 +161,8 @@ fun BoxScope.FilmOverlays(
         stream.title, f.positionMs(), f.durationMs, f.paused, f.buffering, scrub.targetMs, thumbs, Modifier.align(Alignment.BottomCenter), logo = art?.logo,
         from = stream.from,
         bufferedMs = f.bufferedMs(),
+        // A YouTube video's SponsorBlock parts, coloured on the seek bar.
+        marks = if (stream.from == "YouTube") io.github.petebutty.viewarr.data.youtube.YouTubeSkips.run { seekMarks(found[stream.url].orEmpty(), f.durationMs) } else emptyList(),
         // The badges: the film's own picture, frame rate and sound, as the player reads them.
         quality = f.quality,
         buttons = filmOsdButtons(buttons, menu, f.paused, otherPlayer),
