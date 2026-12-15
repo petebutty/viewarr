@@ -98,7 +98,8 @@ fun HaHomePage() {
         delay(700); tick++
         delay(3_000); tick++
     }
-    Box(Modifier.fillMaxSize().background(AppColors.Background)) {
+    // (Music or a radio station in the small bar: hold Back as on the home screen, MusicKeys.)
+    Box(Modifier.fillMaxSize().background(AppColors.Background).then(io.github.petebutty.viewarr.ui.music.MusicKeys.onKeys)) {
         Column(Modifier.fillMaxSize().padding(start = Tokens.Gutter, top = 26.dp)) {
             Text("Home", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary)
             Text("From Home Assistant  ·  OK switches  ·  Hold OK: pin to the top, hide, brightness", fontSize = 13.sp, color = AppColors.TextSecondary,

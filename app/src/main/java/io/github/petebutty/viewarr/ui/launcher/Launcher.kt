@@ -127,6 +127,11 @@ internal object Launcher {
 
     /** The launcher's own Settings page (LauncherSettings), over the home screen. */
     var settingsOpen by mutableStateOf(false)
+    /** Previewarr's home screen itself is what's on show: none of its pages over it, nothing playing full screen. */
+    val homeShowing: Boolean get() = enabled && home && !settingsOpen && !LauncherLibrary.open
+        && !io.github.petebutty.viewarr.ui.homeassistant.HaHomeScreen.open && !io.github.petebutty.viewarr.ui.youtube.YouTubePage.open
+        && io.github.petebutty.viewarr.ui.plugins.PluginPage.open == null && !io.github.petebutty.viewarr.ui.mobile.Mobile.on
+        && !io.github.petebutty.viewarr.ui.media.VodHost.covering
 
     /** Settings asked for from Viewarr's screens (their menu's Settings): home, on the Settings page. */
     fun openSettings() { goHome(); settingsOpen = true }

@@ -60,7 +60,7 @@ import kotlinx.coroutines.launch
  * allowed to change is changed right there: the sleep timer, closing background apps, starting the screensaver, and
  * on a TV its inputs (Source). Choosing a Wi-Fi network, pairing a remote and the resolution are the box's own
  * launcher's alone on Android, so OK on those tiles opens that one Android page (Back comes back).
- * Restart Previewarr closes the app and opens it again.
+ * Restart Previewarr closes the app and opens it again; Restart box opens the box's own power menu, where Restart is.
  * It closes with Back, or when the highlight leaves it (Up to the buttons).
  */
 object QuickSettings {
@@ -258,6 +258,11 @@ object QuickSettings {
         // (Only Previewarr as the launcher may put the box to sleep.)
         if (HomeButtonService.on(c)) small += Qs("sleepnow", AppIcons.Bedtime, "Sleep now") { runCatching { stopPlayback() }; HomeButtonService.sleep() }
         small += Qs("restart", AppIcons.Refresh, "Restart Previewarr") { restartApp(c) }
+        // (Restarting the box is the box's own to do: this opens its power menu, where Restart is. Launcher service on only.)
+        if (HomeButtonService.on(c)) small += Qs("reboot", AppIcons.Power, "Restart box") {
+            open = false
+            if (!HomeButtonService.powerMenu()) toast(c, "This box didn't open its power menu")
+        }
         small += Qs("all", AppIcons.Settings, "All settings") { Launcher.openAndroidSettings(c) }
         // (Two to a row: four across were too narrow for their names.)
         small.chunked(2).forEach { out += it }

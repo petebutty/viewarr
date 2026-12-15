@@ -881,7 +881,7 @@ private fun Hero(
             if (trailers != null) // (Exactly as on home: in the corner picture's place and size, the picture fading away under it, so there's no
             // edge where a smaller trailer met it; it runs down behind the first rows and fades out. 2026-11-25.)
             // (The same size and place as on home: the header is home's banner height here. 2026-11-25.)
-            FadedTrailer(trailerItem, trailerActive, trailers, fadeEnd = 300.dp, onShowing = HeroTrailer::shown)
+            FadedTrailer(trailerItem, trailerActive, trailers, fadeEnd = 300.dp, onShowing = HeroTrailer::shown, buttonsAboveCard = true)
         } else if (besidePreview && !LiveBehind.preview) Box(
             Modifier.align(Alignment.TopEnd).padding(end = Tokens.Gutter, top = if (height < 206.dp) 12.dp else 20.dp).size(width = winH * 16 / 9, height = winH).clip(RoundedCornerShape(8.dp)),
         ) {
@@ -1533,7 +1533,9 @@ internal fun PosterCard(item: MediaItem, modifier: Modifier, onClick: () -> Unit
         // In a grid ([fill]): as wide as its column, always 2:3 (a fixed size was squeezed to the column's width
         // but kept its height, so posters came out too wide).
         // (The panel's keys before anything the row added, e.g. Left opening the menu. UI review, 2026-11-18.)
-        modifier = (if (mine && PosterTrailer.panel) Modifier.onPreviewKeyEvent { e -> PosterTrailer.panelKey(e) } else Modifier).then(modifier).free().then(
+        // (A page's row card says where it is while it has the highlight, for the faded trailer's buttons: TrailerSpot.)
+        modifier = (if (mine && PosterTrailer.panel) Modifier.onPreviewKeyEvent { e -> PosterTrailer.panelKey(e) } else Modifier).then(modifier)
+            .then(with(TrailerSpot) { Modifier.track(row = rowCards) }).free().then(
             if (fill) Modifier.fillMaxWidth()
             else if (inPoster) Modifier.width(width).height(baseW * 1.5f).bringIntoViewRequester(bring)
             else if (wide) Modifier.width(baseW * 16f / 9f * 1.05f)

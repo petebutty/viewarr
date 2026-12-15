@@ -92,6 +92,11 @@ class HomeButtonService : AccessibilityService() {
             if (android.os.Build.VERSION.SDK_INT < 28) return false
             return runCatching { s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) }.getOrDefault(false)
         }
+        /** Opens the box's own power menu (Restart, Power off), where a restart is chosen; false when the service isn't on or the box has none. */
+        fun powerMenu(): Boolean {
+            val s = live ?: return false
+            return runCatching { s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG) }.getOrDefault(false)
+        }
         const val ACTION = "io.github.petebutty.viewarr.HOME_BUTTON"
         /** With [ACTION]: straight to the home screen, not what "App opens on" says. */
         const val HOME_ONLY = "home_only"

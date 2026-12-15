@@ -302,6 +302,9 @@ object HeroTrailer {
         private set
     const val WATCH = 1
     const val FULL = 2
+    /** The highlight is on something by the card that isn't a title (a row's gear, its move control): the keys are
+     *  that thing's, not the buttons', and the buttons aren't drawn. */
+    var offCard by mutableStateOf(false)
 
     /** The preview started or stopped (TrailerPreview's onShowing). */
     // (The highlight stays on the card when a preview starts; Up takes it to the buttons. 2026-12-07: Play was lit as well,
@@ -318,7 +321,7 @@ object HeroTrailer {
      * watching, Drop show…): only a short OK presses a button.
      */
     fun key(e: androidx.compose.ui.input.key.KeyEvent, full: () -> Unit, watch: () -> Unit): Boolean {
-        if (!showing) return false
+        if (!showing || offCard) return false
         val down = e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown
         val up = e.type == androidx.compose.ui.input.key.KeyEventType.KeyUp
         val K = androidx.compose.ui.input.key.Key
@@ -352,7 +355,7 @@ object HeroTrailer {
 /** The window trailer's buttons, Watch and Full screen: the one with the highlight has the fill and the glow. */
 @Composable
 fun TrailerButtons(item: MediaItem?, modifier: Modifier = Modifier) {
-    if (!HeroTrailer.showing || item == null) return
+    if (!HeroTrailer.showing || HeroTrailer.offCard || item == null) return
     // (Named for what they do, 2026-12-02: "Watch" and "Full screen" both read as the trailer.)
     androidx.compose.foundation.layout.Row(modifier, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
         TrailerButton(if (item.type == io.github.petebutty.viewarr.data.media.MediaType.Show) "Play show" else "Play movie",

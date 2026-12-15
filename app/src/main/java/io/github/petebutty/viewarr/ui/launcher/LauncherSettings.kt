@@ -126,7 +126,8 @@ internal fun LauncherSettings(session: Session?, onSignOut: () -> Unit) {
         }
     }
     if (liveUp) LiveCorner(playback, Modifier.offset { androidx.compose.ui.unit.IntOffset(cp.inset.first.roundToPx() + pushNow(), cp.inset.second.roundToPx()) })
-    Box(Modifier.fillMaxSize().then(holdBack).then(if (!miniUp) Modifier else Modifier
+    // (Music or a radio station in the small bar: hold Back as on the home screen, MusicKeys.)
+    Box(Modifier.fillMaxSize().then(io.github.petebutty.viewarr.ui.music.MusicKeys.onKeys).then(holdBack).then(if (!miniUp) Modifier else Modifier
         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()

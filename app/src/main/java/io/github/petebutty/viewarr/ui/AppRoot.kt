@@ -375,7 +375,8 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
                 // (Previewarr Mobile has its own: the bar above its pages and its Now playing page.)
                 if (!io.github.petebutty.viewarr.ui.mobile.Mobile.on) MusicLayer()
                 // Settings → Appearance → Clock.
-                if (!splashShown && AppColors.palette.opt(UiOpts.CLOCK) == 1) Clock(Modifier.align(Alignment.TopEnd))
+                // (Not on Previewarr's home screen, which has a clock of its own by the weather: one clock at a time.)
+                if (!splashShown && AppColors.palette.opt(UiOpts.CLOCK) == 1 && !io.github.petebutty.viewarr.ui.launcher.Launcher.homeShowing) Clock(Modifier.align(Alignment.TopEnd))
                 // Over everything: the "update available" pop-up (and the automatic check on start).
                 // A poster's trailer full screen (OK while it plays in the card).
                 io.github.petebutty.viewarr.ui.media.PosterTrailerHost()

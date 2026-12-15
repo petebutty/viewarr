@@ -1,5 +1,9 @@
 package io.github.petebutty.viewarr.ui.media
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.composed
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -48,7 +52,11 @@ fun BoxScope.FadedTrailer(item: MediaItem?, active: Boolean, trailers: TrailerRe
                           /** The still corner picture fades away while it plays (home); false: it stays (the pages). */
                           hideStill: Boolean = true,
                           /** How far down from the top it starts (the pages: level with the header's text). */
-                          top: Dp = androidx.compose.ui.unit.Dp(0f)) {
+                          top: Dp = androidx.compose.ui.unit.Dp(0f),
+                          /** Its buttons just above the card with the highlight ([TrailerSpot]) instead of at the
+                           *  trailer's foot: for where rows of cards come up over the foot (Previewarr's home with all
+                           *  its rows showing), which hid them. */
+                          buttonsAboveCard: Boolean = false) {
     // (No trailer while a shared look's screenshots are taken: it held up the pages. 2026-12-10.)
     @Suppress("NAME_SHADOWING") val active = active && !io.github.petebutty.viewarr.ui.settings.LookShots.capturing
     var showing by remember { mutableStateOf(false) }
@@ -75,9 +83,47 @@ fun BoxScope.FadedTrailer(item: MediaItem?, active: Boolean, trailers: TrailerRe
         TrailerPreview(item = item, active = active, trailers = trailers, onShowing = { showing = it; onShowing(it) },
             modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.35f; scaleY = 1.35f })
     }
-    // Its Watch and Full screen buttons (HeroTrailer), over the trailer and clear of its faded edges.
-    if (showing && active) Box(Modifier.align(Alignment.TopEnd).padding(top = top)
+    // Its Watch and Full screen buttons (HeroTrailer). Over a row of cards: just above the card with the highlight, at
+    // the right (level with the row's name, at the left), measured from the card itself ([TrailerSpot]), so they're
+    // right whatever size the rows are set to and wherever the row has come to rest. Otherwise (a grid of posters, one
+    // row at a time, nothing measured yet): over the trailer's foot, clear of its faded edges.
+    if (showing && active && buttonsAboveCard && TrailerSpot.has) {
+        var here by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+        val room = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
+        Box(Modifier.align(Alignment.TopEnd).onGloballyPositioned { here = it }) {
+            TrailerButtons(item, Modifier.padding(end = 24.dp).offset {
+                TrailerSpot.moved
+                val cardTop = runCatching {
+                    val h = here?.takeIf { it.isAttached }
+                    val c = TrailerSpot.card?.takeIf { it.isAttached }
+                    if (h != null && c != null) h.localPositionOf(c, androidx.compose.ui.geometry.Offset.Zero).y else null
+                }.getOrNull()
+                // (The card gone this moment, a page closing: off the screen rather than somewhere wrong.)
+                androidx.compose.ui.unit.IntOffset(0, if (cardTop == null) -10000 else (cardTop - room).toInt().coerceAtLeast(0))
+            })
+        }
+    } else if (showing && active) Box(Modifier.align(Alignment.TopEnd).padding(top = top)
         .then(if (fitHeight != null) Modifier.height(fitHeight).aspectRatio(16f / 9f, matchHeightConstraintsFirst = true) else Modifier.fillMaxWidth(0.58f).aspectRatio(16f / 9f))) {
         TrailerButtons(item, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 40.dp))
+    }
+}
+
+/**
+ * Where the card with the highlight is on screen, for the trailer's buttons that sit just above it (a row of cards
+ * under the faded trailer: Previewarr's home screen and its pages). A card says so with [track]; only the highlighted
+ * one is watched, so it costs nothing for the rest.
+ */
+object TrailerSpot {
+    internal var card: androidx.compose.ui.layout.LayoutCoordinates? = null
+    /** A row's card has the highlight (not a grid's poster: there the buttons stay at the trailer's foot). */
+    internal var has by mutableStateOf(false)
+    /** Goes up each time the highlighted card is placed somewhere new (the highlight moved, the rows scrolled). */
+    internal var moved by androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** [row] false: a grid's poster; with the highlight on it, no card is followed (rows above it are in the way). */
+    fun Modifier.track(row: Boolean = true): Modifier = composed {
+        var focused by remember { mutableStateOf(false) }
+        onFocusChanged { focused = it.isFocused; if (it.isFocused && !row) { card = null; has = false } }
+            .then(if (focused && row) Modifier.onGloballyPositioned { card = it; has = true; moved++ } else Modifier)
     }
 }

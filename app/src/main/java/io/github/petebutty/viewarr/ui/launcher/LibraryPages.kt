@@ -176,7 +176,8 @@ internal fun LauncherLibraryPages() {
     val cornerUp = liveUp || (VodHost.active && VodHost.mini)
     // (Back on these pages, e.g. from a title Surprise me picked: that's over.)
     LaunchedEffect(Unit) { LauncherLibrary.surprise = null }
-    Box(Modifier.fillMaxSize().appBackground(titleArt = false)) {
+    // (Music or a radio station in the small bar: hold Back as on the home screen, MusicKeys.)
+    Box(Modifier.fillMaxSize().appBackground(titleArt = false).then(io.github.petebutty.viewarr.ui.music.MusicKeys.onKeys)) {
         val cur = LauncherLibrary.current
         val shelf = LauncherLibrary.shelf
         val context = androidx.compose.ui.platform.LocalContext.current

@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.focus.FocusRequester
@@ -385,7 +386,9 @@ internal fun LauncherHome() {
             rotState = rotState.takeIf { AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.HOME_WALL_INFO) == 0 }, onOpen = openTitle)
         TopCorner(Modifier.align(Alignment.TopEnd))
         // Quick settings (the sliders button): a widget of live tiles under it.
-        QuickSettings.Widget(Modifier.align(Alignment.TopEnd))
+        // (Over everything drawn after it here: with the tiles high on the screen, as when Home shows several rows,
+        // they were drawn on top of it.)
+        QuickSettings.Widget(Modifier.align(Alignment.TopEnd).zIndex(10f))
         // (Its sleep timer stops whatever's playing.)
         androidx.compose.runtime.SideEffect { QuickSettings.stopPlayback = { if (io.github.petebutty.viewarr.ui.media.VodHost.active) io.github.petebutty.viewarr.ui.media.VodHost.close(); playback.stop() } }
         // (A photo as the wallpaper, on the tiles: its name and who took it, small at the foot. WallSources.)
@@ -646,7 +649,8 @@ internal fun LauncherHome() {
                             // (A card from an app's channel: OK opens it in that app; it isn't a film or show of ours to feature.)
                             val fromApp = item.origin == AppChannels.ORIGIN
                             TitleCard(item, key, if (item.type == MediaType.Show) shows else movies, m.focusRequester(requesters.getOrPut(fk) { FocusRequester() })
-                                .onFocusChanged { if (it.isFocused) { featuredState.value = if (fromApp) null else item; featuredTileState.value = null; Launcher.lastFocus = fk } },
+                                .onFocusChanged { if (it.isFocused) { featuredState.value = if (fromApp) null else item; featuredTileState.value = null; Launcher.lastFocus = fk } }
+                                .then(with(io.github.petebutty.viewarr.ui.media.TrailerSpot) { Modifier.track() }),
                                 onLongClick = if (fromApp) null else ({ cardMenu = item to (key == "next") })) {
                                 if (fromApp) { AppChannels.open(context, item); return@TitleCard }
                                 // (The title opened first, on the view model Viewarr's screens use, so its page is what
@@ -1040,7 +1044,11 @@ private fun HomeTrailer(itemState: androidx.compose.runtime.State<MediaItem?>, a
     val item = itemState.value
     // (In the corner picture's place, the still fading away under it; down to the tiles: FadedTrailer.)
     Box(Modifier.fillMaxWidth()) {
-        FadedTrailer(item, active = item != null && allowed, trailers = vm.trailers, fadeEnd = 300.dp, onShowing = io.github.petebutty.viewarr.ui.media.HeroTrailer::shown)
+        // (All rows showing: the row you're on covers the trailer's foot, so its buttons sit just above the card with the
+        // highlight, level with the row's name (which is at the left; the buttons at the right), measured from the card
+        // itself. One row at a time: the rows are at the screen's foot, and the buttons at the trailer's.)
+        FadedTrailer(item, active = item != null && allowed, trailers = vm.trailers, fadeEnd = 300.dp, onShowing = io.github.petebutty.viewarr.ui.media.HeroTrailer::shown,
+            buttonsAboveCard = !HomeLook.oneRow)
     }
 }
 
@@ -1260,6 +1268,10 @@ private enum class RowControl { Move, Gear }
 @Composable
 private fun RowControlCard(c: RowControl, row: String, modifier: Modifier, onGear: () -> Unit, onMove: (Int) -> Unit) {
     val w = cardWidth(row)
+    // (On a control with a trailer still playing: Up / Down move the row, they don't go to the trailer's buttons.)
+    var lit by remember { mutableStateOf(false) }
+    @Suppress("NAME_SHADOWING") val modifier = modifier.onFocusChanged { io.github.petebutty.viewarr.ui.media.HeroTrailer.offCard = it.isFocused; lit = it.isFocused }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (lit) io.github.petebutty.viewarr.ui.media.HeroTrailer.offCard = false } }
     Box(Modifier.width(72.dp).height(w * 9f / 16f), contentAlignment = Alignment.Center) {
         if (c == RowControl.Gear) io.github.petebutty.viewarr.ui.common.RoundIconButton(AppIcons.Settings, "Options", onGear, modifier, width = 46.dp, columnWidth = 72.dp)
         else io.github.petebutty.viewarr.ui.common.RoundIconButton(null, "▲ ▼ move", {}, modifier.onPreviewKeyEvent { e ->

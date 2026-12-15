@@ -168,7 +168,8 @@ fun YouTubePageScreen() {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(AppColors.Background)) {
+    // (Music or a radio station in the small bar: hold Back as on the home screen, MusicKeys.)
+    Box(Modifier.fillMaxSize().background(AppColors.Background).then(io.github.petebutty.viewarr.ui.music.MusicKeys.onKeys)) {
         // A film playing small in the corner (top left, theme/CornerPicture.kt) would sit over the first cards: like the
         // library pages (LibraryPages.PageHead), the heading moves beside it, on two lines as it's too long for one there,
         // and the rows start under it.

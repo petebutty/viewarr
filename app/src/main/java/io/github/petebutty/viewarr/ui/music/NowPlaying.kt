@@ -84,6 +84,8 @@ import io.github.petebutty.viewarr.ui.theme.UiOpts
  * the press was used.
  */
 object MusicKeys {
+    /** For a page's outermost box: [handle] before the page's own keys. */
+    val onKeys: Modifier = Modifier.onPreviewKeyEvent { handle(it) }
     fun handle(e: androidx.compose.ui.input.key.KeyEvent): Boolean {
         val m = MusicPlayer
         // The rest of the held Back that opened Now Playing.
