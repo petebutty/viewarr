@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -35,7 +36,13 @@ object AlertBanner {
     var text by mutableStateOf<String?>(null)
         private set
     private var seq by mutableStateOf(0)
-    fun show(t: String) { text = t; seq++ }
+    /** A picture in place of the bell (a drawable: the service the alert is from, e.g. Seerr's icon); null: the bell. */
+    private var icon by mutableStateOf<Int?>(null)
+    /** The mark before the words when there's no picture: the bell, or the alert's own (a ball for a score alert). */
+    private var mark by mutableStateOf(BELL)
+    const val BELL = "🔔"
+    const val BALL = "⚽"
+    fun show(t: String, icon: Int? = null, mark: String = BELL) { text = t; this.icon = icon; this.mark = mark; seq++ }
 
     @Composable
     fun Host() {
@@ -48,13 +55,19 @@ object AlertBanner {
                 visible = current != null,
                 enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut(),
             ) {
-                Text(
-                    "🔔  " + (current ?: ""), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 18.dp).widthIn(max = 720.dp)
+                val pic = icon
+                androidx.compose.foundation.layout.Row(
+                    Modifier.padding(top = 18.dp).widthIn(max = 720.dp)
                         .background(AppColors.Accent.copy(alpha = 0.92f), RoundedCornerShape(22.dp))
                         .padding(horizontal = 22.dp, vertical = 10.dp),
-                )
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                ) {
+                    if (pic != null) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(pic), null, Modifier.size(22.dp))
+                    Text(
+                        (if (pic == null) "$mark  " else "") + (current ?: ""), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

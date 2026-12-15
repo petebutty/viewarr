@@ -268,7 +268,7 @@ object QuickSettings {
         small.chunked(2).forEach { out += it }
         return out
     }
-    private val SMALL = setOf("saver", "sleepnow", "restart", "all")
+    private val SMALL = setOf("saver", "sleepnow", "restart", "reboot", "all")
 
     /** Previewarr closed and opened again: for when something's stuck. Whatever's playing is stopped first and given a
      *  moment, so its decoder is let go properly. */
@@ -388,7 +388,7 @@ object QuickSettings {
         var lit by remember { mutableStateOf(false) }
         val ink = if (lit) Color.Black else AppColors.TextPrimary
         FocusCard(onClick = t.onClick, modifier = modifier.height(36.dp).onFocusChanged { lit = it.isFocused }, shape = RoundedCornerShape(50),
-            containerColor = Color.White.copy(alpha = 0.10f), focusedContainerColor = Color.White, focusedScale = 1.04f, smoothScale = true) {
+            containerColor = AppColors.Panel, focusedContainerColor = Color.White, focusedScale = 1.04f, smoothScale = true) {
             Row(Modifier.align(Alignment.Center).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 androidx.compose.material3.Icon(t.icon, null, tint = ink, modifier = Modifier.size(14.dp))
                 Text(t.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)

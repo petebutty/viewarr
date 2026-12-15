@@ -1,5 +1,58 @@
 # Viewarr changelog (built by tools/changelog.py from the GitHub releases; don't edit by hand)
 
+## 0.33.1 · 15 Dec 2026
+
+Previewarr 0.33.1: a Requests page for Seerr, Radarr and Sonarr, more Discover lists, and fixes for "no source" and blank Continue watching cards.
+
+### Previewarr
+- **Requests** tile and page, once Seerr is set up: everything that's been requested as a list to manage. Each line shows where it stands (downloading with progress and time left, waiting for a release, waiting for approval, available), who asked and when. Filter on the left; OK on a line to approve, decline, cancel or open the title
+- **Radarr and Sonarr** (Settings → Sign-ins, for the server's owner; address and API key): the Requests page also lists every download as they have it, including ones nobody requested, says what's stuck and why, and adds **Search again**, **Remove download** and **Remove and find another release**. New in this version
+- **Seerr sign-in with a user name and password**, as well as the API key: requests are then made as that person
+- **Request notifications** (Settings → notifications, all off until switched on): ready to watch, started downloading, waiting for approval
+- **Discover Movies / Discover Shows: Lists**: more rows, each on or off: Trakt's charts, a row for any genre, curated Trakt and MDBList lists, and any public list you add. Rows can be moved or hidden
+- **"No source" on a title your Plex has**: a title your server spells differently from Trakt and TMDB ("PLUR1BUS" for Pluribus) is now found, by a looser search checked on its IDs and then by its Plex ID. A server that doesn't answer is asked once more straight away, and a miss is forgotten after a minute instead of ten
+- **Blank Continue watching cards after a restart**: if your server wasn't reachable yet, the row now tries again (after 5, 15, 30 and 60 seconds) instead of staying empty, and cards whose picture failed load it again
+- A film that isn't out yet and isn't on your servers says when it's out, instead of a Play button that can only fail
+- "Libraries open as: Grid" opens a library straight on its grid
+- Sports notifications show the sport's own symbol; request notifications show Seerr's
+- Right on the last home screen tile no longer jumps to the buttons at the top
+- Quick settings: the small buttons are all the same size and no longer see-through
+
+Download progress on the Requests page needs **Enable Scan** switched on for Radarr and Sonarr in Seerr's settings, or Radarr and Sonarr connected in Previewarr.
+
+Viewarr is not part of this release.
+
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+
+## 0.33.0 · 15 Dec 2026
+
+### Previewarr
+Previewarr 0.33.0: plugins, native YouTube, and a much smaller app (55 MB → 11 MB).
+
+### Previewarr
+- **Plugins** (Settings → System → Plugins → Install plugins): extra players and features are now separate small apps you add only if you want them. Previewarr installs and updates them for you; hold OK on an installed one to remove it
+- **mpv is now a plugin**: if you use mpv as your player, install **Viewarr mpv** from Settings → System → Plugins → Install plugins after updating. Until you do, the built-in player is used
+- **Native YouTube** with the **Viewarr Tube** plugin: sign in, subscriptions, sponsor skipping and a resolution choice. Off until you install it
+- **Internet radio** with the **Viewarr Radio** plugin (13 KB): a Radio tile with stations from around the world by country and genre, a search, and your favourites. Stations play like music and carry on while you browse; hold Back stops one
+- **Plugin updates** show on the home screen: a banner, and a download button by the clock that opens Install plugins directly
+- **Quick settings** is now one card in the corner under the sliders button: Source (on TVs), Network, Remotes & devices, Display, Storage, a sleep timer, free memory, Screensaver, Sleep now, Restart box and All settings
+- **All apps** tile, with uninstall
+- **As your launcher, Previewarr always comes back**: at boot, after an update, and when the box's own launcher comes to the front. If it stops being your launcher, the (i) button says so
+- **Recently added** is newest first across all your libraries
+- A Trakt next episode stays out of Continue watching until it has aired
+- **Dispatcharr server plugins**: a plugin that asks for permissions now shows what it asks for and waits for your Allow (these used to fail to install or update), and long installs are waited for
+- The channel groups heading in the menu no longer gets cut off
+- Customise: one fade setting replaces Panel transparency; "Jump to highlight" removed
+- With music or radio playing, hold Back works the same on every page: a radio station stops, your own music opens Now Playing
+- The trailer's Play and Trailer fullscreen buttons now sit just above the highlighted card, on the home screen and on the pages; with all rows showing they were hidden behind the cards
+- On a row's move arrows, Up and Down move the row even while a trailer plays
+- With Settings → Appearance → Clock on, the home screen shows one clock, not two
+- Unused code removed
+
+Viewarr is not part of this release.
+
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+
 ## 0.32.1 · 11 Dec 2026
 
 Viewarr 0.32.1 and Previewarr 0.32.1: live TV carries on through stream breaks, a warning when a sign-in stops working, and app channels, folders, a screensaver and a safety lock for Previewarr.

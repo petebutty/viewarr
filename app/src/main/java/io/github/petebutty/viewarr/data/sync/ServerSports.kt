@@ -81,7 +81,7 @@ class ServerSports @Inject constructor(
             if (!io.github.petebutty.viewarr.data.sports.ScoreAlerts.kindOn(e.text("kind"))) continue
             val text = e.text("text") ?: continue
             Log.i(TAG, "alert: $text")
-            showAlert(text)
+            showAlert(text, e.text("lp"))
         }
         alertsPrimed = true
         // The scores as they stand, for the ticker's Live scores (this user's teams and leagues only).
@@ -217,11 +217,12 @@ class ServerSports @Inject constructor(
          * else the banner. (Settings → Sports → Score alerts: on the ticker and / or the banner.) Used for the plugin's
          * alerts and the TV's own (data/sports/TvScoreAlerts).
          */
-        suspend fun showAlert(text: String) = kotlinx.coroutines.withContext(Dispatchers.Main) {
+        /** [league]: the game's league as ESPN paths it ("soccer/sco.1"): the banner's mark is its sport's (a rugby ball, a puck's stick…); unknown: a football. */
+        suspend fun showAlert(text: String, league: String? = null) = kotlinx.coroutines.withContext(Dispatchers.Main) {
             val sa = io.github.petebutty.viewarr.data.sports.ScoreAlerts
             if (sa.ticker && io.github.petebutty.viewarr.ui.common.LiveScores.onScreen > 0 && io.github.petebutty.viewarr.ui.common.Ticker.feedOn(io.github.petebutty.viewarr.data.news.NewsFeeds.LIVE_SCORES))
                 io.github.petebutty.viewarr.ui.common.LiveScores.pending.add(text)
-            else if (sa.banner) io.github.petebutty.viewarr.ui.common.AlertBanner.show(text)
+            else if (sa.banner) io.github.petebutty.viewarr.ui.common.AlertBanner.let { it.show(text, mark = league?.takeIf { l -> '/' in l }?.let { l -> io.github.petebutty.viewarr.data.sports.Sport.of(l).emoji } ?: it.BALL) }
         }
 
         /** [latest] while it's recent enough to trust (the service writes every 5 minutes): 15 minutes. */

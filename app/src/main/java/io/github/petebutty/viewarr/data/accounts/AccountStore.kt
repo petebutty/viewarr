@@ -29,9 +29,13 @@ data class PlexAuth(
     val accountToken: String? = null,
 )
 
-/** Seerr (Overseerr / Jellyseerr): where to send requests. */
+/**
+ * Seerr (Overseerr / Jellyseerr): where to send requests. Signed in with its API key (acts as the admin: sees and
+ * approves everyone's requests), or as one of its users with their name and password: then [cookie] is that sign-in
+ * (Seerr's session, about 30 days; the password isn't kept) and [apiKey] is empty.
+ */
 @Serializable
-data class SeerrAuth(val url: String, val apiKey: String, val userName: String? = null)
+data class SeerrAuth(val url: String, val apiKey: String, val userName: String? = null, val cookie: String? = null)
 
 @Serializable
 data class MediaServerAuth(val serverUrl: String, val serverName: String, val userId: String, val userName: String, val token: String)
@@ -54,6 +58,10 @@ data class AddonInfo(
     }
 }
 
+/** Radarr or Sonarr: its address and API key (the Requests page's downloads, searching again, taking a download off). */
+@Serializable
+data class ArrAuth(val url: String, val apiKey: String)
+
 /** Every optional source. Stored as one Keystore-encrypted JSON blob; none of it is ever logged. */
 @Serializable
 data class Accounts(
@@ -66,6 +74,8 @@ data class Accounts(
     val addons: List<AddonInfo> = emptyList(),
     val vodEnabled: Boolean = false,
     val seerr: SeerrAuth? = null,
+    val radarr: ArrAuth? = null,
+    val sonarr: ArrAuth? = null,
     /** Your other Plex servers (found on the same Plex account); [plex] stays the main one. */
     val plexMore: List<PlexAuth> = emptyList(),
     /** MDBList API key (optional): IMDb, Rotten Tomatoes, Metacritic, Letterboxd and Trakt ratings for every title. */

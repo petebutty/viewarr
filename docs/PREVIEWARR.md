@@ -49,8 +49,9 @@ The tiles open the main parts of the app:
 |---|---|
 | **Now playing** | Only while something is playing in the corner: back to full screen. |
 | **Live TV** | The TV guide. |
-| **Movies** | Every film from your servers, IPTV and addons. |
-| **TV Shows** | Your shows, next episodes first. |
+| **Discover Movies** | Films to watch next: trending, new on the streaming services, in cinemas, popular and top rated, your watchlist and what's recommended for you. Nothing from your own libraries: those are the Library tile and any library you pin. |
+| **Discover Shows** | The same for shows, with what's on TV this week. |
+| **Requests** | Once Seerr is set up: everything that's been requested, as a list to follow and manage. Each line shows where it stands (downloading with its progress and time left, waiting for a release, waiting for approval, available), who asked, when, and 1080p or 4K. The left side narrows the list to one state. OK on a request opens its title page or cancels it, and approves or declines one that's waiting (with Seerr's API key). Download progress needs **Enable Scan** switched on for Radarr and Sonarr in Seerr's settings, or Radarr and Sonarr connected directly. For the server's owner: connect **Radarr** and **Sonarr** in Settings → Sign-ins (address and API key) and the page also lists every download as they have it, including ones nobody requested, says what's stuck and why, and adds **Search again**, **Remove download** and **Remove and find another release**. |
 | **Library** | Every library on your servers, each as a tile. See [Library](#library). |
 | **Music** | Your music (when it's set up). |
 | **Sports** | The fixtures for your teams and leagues, and the channel showing each (the football pitch tile). |
@@ -58,6 +59,8 @@ The tiles open the main parts of the app:
 | **All apps** | Every app on the box (0.33.0 and later): OK opens one, hold OK for more. |
 | **YouTube (native)** | YouTube inside Previewarr, once the Viewarr Tube plugin is installed (0.33.0 and later). See [YouTube](#youtube). |
 | **Pinned libraries** | Libraries you've pinned from the Library page (see [Library](#library)): **OK** goes straight into that library, **Back** comes home. |
+
+On a Discover page, **Lists** (beside the page's name; Up from the first row) adds more rows, each on or off: Trakt's charts (most anticipated, most watched this week, box office), a row for any genre you tick, and curated lists from Trakt and MDBList such as IMDb's top 250. Nothing needs setting up. **Add a list…** there adds any public Trakt or MDBList list as a row: pick from Trakt's popular or trending lists, search them, or give a list's address. Any row can be moved or hidden: Left from its first poster.
 
 Live TV and Sports need live TV to be set up.
 

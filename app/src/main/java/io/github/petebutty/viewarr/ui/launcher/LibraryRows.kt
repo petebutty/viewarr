@@ -261,10 +261,35 @@ internal object LibRowEdit {
     private var raw: List<MediaRow> = emptyList()
     var menuFor by mutableStateOf<MediaRow?>(null)
 
+    /** A Discover page (its set) on show, not a library: its rows are Discover's, laid out there. */
+    private var hub: String? = null
+
     fun show(c: android.content.Context, vm: MediaViewModel, name: String, page: String, rows: List<MediaRow>) {
-        this.name = name; this.page = page; raw = rows
+        this.name = name; this.page = page; raw = rows; hub = null
         vm.showRowSet(MediaViewModel.LIB_SET + name, laidOut(c))
     }
+
+    /** Discover Movies / Discover Shows ([set]) opened: its rows moved and hidden the same way. */
+    fun showHub(c: android.content.Context, vm: MediaViewModel, set: String, name: String) {
+        this.name = name; page = set; raw = emptyList(); hub = set
+        apply(c, vm)
+        vm.showRowSet(set)
+    }
+
+    /** The rows of [set] can be moved and hidden here: a library's, or a Discover page's. */
+    fun editable(set: String?) = set != null && (set.startsWith(MediaViewModel.LIB_SET) || io.github.petebutty.viewarr.ui.media.Discover.isHub(set))
+
+    /** After a row was moved, hidden or brought back: the page drawn again that way. */
+    private fun apply(c: android.content.Context, vm: MediaViewModel) {
+        val p = page ?: return; val n = name ?: return
+        val h = hub
+        if (h != null) io.github.petebutty.viewarr.ui.media.Discover.setLayout(h, LibraryRowPrefs.order(c, p), LibraryRowPrefs.hidden(c, p))
+        else vm.showRowSet(MediaViewModel.LIB_SET + n, laidOut(c))
+    }
+
+    /** The rows on the page now, in its order. */
+    private fun shownNow(c: android.content.Context): List<MediaRow> =
+        hub?.let { io.github.petebutty.viewarr.ui.media.Discover.run { pageRows(it, rows.value) } } ?: laidOut(c)
 
     private fun laidOut(c: android.content.Context): List<MediaRow> {
         val p = page ?: return emptyList()
@@ -280,13 +305,13 @@ internal object LibRowEdit {
 
     /** [row] moved up (-1) or down (+1) past the row next to it. */
     fun move(c: android.content.Context, vm: MediaViewModel, row: MediaRow, by: Int) {
-        val p = page ?: return; val n = name ?: return
-        val shown = laidOut(c).map { it.title.lowercase() }
+        val p = page ?: return
+        val shown = shownNow(c).map { it.title.lowercase() }
         val at = shown.indexOf(row.title.lowercase()); val to = at + by
         if (at < 0 || to !in shown.indices) return
         val list = shown.toMutableList(); list.add(to, list.removeAt(at))
         LibraryRowPrefs.setOrder(c, p, list + LibraryRowPrefs.order(c, p).filter { it !in list })
-        vm.showRowSet(MediaViewModel.LIB_SET + n, laidOut(c))
+        apply(c, vm)
     }
 
     /**
@@ -344,8 +369,7 @@ internal object LibRowEdit {
         val c = androidx.compose.ui.platform.LocalContext.current
         val p = page ?: return
         val n = name ?: return
-        val shown = laidOut(c).map { it.title.lowercase() }
-        val at = shown.indexOf(row.title.lowercase())
+        val shown = shownNow(c).map { it.title.lowercase() }
         val hidden = LibraryRowPrefs.hidden(c, p)
         io.github.petebutty.viewarr.ui.common.OptionsPopup(
             title = row.title,
@@ -353,11 +377,11 @@ internal object LibRowEdit {
             options = listOfNotNull(
                 if (shown.size > 1) io.github.petebutty.viewarr.ui.common.PopupOption("Hide this row") {
                     LibraryRowPrefs.setHidden(c, p, row.title.lowercase(), true)
-                    vm.showRowSet(MediaViewModel.LIB_SET + n, laidOut(c))
+                    apply(c, vm)
                 } else null,
                 if (hidden.isEmpty()) null else io.github.petebutty.viewarr.ui.common.PopupOption("Show hidden rows (${hidden.size})") {
                     LibraryRowPrefs.setHidden(c, p, null, false)
-                    vm.showRowSet(MediaViewModel.LIB_SET + n, laidOut(c))
+                    apply(c, vm)
                 },
             ),
             onClose = { menuFor = null },
@@ -420,8 +444,9 @@ private fun joinRows(lists: List<List<MediaRow>>): List<MediaRow> {
  * now; leaving it for the list of libraries puts rows back. (Wide or posters: Row cards, the one setting for every page.)
  */
 @Composable
-internal fun LibraryBrowseButton() {
-    AppPill(text = "Browse", selected = false, onClick = {
+internal fun LibraryBrowseButton(enabled: Boolean = true) {
+    // ([enabled]: off under a title's page, as DiscoverListsMenu.Button.)
+    AppPill(text = "Browse", selected = false, enabled = enabled, onClick = {
         LibraryView.browsing = LibraryView.shownAsCatalog
         LibraryView.shownAsCatalog = null
         Launcher.goHome(); LauncherLibrary.keep()

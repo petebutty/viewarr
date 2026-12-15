@@ -401,20 +401,24 @@ fun MediaScreen(
             val pi = personInfo?.takeIf { personShown != null }
             SideEffect { PosterTrailer.repo = vm.trailers; PosterFallback.lookup = vm::tmdbPoster }
             PublishPosterTrailerActive(focusEnabled && !covered && hasFocus && detail == null && playing == null && quiet)
-            // Trending: its first row carousels while the highlight is off the page; the header shows its title.
-            val spot = RowCarousel(setNow == Discover.TRENDING && pi == null && searchHeader == null && !hasFocus && detail == null,
+            // Trending (and the Discover pages, whose first row it is): its first row carousels while the highlight is
+            // off the page; the header shows its title.
+            val spot = RowCarousel((setNow == Discover.TRENDING || setNow == Discover.HUB_MOVIES || setNow == Discover.HUB_SHOWS) && pi == null && searchHeader == null && !hasFocus && detail == null,
                 rows.firstOrNull(), rows.firstOrNull()?.let { rowStates.getOrPut(it.id) { LazyListState() } })
             PageHeader(
                 person = pi, searchHeader = searchHeader, type = type, heroLabel = heroLabel,
                 // (Previewarr: a library shown as rows has Browse beside its name, the library as a grid: LibraryRows.kt.)
-                labelExtra = if (setNow != null && setNow.startsWith(MediaViewModel.LIB_SET)) ({ io.github.petebutty.viewarr.ui.launcher.LibraryBrowseButton() }) else null,
+                // (A Discover page: Lists there, the lists that can be rows on it: DiscoverListsMenu.)
+                labelExtra = if (setNow != null && setNow.startsWith(MediaViewModel.LIB_SET)) ({ io.github.petebutty.viewarr.ui.launcher.LibraryBrowseButton(focusEnabled && !covered && detail == null) })
+                    else if (Discover.isHub(setNow)) ({ io.github.petebutty.viewarr.ui.launcher.DiscoverListsMenu.Button(focusEnabled && !covered && detail == null) }) else null,
                 item = spot ?: hero ?: rows.firstOrNull()?.items?.firstOrNull(),
                 // Only the poster you've stopped on plays: not the first-row fallback, nor while anything covers the rows.
                 trailerItem = hero,
                 trailerOk = spot == null && onHero && focusEnabled && !covered && hasFocus && detail == null && playing == null && quiet,
                 vm = vm,
             )
-            if (setNow != null && setNow.startsWith(MediaViewModel.LIB_SET)) io.github.petebutty.viewarr.ui.launcher.LibRowEdit.Menu(vm)
+            if (io.github.petebutty.viewarr.ui.launcher.LibRowEdit.editable(setNow)) io.github.petebutty.viewarr.ui.launcher.LibRowEdit.Menu(vm)
+            if (Discover.isHub(setNow)) io.github.petebutty.viewarr.ui.launcher.DiscoverListsMenu.Menu(vm, type)
             // Cinema: one page-tall row at a time, the posters along the bottom. Moving to another row turns the
             // page: the list glides so that row's top is at the top (its posters at the bottom), eased over a third of
             // a second; nothing else ever scrolls it (Left / Right along a row pulled the rows up, 2026-11-18).
@@ -498,10 +502,10 @@ fun MediaScreen(
                             // Down / Up: the list moved to the next row from the key press (see jumpToRow; done from the
                             // focus change it crashed the app, Compose being mid-way through applying that change).
                             // (A library's rows: Up from the first row goes to Browse, beside the library's name.)
-                            if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp && focusedRow == 0 && setNow?.startsWith(MediaViewModel.LIB_SET) == true &&
+                            if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp && focusedRow == 0 && io.github.petebutty.viewarr.ui.launcher.LibRowEdit.editable(setNow) &&
                                 runCatching { io.github.petebutty.viewarr.ui.launcher.LibraryView.browseFocus.requestFocus() }.isSuccess) return@onPreviewKeyEvent true
                             // (A library's rows: Left at the start of a row moves or hides it, as on the home screen.)
-                            if (e.key == Key.DirectionLeft && focusedIndex == 0 && setNow?.startsWith(MediaViewModel.LIB_SET) == true) {
+                            if (e.key == Key.DirectionLeft && focusedIndex == 0 && io.github.petebutty.viewarr.ui.launcher.LibRowEdit.editable(setNow)) {
                                 if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) io.github.petebutty.viewarr.ui.launcher.LibRowEdit.controlsFor = rows.getOrNull(focusedRow)?.id
                                 return@onPreviewKeyEvent true
                             }
@@ -538,7 +542,7 @@ fun MediaScreen(
                         Box(if (pairRows) Modifier.onSizeChanged { rowHeightsPx[index] = it.height } else Modifier) {
                         // (A library's row: its controls in at its start, Left from its first poster; LibRowEdit.)
                         Row(verticalAlignment = Alignment.Bottom) {
-                        if (io.github.petebutty.viewarr.ui.launcher.LibRowEdit.controlsFor == row.id && setNow?.startsWith(MediaViewModel.LIB_SET) == true)
+                        if (io.github.petebutty.viewarr.ui.launcher.LibRowEdit.controlsFor == row.id && io.github.petebutty.viewarr.ui.launcher.LibRowEdit.editable(setNow))
                             io.github.petebutty.viewarr.ui.launcher.LibRowEdit.Controls(vm, row)
                         Box(Modifier.weight(1f)) {
                         PosterRow(
@@ -1841,6 +1845,13 @@ private fun DetailScreen(
                             if (next?.third == true) IconAction(AppIcons.Replay, "Start over", vm::playFromStart, Modifier.free())
                         } else {
                             Button(onClick = vm::openEpisodes, modifier = (Modifier.focusRequester(playFocus).onFocusChanged { playFocused = it.isFocused }).free()) { Text("Episodes", maxLines = 1, softWrap = false) }
+                        }
+                    } else if (!onPlex && !onServer && !onProvider && ui.hasAddons && filmNotOutYet(item) != null) {
+                        // A film that isn't out yet and isn't on your servers or IPTV: the button says when it is,
+                        // rather than a Play that can only fail. OK (or holding it): whatever sources there are, to look.
+                        Button(compact = true, onClick = { sourcesOpen = true }, onLongClick = { sourcesOpen = true }, modifier = (Modifier.focusRequester(playFocus).onFocusChanged { playFocused = it.isFocused }).free()) {
+                            androidx.compose.material3.Icon(AppIcons.Clock, null, modifier = Modifier.padding(end = 6.dp).size(20.dp), tint = androidx.tv.material3.LocalContentColor.current)
+                            Text("Out " + outWhen(filmNotOutYet(item)!!), maxLines = 1, softWrap = false)
                         }
                     } else if (onPlex || onServer || onProvider || ui.hasAddons) {
                         // One Play: your servers, IPTV and addons in the Play order setting (MediaViewModel.playBest).

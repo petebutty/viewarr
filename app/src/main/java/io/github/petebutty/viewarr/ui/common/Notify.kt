@@ -15,6 +15,9 @@ object Notify {
     const val WHATS_NEW = "notify:whatsnew"
     const val REPORTS = "notify:reports"
     const val NEW_EPISODES = "notify:newepisodes"
+    const val SEERR_READY = "notify:seerrready"
+    const val SEERR_DOWNLOADING = "notify:seerrdownloading"
+    const val SEERR_PENDING = "notify:seerrpending"
     // Off to start, every kind (2026-11-18: "notifications stay off, users can decide to turn them on"): a
     // part that's PRESENT means on, the opposite way round from the other switches.
     private fun shows(k: String) = !AppColors.palette.shows(k)
@@ -31,6 +34,10 @@ object Notify {
     val reports get() = on && shows(REPORTS)
     /** A new episode of a show you follow is in your library (data/media/FollowedShows): the card, and Play next. */
     val newEpisodes get() = on && shows(NEW_EPISODES)
+    /** Seerr (data/media/SeerrWatch): a banner when something requested is ready, starts downloading, or someone's request waits for approval. */
+    val seerrReady get() = on && shows(SEERR_READY)
+    val seerrDownloading get() = on && shows(SEERR_DOWNLOADING)
+    val seerrPending get() = on && shows(SEERR_PENDING)
     /** How long before the start a reminder comes up (Settings → Notifications → Remind me). */
     val reminderLeadMs: Long get() = listOf(0L, 2L, 5L, 10L, 15L)[AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.REMIND_LEAD).coerceIn(0, 4)] * 60_000L
 }

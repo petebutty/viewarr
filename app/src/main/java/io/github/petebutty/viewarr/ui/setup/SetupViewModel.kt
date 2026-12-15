@@ -47,7 +47,7 @@ import io.github.petebutty.viewarr.playback.MusicPlayer
 
 enum class SetupMode { FirstRun, Manage }
 
-enum class SetupStep { Phone, Welcome, Choose, Server, SignIn, Tmdb, Trakt, Plex, Stremio, Jellyfin, Emby, Vod, Seerr, Mdblist, Music, Navidrome, Done }
+enum class SetupStep { Phone, Welcome, Choose, Server, SignIn, Tmdb, Trakt, Plex, Stremio, Jellyfin, Emby, Vod, Seerr, Radarr, Sonarr, Mdblist, Music, Navidrome, Done }
 
 enum class SetupItem(val id: String, val label: String, val description: String, val steps: List<SetupStep>) {
     LiveTv("livetv", "Live TV", "Dispatcharr, an IPTV login (Xtream Codes) or an M3U playlist: channels, TV guide and catch-up (recordings with Dispatcharr)", listOf(SetupStep.Server, SetupStep.SignIn)),
@@ -60,13 +60,21 @@ enum class SetupItem(val id: String, val label: String, val description: String,
     Emby("emby", "Emby", "Play from an Emby server", listOf(SetupStep.Emby)),
     Vod("vod", "IPTV films & series", "Films and series from your IPTV provider, through Dispatcharr (an IPTV login includes them already)", listOf(SetupStep.Vod)),
     Seerr("seerr", "Seerr", "Request films and shows to keep (Overseerr / Jellyseerr)", listOf(SetupStep.Seerr)),
+    // (For whoever runs the server: they change what's on it.)
+    Radarr("radarr", "Radarr", "For the server's owner: film downloads on the Requests page, what's stuck and why, and searching again", listOf(SetupStep.Radarr)),
+    Sonarr("sonarr", "Sonarr", "For the server's owner: show downloads on the Requests page, what's stuck and why, and searching again", listOf(SetupStep.Sonarr)),
     Navidrome("music", "Music", "Add a Music section: your music from Plex, Jellyfin or Emby music libraries, and/or a Navidrome server", listOf(SetupStep.Music)),
     Mdblist("mdblist", "MDBList ratings", "IMDb, Rotten Tomatoes, Metacritic and Letterboxd ratings on every title (free key)", listOf(SetupStep.Mdblist)),
 }
 
 /** Trakt needs a client id built into the app (secrets.properties); without one it isn't offered. */
 val SetupItem.available: Boolean
-    get() = this != SetupItem.Trakt || TraktService.CLIENT_ID.isNotBlank()
+    // (Radarr and Sonarr are for Previewarr's Requests page: not offered where there isn't one.)
+    get() = when (this) {
+        SetupItem.Trakt -> TraktService.CLIENT_ID.isNotBlank()
+        SetupItem.Radarr, SetupItem.Sonarr -> io.github.petebutty.viewarr.BuildConfig.LAUNCHER
+        else -> true
+    }
 
 data class SetupUiState(
     val mode: SetupMode = SetupMode.FirstRun,
@@ -124,6 +132,7 @@ class SetupViewModel @Inject constructor(
     private val mediaServers: MediaServerService,
     private val stremio: StremioService,
     private val seerr: SeerrService,
+    private val arr: io.github.petebutty.viewarr.data.remote.services.ArrService,
     private val subsonic: SubsonicClient,
     private val musicLib: MusicLibrary,
     private val httpJson: HttpJson,
@@ -210,6 +219,8 @@ class SetupViewModel @Inject constructor(
                 SetupItem.Emby -> store.update { it.copy(emby = null) }
                 SetupItem.Vod -> store.update { it.copy(vodEnabled = false) }
                 SetupItem.Seerr -> store.update { it.copy(seerr = null) }
+                SetupItem.Radarr -> store.update { it.copy(radarr = null) }
+                SetupItem.Sonarr -> store.update { it.copy(sonarr = null) }
                 SetupItem.Mdblist -> store.update { it.copy(mdblistKey = null) }
                 SetupItem.Navidrome -> { MusicPlayer.stop(); store.update { it.copy(navidrome = null, musicEnabled = false) } }
             }
@@ -288,7 +299,7 @@ class SetupViewModel @Inject constructor(
     private fun go(step: SetupStep) {
         cleanUp()
         // SignIn too: its username & password QR opens the phone page.
-        if (step !in setOf(SetupStep.Phone, SetupStep.SignIn, SetupStep.Stremio, SetupStep.Tmdb, SetupStep.Seerr, SetupStep.Mdblist, SetupStep.Jellyfin, SetupStep.Emby, SetupStep.Music, SetupStep.Navidrome)) stopPhone()
+        if (step !in setOf(SetupStep.Phone, SetupStep.SignIn, SetupStep.Stremio, SetupStep.Tmdb, SetupStep.Seerr, SetupStep.Radarr, SetupStep.Sonarr, SetupStep.Mdblist, SetupStep.Jellyfin, SetupStep.Emby, SetupStep.Music, SetupStep.Navidrome)) stopPhone()
         _state.update {
             it.copy(step = step, busy = false, error = null, info = null, code = null, codeUrl = null, plexChoices = emptyList(), fields = emptyMap())
         }
@@ -300,6 +311,7 @@ class SetupViewModel @Inject constructor(
             SetupStep.Vod -> checkVod()
             SetupStep.Jellyfin, SetupStep.Emby -> { startPhone(); findMediaServer(step == SetupStep.Emby) }
             SetupStep.Seerr -> { startPhone(); findSeerr() }
+            SetupStep.Radarr, SetupStep.Sonarr -> startPhone()
             SetupStep.Music -> { startPhone(); findMusicServers() }
             SetupStep.Navidrome -> { startPhone(); findNavidrome() }
             SetupStep.Server -> if (_state.value.serverInput.isBlank()) viewModelScope.launch {
@@ -416,8 +428,17 @@ class SetupViewModel @Inject constructor(
                     onFailure = { e -> fail(e.message ?: "Couldn't connect to Navidrome.") },
                 )
             }
+            SetupStep.Radarr, SetupStep.Sonarr -> work {
+                val kind = if (s.step == SetupStep.Radarr) io.github.petebutty.viewarr.data.remote.services.ArrService.Kind.Radarr else io.github.petebutty.viewarr.data.remote.services.ArrService.Kind.Sonarr
+                arr.connect(kind, s.fields[SERVER].orEmpty(), s.fields[API_KEY].orEmpty()).fold(
+                    onSuccess = { auth -> store.update { if (s.step == SetupStep.Radarr) it.copy(radarr = auth) else it.copy(sonarr = auth) }; advance() },
+                    onFailure = { e -> fail(e.message ?: "Couldn't connect to ${kind.label}.") },
+                )
+            }
             SetupStep.Seerr -> work {
-                seerr.connect(s.fields[SERVER].orEmpty(), s.fields[API_KEY].orEmpty()).fold(
+                // (Its API key, or with none typed a Seerr user's name and password.)
+                (if (s.fields[API_KEY].isNullOrBlank() && !s.fields[USER].isNullOrBlank()) seerr.connectUser(s.fields[SERVER].orEmpty(), s.fields[USER].orEmpty(), s.fields[PASSWORD].orEmpty())
+                else seerr.connect(s.fields[SERVER].orEmpty(), s.fields[API_KEY].orEmpty())).fold(
                     onSuccess = { auth -> store.update { it.copy(seerr = auth) }; advance() },
                     onFailure = { e -> fail(e.message ?: "Couldn't connect to Seerr.") },
                 )
@@ -782,9 +803,18 @@ class SetupViewModel @Inject constructor(
                     else -> { store.update { it.copy(tmdbKey = key) }; activity("TMDB connected"); reply(true, "TMDB connected.") }
                 }
             }
+            "radarr", "sonarr" -> {
+                val kind = if (action == "radarr") io.github.petebutty.viewarr.data.remote.services.ArrService.Kind.Radarr else io.github.petebutty.viewarr.data.remote.services.ArrService.Kind.Sonarr
+                activity("Connecting ${kind.label}…")
+                arr.connect(kind, v["server"].orEmpty(), v["key"].orEmpty()).fold(
+                    onSuccess = { auth -> store.update { if (action == "radarr") it.copy(radarr = auth) else it.copy(sonarr = auth) }; activity("${kind.label} connected"); reply(true, "${kind.label} connected.") },
+                    onFailure = { e -> activity("${kind.label} didn't connect"); reply(false, e.message ?: "Couldn't connect to ${kind.label}.") },
+                )
+            }
             "seerr" -> {
                 activity("Connecting Seerr…")
-                seerr.connect(v["server"].orEmpty(), v["key"].orEmpty()).fold(
+                (if (v["key"].isNullOrBlank() && !v["username"].isNullOrBlank()) seerr.connectUser(v["server"].orEmpty(), v["username"].orEmpty(), v["password"].orEmpty())
+                else seerr.connect(v["server"].orEmpty(), v["key"].orEmpty())).fold(
                     onSuccess = { auth -> store.update { it.copy(seerr = auth) }; activity("Seerr connected"); reply(true, "Seerr connected.") },
                     onFailure = { e -> activity("Seerr didn't connect"); reply(false, e.message ?: "Couldn't connect to Seerr.") },
                 )
@@ -996,4 +1026,6 @@ fun statusText(item: SetupItem, a: Accounts, session: Session?): String? = when 
     SetupItem.Mdblist -> a.mdblistKey?.let { "Connected" }
     SetupItem.Navidrome -> if (!a.musicOn) null else "On" + (a.navidrome?.let { " · Navidrome (${it.user})" } ?: "")
     SetupItem.Seerr -> a.seerr?.let { s -> s.userName?.let { "Signed in as $it" } ?: "Connected" }
+    SetupItem.Radarr -> a.radarr?.let { "Connected" }
+    SetupItem.Sonarr -> a.sonarr?.let { "Connected" }
 }

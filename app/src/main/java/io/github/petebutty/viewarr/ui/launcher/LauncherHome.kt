@@ -144,18 +144,17 @@ internal fun LauncherHome() {
     var pins by remember { mutableStateOf(HomeTiles.pins(context)) }
     LaunchedEffect(Launcher.home, LauncherLibrary.open) { pins = HomeTiles.pins(context) }
     val musicOn by hiltViewModel<io.github.petebutty.viewarr.ui.music.MusicViewModel>().enabled.collectAsStateWithLifecycle()
+    val seerrOn by movies.seerrOn.collectAsStateWithLifecycle()
+    val arrOn by movies.arrOn.collectAsStateWithLifecycle()
     val naturalTiles = buildList {
         // Live TV: the TV guide (2026-11-25: it went straight into the last channel full screen; pick one there).
         if (Access.liveTv) add(Tile("Tv", "Live TV", "The TV guide: what's on now and next on every channel.") { Launcher.openLive() })
-        add(Tile("Movies", "Movies", "Every film from your servers, IPTV and addons.") {
-            movies.closeTitlePages(); movies.openLibrary(null, MediaType.Movie); movies.jumpTo(null); Launcher.open(Page.Movies)
-        })
-        add(Tile("Shows", "TV Shows", "Your shows, next episodes first.") {
-            shows.closeTitlePages(); shows.openLibrary(null, MediaType.Show); shows.jumpTo(null); Launcher.open(Page.Shows)
-        })
-        // Trending and What's new: Viewarr's menu pages (films and shows together, on the Movies page).
-        add(Tile(Discover.TRENDING_ENTRY, "Trending", "What everyone's watching this week: films and shows together.") { openDiscover(Discover.TRENDING, movies, shows) })
-        add(Tile(Discover.NEW_ENTRY, "What's new", "New on your servers, IPTV and services: films and shows together.") { openDiscover(Discover.NEW, movies, shows) })
+        // Discover Movies / Discover Shows (2026-12-15; they were Movies, TV Shows, Trending and What's new): what to
+        // watch next, nothing from your own libraries (those are the Library tile and the libraries pinned here).
+        add(Tile("Movies", "Discover Movies", "Films to watch next: trending, new on the streaming services, in cinemas, popular and top rated, and your watchlist.") { openHub(context, MediaType.Movie, movies) })
+        add(Tile("Shows", "Discover Shows", "Shows to watch next: trending, new on the streaming services, on TV this week, popular and top rated, and your watchlist.") { openHub(context, MediaType.Show, shows) })
+        // Requests, once Seerr is set up: what's been asked for and where each stands (2026-12-15).
+        if (seerrOn || arrOn) add(Tile("Requests", "Requests", "What's been requested and what's downloading: where each stands, what's stuck and why. Approve, decline, cancel or search again from here.") { RequestsPage.show() })
         add(Tile("Library", "Library", "Every library on your servers: go through everything in one, sorted and filtered your way.") { LauncherLibrary.show() })
         // Music, when it's set up (Navidrome, Plex or Jellyfin music: Viewarr's own Music page).
         if (musicOn) add(Tile("Music", "Music", "Your music: albums, artists, playlists and radio.") { Launcher.open(Page.Music) })
@@ -746,6 +745,7 @@ private fun HomeStartEffects(movies: MediaViewModel, shows: MediaViewModel) {
 @Composable
 private fun HomeFilmButtons(movies: MediaViewModel, shows: MediaViewModel) {
     val vod = io.github.petebutty.viewarr.ui.media.VodHost
+    val context = androidx.compose.ui.platform.LocalContext.current
     // A film made full screen from the Now playing tile plays over the home screen: its buttons (Settings, search, the
     // guide, Movies / Shows / Recordings) do the launcher's thing here; Viewarr's screens set their own when they're up.
     // (They pointed at Viewarr's screens that were gone: Settings stopped the film, the rest only shrank it.)
@@ -761,8 +761,8 @@ private fun HomeFilmButtons(movies: MediaViewModel, shows: MediaViewModel) {
         pb.openPage = { name ->
             shrink()
             when (name) {
-                "Movies" -> { movies.closeTitlePages(); movies.openLibrary(null, MediaType.Movie); movies.jumpTo(null); Launcher.open(Page.Movies) }
-                "Shows" -> { shows.closeTitlePages(); shows.openLibrary(null, MediaType.Show); shows.jumpTo(null); Launcher.open(Page.Shows) }
+                "Movies" -> openHub(context, MediaType.Movie, movies)
+                "Shows" -> openHub(context, MediaType.Show, shows)
                 else -> Launcher.open(Page.Recordings)
             }
         }
@@ -783,8 +783,8 @@ private fun dressTiles(tiles: List<Tile>, all: Map<MediaType, List<MediaRow>>, r
     fun coverRows(rows: List<MediaRow>?, salt: Int) = coverOf(rows.orEmpty().flatMap { it.items.take(10) }, salt)
     tiles.forEach { t ->
         t.items = when {
-            t.icon == "Movies" -> ({ coverRows(all[MediaType.Movie], 1) })
-            t.icon == "Shows" -> ({ coverRows(all[MediaType.Show], 2) })
+            t.icon == "Movies" -> ({ coverRows(Discover.pageRows(Discover.HUB_MOVIES, all), 1) })
+            t.icon == "Shows" -> ({ coverRows(Discover.pageRows(Discover.HUB_SHOWS, all), 2) })
             t.icon == "Library" -> ({ coverOf(recent + playNext, 3) })
             t.icon == Discover.TRENDING_ENTRY -> ({ coverRows(Discover.pageRows(Discover.TRENDING, all), 4) })
             t.icon == Discover.NEW_ENTRY -> ({ coverRows(Discover.pageRows(Discover.NEW, all), 5) })
@@ -797,8 +797,8 @@ private fun dressTiles(tiles: List<Tile>, all: Map<MediaType, List<MediaRow>>, r
             // (Live TV: its own picture, a wall of screens with a LIVE badge, tools/launcher/livetv_art.py; a
             // programme on the last channel was a random one.)
             t.icon == "Tv" -> ({ "file:///android_asset/launcher/live_tv.jpg" })
-            t.icon == "Movies" -> ({ firstArt(all[MediaType.Movie], 1) })
-            t.icon == "Shows" -> ({ firstArt(all[MediaType.Show], 2) })
+            t.icon == "Movies" -> ({ firstArt(Discover.pageRows(Discover.HUB_MOVIES, all), 1) })
+            t.icon == "Shows" -> ({ firstArt(Discover.pageRows(Discover.HUB_SHOWS, all), 2) })
             t.icon == "Library" -> ({ artOf(recent, 3) ?: artOf(playNext, 3) })
             t.icon == Discover.TRENDING_ENTRY -> ({ firstArt(Discover.pageRows(Discover.TRENDING, all), 4) })
             t.icon == Discover.NEW_ENTRY -> ({ firstArt(Discover.pageRows(Discover.NEW, all), 5) })
@@ -948,6 +948,9 @@ private fun <T> SlideRow(rowKey: String, items: List<T>, key: (T) -> Any, start:
             // left). (The tiles too, unless one is being moved.)
             modifier = Modifier
                 .onPreviewKeyEvent { e ->
+                    // (Right on the row's last card stays there: with nothing further along, the highlight jumped up
+                    // to the buttons by the clock. 2026-12-15.)
+                    if (e.key == Key.DirectionRight && slide.focused >= items.lastIndex && slide.focused >= 0) return@onPreviewKeyEvent true
                     if (onLeftAtStart == null || e.key != Key.DirectionLeft || slide.focused > 0) return@onPreviewKeyEvent false
                     // (A fresh press only: holding Left along the row stops at its first card.)
                     if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) onLeftAtStart()
@@ -996,13 +999,16 @@ private fun openServiceHere(name: String, movies: MediaViewModel, shows: MediaVi
     Launcher.open(if (show) Page.Shows else Page.Movies)
 }
 
-// Trending / What's new: Discover's pages on the Movies page, films and shows together (as HomeState.openLiveEntry).
-private fun openDiscover(set: String, movies: MediaViewModel, shows: MediaViewModel) {
-    if (movies.currentRowSet.value != set) { movies.openLibrary(null, MediaType.Movie); movies.jumpTo(null) }
-    movies.closeTitlePages()
-    movies.load(MediaType.Movie); shows.load(MediaType.Show)
-    movies.showRowSet(set)
-    Launcher.open(Page.Movies)
+// Discover Movies / Discover Shows: Discover's page of that kind ([vm]: that kind's), on the Movies / Shows page.
+private fun openHub(c: android.content.Context, type: MediaType, vm: MediaViewModel) {
+    val set = Discover.hub(type)
+    if (vm.currentRowSet.value != set) { vm.openLibrary(null, type); vm.jumpTo(null) }
+    vm.closeTitlePages()
+    // (A list switched on or off from the other Discover page meanwhile: this one's rows asked for again.)
+    vm.load(type, force = io.github.petebutty.viewarr.data.media.DiscoverLists.takeStale(type))
+    // (Its rows as moved and hidden on the page: Left from a row's first poster, as on a library's rows.)
+    LibRowEdit.showHub(c, vm, set, Discover.entryOf(set).orEmpty())
+    Launcher.open(if (type == MediaType.Show) Page.Shows else Page.Movies)
 }
 
 /** Several rows as one: their titles in turn, each once. */
@@ -1289,12 +1295,25 @@ private fun RowControlCard(c: RowControl, row: String, modifier: Modifier, onGea
 private fun TitleCard(item: MediaItem, row: String, vm: MediaViewModel, modifier: Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     // No picture of its own (a new-episode card): the show's from TMDB.
     val ownArt = item.backdrop ?: item.poster
-    val art by androidx.compose.runtime.produceState(ownArt, item.key) { if (ownArt == null) value = runCatching { vm.publicArt(item)?.first }.getOrNull() }
+    // (Not found the first time, e.g. the network isn't up yet just after the box starts: asked again a few times,
+    // further apart. 2026-12-15: cards stayed blank after a reboot.)
+    val art by androidx.compose.runtime.produceState(ownArt, item.key) {
+        if (ownArt != null) return@produceState
+        for (wait in listOf(0L, 4_000L, 10_000L, 25_000L, 60_000L, 120_000L)) {
+            delay(wait)
+            value = runCatching { vm.publicArt(item)?.first }.getOrNull()
+            if (value != null) break
+        }
+    }
     val w = cardWidth(row)
     FocusCard(onClick = onClick, onLongClick = onLongClick, modifier = modifier.width(w).height(w * 9f / 16f), shape = RoundedCornerShape(10.dp),
         containerColor = AppColors.Panel, focusedScale = AppColors.palette.posterZoom) {
         Box(Modifier.fillMaxSize()) {
-            art?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            // (A picture that didn't load, e.g. just after the box starts: tried again, up to 4 times, further apart.)
+            var again by androidx.compose.runtime.remember(art) { androidx.compose.runtime.mutableIntStateOf(0) }
+            var failed by androidx.compose.runtime.remember(art) { androidx.compose.runtime.mutableStateOf(false) }
+            LaunchedEffect(failed, again) { if (failed && again < 4) { delay(5_000L * (again + 1)); failed = false; again++ } }
+            art?.let { androidx.compose.runtime.key(again) { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onError = { failed = true }) } }
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f)))
                 .padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = if (item.progress != null) 10.dp else 6.dp)) {

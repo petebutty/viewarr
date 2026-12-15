@@ -49,6 +49,16 @@ class HttpJson @Inject constructor(shared: OkHttpClient, val json: Json) {
         return call(Request.Builder().url(url).post(payload), headers, slow)
     }
 
+    /** As [post], with the cookie named [cookie] the reply sets ("name=value"; null: none): a service that signs in with a session (Seerr). */
+    suspend fun postForCookie(url: String, body: JsonElement, cookie: String): Pair<JsonResponse, String?> {
+        val b = Request.Builder().url(url).post(body.toString().toRequestBody(JSON_TYPE)).header("Accept", "application/json").header("User-Agent", "Viewarr/0.7")
+        return send(b.build()) { r ->
+            val text = r.body?.string().orEmpty()
+            val got = r.headers("Set-Cookie").firstOrNull { it.startsWith("$cookie=") }?.substringBefore(';')
+            JsonResponse(r.code, runCatching { json.parseToJsonElement(text) }.getOrNull()) to got
+        }
+    }
+
     suspend fun put(url: String, body: JsonElement, headers: Map<String, String> = emptyMap()): JsonResponse =
         call(Request.Builder().url(url).put(body.toString().toRequestBody(JSON_TYPE)), headers).also { appDataMissing.remove(url) }
 

@@ -257,9 +257,20 @@ private fun StepForm(state: SetupUiState, accounts: Accounts, vm: SetupViewModel
                 PhoneButton("Back", Modifier.fillMaxWidth(), primary = false, onTap = vm::backToMusic)
             }
         }
+        SetupStep.Radarr, SetupStep.Sonarr -> {
+            val name = if (state.step == SetupStep.Radarr) "Radarr" else "Sonarr"
+            PhoneField(f[SERVER].orEmpty(), { vm.onField(SERVER, it) }, "$name address", KeyboardType.Uri)
+            PhoneField(f[API_KEY].orEmpty(), { vm.onField(API_KEY, it) }, "$name API key", last = true, onDone = vm::submit)
+            ButtonColumn {
+                PhoneButton(if (busy) "Checking…" else "Save", Modifier.fillMaxWidth(), enabled = !busy, onTap = vm::submit)
+                PhoneButton("Skip", Modifier.fillMaxWidth(), primary = false, onTap = vm::advance)
+            }
+        }
         SetupStep.Seerr -> {
             PhoneField(f[SERVER].orEmpty(), { vm.onField(SERVER, it) }, "Seerr address", KeyboardType.Uri)
-            PhoneField(f[API_KEY].orEmpty(), { vm.onField(API_KEY, it) }, "Seerr API key", last = true, onDone = vm::submit)
+            PhoneField(f[API_KEY].orEmpty(), { vm.onField(API_KEY, it) }, "Seerr API key")
+            PhoneField(f[USER].orEmpty(), { vm.onField(USER, it) }, "Or a Seerr user name / email")
+            PhoneField(f[PASSWORD].orEmpty(), { vm.onField(PASSWORD, it) }, "and its password", last = true, onDone = vm::submit)
             ButtonColumn {
                 PhoneButton(if (busy) "Checking…" else "Save", Modifier.fillMaxWidth(), enabled = !busy, onTap = vm::submit)
                 PhoneButton("Skip", Modifier.fillMaxWidth(), primary = false, onTap = vm::advance)

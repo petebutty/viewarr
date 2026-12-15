@@ -42,6 +42,7 @@ internal object LauncherTiles {
         "What's new" to Look(Color(0xFFEAB308), Color(0xFF4A3A06)),
         "Music" to Look(Color(0xFF22C55E), Color(0xFF0E4224)),
         "Recordings" to Look(Color(0xFF3B82F6), Color(0xFF12245C)),
+        "Requests" to Look(Color(0xFF6366F1), Color(0xFF1E1B5E)),
         "Home" to Look(Color(0xFFF97316), Color(0xFF5A1E0A)),
         "Apps" to Look(Color(0xFF64748B), Color(0xFF1E293B)),
         "YouTube" to Look(Color(0xFFFF3B30), Color(0xFF5A0F0B)),

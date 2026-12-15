@@ -1,8 +1,4 @@
-# Shown once, the first time a new version opens (not on a fresh install). Lines starting with "- " are the points;
-# the first other line is the heading.
-# hand-written for 0.33.0
-Viewarr 0.33.0: plugins, native YouTube in Previewarr, and a smaller app.
-- Plugins (Settings → System → Plugins): add only what you want; Previewarr is now 11 MB
-- Native YouTube with the Viewarr Tube plugin: sign in, subscriptions, sponsor skipping, resolution
-- mpv is now a plugin: install Viewarr mpv to keep using it
-- Quick settings widget, All apps tile, and Previewarr as your launcher
+# Shown once, the first time a new version opens (not on a fresh install). Written by tools/changelog.py
+# from the release notes. Lines starting with "- " are the points; the first other line is the heading.
+Previewarr 0.33.1: a Requests page for Seerr, Radarr and Sonarr, more Discover lists, and fixes for "no source" and blank Continue watching cards.
+- Previewarr

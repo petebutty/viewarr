@@ -180,6 +180,7 @@ class MediaViewModel @Inject constructor(
     /** Shows you follow (their new episodes: Settings → Notifications → New episodes). */
     private val followedShows: io.github.petebutty.viewarr.data.media.FollowedShows,
     private val seerr: SeerrService,
+    private val arr: io.github.petebutty.viewarr.data.remote.services.ArrService,
     /** Settings → Appearance → Title pages / Ratings: parts switched off aren't fetched. */
     private val themeStore: ThemeStore,
     /** Each library's sort and filters (per profile). */
@@ -189,19 +190,16 @@ class MediaViewModel @Inject constructor(
     /** A film coming in over the internet: told to the server, which can pause downloads meanwhile. */
     private val streamSignal: io.github.petebutty.viewarr.data.sync.StreamSignal,
 ) : ViewModel() {
-    /** Seerr: where this title stands (null = Seerr not set up, or the title has no TMDB id). */
-    suspend fun seerrStatus(item: MediaItem): SeerrService.Status? {
-        // Locked by an admin for this person: no requests.
+    /**
+     * Where the title stands on Seerr itself, the ordinary copy and (where that Seerr has 4K) the 4K one: for asking
+     * for it whatever else has it (another server, IPTV, an addon: Seerr answers for the server it looks after).
+     * Null: no Seerr, locked for this person, or no TMDB match.
+     */
+    suspend fun seerrBoth(item: MediaItem): SeerrService.Both? {
         if (!Access.can(Lock.SEERR)) return null
         val a = store.current().seerr ?: return null
         val id = runCatching { repo.tmdbIdFor(item) }.getOrNull() ?: return null
-        // Already on your own server (Plex, Jellyfin, Emby): shown as available. Only on your IPTV provider's VOD
-        // still offers the request (to keep it on your server).
-        fun own(c: List<LibraryCopy>) = c.any { it.source != PROVIDER }
-        if (own(runCatching { repo.copiesOf(item) }.getOrDefault(emptyList()))) return SeerrService.Status.Available
-        // Library check with the TMDB id known (addon titles only carry an IMDb id).
-        if (item.tmdbId == null && own(runCatching { repo.copiesOf(item.copy(tmdbId = id)) }.getOrDefault(emptyList()))) return SeerrService.Status.Available
-        return runCatching { seerr.status(a, item.type, id) }.getOrDefault(SeerrService.Status.None)
+        return runCatching { seerr.statusBoth(a, item.type, id) }.getOrNull()
     }
 
     /** Which of your servers have this title ("Plex · Jellyfin"), or null: for addon rows that pass on your library. */
@@ -210,15 +208,15 @@ class MediaViewModel @Inject constructor(
         repo.copiesOf(known).map { it.source }.distinct().joinToString(" · ").takeIf { it.isNotEmpty() }
     }.getOrNull()
 
-    /** Request the title on Seerr; the result shows as a notice. */
-    fun requestOnSeerr(item: MediaItem) {
+    /** Request the title on Seerr ([uhd]: its 4K copy); the result shows as a notice. */
+    fun requestOnSeerr(item: MediaItem, uhd: Boolean = false) {
         viewModelScope.launch {
             val a = store.current().seerr ?: return@launch
             val id = runCatching { repo.tmdbIdFor(item) }.getOrNull() ?: run {
                 _notice.value = "${item.title}: Seerr needs a TMDB match, and none was found."
                 return@launch
             }
-            val (_, msg) = runCatching { seerr.request(a, item.type, id) }.getOrDefault(false to "Couldn't reach Seerr.")
+            val (_, msg) = runCatching { seerr.request(a, item.type, id, uhd = uhd) }.getOrDefault(false to "Couldn't reach Seerr.")
             _notice.value = "${item.title}: $msg"
             _detail.update { d -> if (d?.detail?.item?.key == item.key) d.copy(message = msg) else d }
         }
@@ -472,6 +470,83 @@ class MediaViewModel @Inject constructor(
     /** The other page's rows of the same set (a network's films on its shows page), shown after this page's. */
     private val rowSetExtra = MutableStateFlow<List<MediaRow>>(emptyList())
     companion object { const val LIB_SET = "lib:" }
+    // ---- Requests (Previewarr's Requests page, ui/launcher/RequestsPage): what's been asked of Seerr ----
+
+    /** Seerr is set up and this person may use it: the Requests tile shows. */
+    val seerrOn = store.accounts.map { it.seerr != null && Access.can(Lock.SEERR) }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+    /** Signed in to Seerr with its API key (its admin: may approve and decline), not as one of its users. */
+    val seerrAdmin = store.accounts.map { it.seerr?.cookie == null }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, true)
+    private val _requests = MutableStateFlow<List<SeerrService.Asked>?>(null)
+    /** The requests as last read (null: not read yet). */
+    val requests = _requests.asStateFlow()
+
+    /** Radarr or Sonarr is set up (and this person may change sign-ins, i.e. runs the box): the Requests page has their downloads and tools. */
+    val arrOn = store.accounts.map { (it.radarr != null || it.sonarr != null) && Access.can(Lock.ACCOUNTS) }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+    private val _downloads = MutableStateFlow<List<io.github.petebutty.viewarr.data.remote.services.ArrService.Download>>(emptyList())
+    /** What Radarr and Sonarr are bringing down, as they tell it (empty with neither set up). */
+    val downloads = _downloads.asStateFlow()
+
+    /**
+     * Reads the requests from Seerr and the downloads from Radarr / Sonarr again, whichever are set up. Null: all
+     * answered; else the name of one that didn't (what was there stays).
+     */
+    suspend fun refreshRequests(): String? = kotlinx.coroutines.coroutineScope {
+        val a = store.current()
+        val own = Access.can(Lock.ACCOUNTS)
+        val asked = async { a.seerr?.takeIf { Access.can(Lock.SEERR) }?.let { s -> runCatching { seerr.requests(s) }.getOrNull() } }
+        val films = async { a.radarr?.takeIf { own }?.let { r -> runCatching { arr.queue(r, io.github.petebutty.viewarr.data.remote.services.ArrService.Kind.Radarr) }.getOrNull() } }
+        val series = async { a.sonarr?.takeIf { own }?.let { r -> runCatching { arr.queue(r, io.github.petebutty.viewarr.data.remote.services.ArrService.Kind.Sonarr) }.getOrNull() } }
+        val (q, f, s) = Triple(asked.await(), films.await(), series.await())
+        if (q != null) _requests.value = q else if (a.seerr == null) _requests.value = emptyList()
+        // (One that didn't answer keeps its lines from the last look.)
+        val before = _downloads.value
+        _downloads.value = (f ?: before.filter { it.kind == io.github.petebutty.viewarr.data.remote.services.ArrService.Kind.Radarr && a.radarr != null }) +
+            (s ?: before.filter { it.kind == io.github.petebutty.viewarr.data.remote.services.ArrService.Kind.Sonarr && a.sonarr != null })
+        when {
+            a.seerr != null && Access.can(Lock.SEERR) && q == null -> "Seerr"
+            a.radarr != null && own && f == null -> "Radarr"
+            a.sonarr != null && own && s == null -> "Sonarr"
+            else -> null
+        }
+    }
+
+    private suspend fun arrAuth(kind: io.github.petebutty.viewarr.data.remote.services.ArrService.Kind) =
+        store.current().let { if (kind == io.github.petebutty.viewarr.data.remote.services.ArrService.Kind.Radarr) it.radarr else it.sonarr }
+
+    /** Has Radarr / Sonarr look for a title again by its own rules. Returns what to tell the person. */
+    suspend fun arrSearch(kind: io.github.petebutty.viewarr.data.remote.services.ArrService.Kind, titleId: Int, title: String): String {
+        val a = arrAuth(kind) ?: return "${kind.label} isn't set up."
+        return if (runCatching { arr.search(a, kind, titleId) }.getOrDefault(false)) "$title: ${kind.label} is searching. A download shows here when it finds one."
+        else "$title: ${kind.label} didn't take the search."
+    }
+
+    /** Takes a title's downloads off ([blocklist]: and has another release looked for). The lists are read again. */
+    suspend fun arrRemove(d: io.github.petebutty.viewarr.data.remote.services.ArrService.Download, blocklist: Boolean): String {
+        val a = arrAuth(d.kind) ?: return "${d.kind.label} isn't set up."
+        val n = runCatching { arr.remove(a, d.queueIds, blocklist) }.getOrDefault(0)
+        refreshRequests()
+        return when {
+            n == 0 -> "${d.title}: ${d.kind.label} didn't remove it."
+            blocklist -> "${d.title}: removed, and ${d.kind.label} is looking for another release."
+            else -> "${d.title}: download removed."
+        }
+    }
+
+    /** Approve, decline or cancel a request; the list is read again. Returns what to tell the person. */
+    suspend fun requestAct(a: SeerrService.Asked, what: String): String {
+        val auth = store.current().seerr ?: return "Seerr isn't set up."
+        val (_, msg) = runCatching { seerr.act(auth, a.id, what) }.getOrDefault(false to "Couldn't reach Seerr.")
+        refreshRequests()
+        return "${a.title}: $msg"
+    }
+
+    /** A request as a title, for its page. */
+    fun requestItem(a: SeerrService.Asked) = MediaItem(key = "tmdb:${a.type.name}:${a.tmdbId}", type = a.type, title = a.title, year = a.year,
+        releaseDate = a.releaseDate, poster = a.poster, backdrop = a.backdrop, overview = a.overview, tmdbId = a.tmdbId, origin = "Seerr")
+
+    /** Lists that can be added to a Discover page (Previewarr; DiscoverListsMenu). */
+    suspend fun findLists(what: String, query: String?) = repo.findLists(what, query)
+    suspend fun listByAddress(address: String) = repo.listByAddress(address)
     fun showRowSet(key: String?, extra: List<MediaRow> = emptyList()) { rowSetExtra.value = extra; rowSet.value = key }
     // Settings → Home page & menu → Network rows: off the home page unless chosen (an addon like AIOMetadata can add
     // dozens; they're reached through their service pages in the menu).
@@ -480,7 +555,7 @@ class MediaViewModel @Inject constructor(
     }
     // (The set's rows from the other page count too: changing them redraws the set's page.)
     private val shownWithSet = kotlinx.coroutines.flow.combine(shownRows, rowSet, setRowsHome, rowSetExtra,
-        kotlinx.coroutines.flow.combine(MyLibrary.state, Discover.rows) { a, b -> a to b }) { r, set, home, _, (mine, both) ->
+        kotlinx.coroutines.flow.combine(MyLibrary.state, Discover.rows, Discover.layouts) { a, b, _ -> a to b }) { r, set, home, _, (mine, both) ->
         // My Library's page: your own servers' rows from both pages, in its own order (MyLibrary).
         if (set == MyLibrary.SET) r.copy(rows = mine.pageRows) to set
         // A library as rows (Previewarr: Library → View: Rows): exactly the rows given, on this page.
@@ -1060,8 +1135,25 @@ class MediaViewModel @Inject constructor(
     fun loadContinue(type: MediaType, force: Boolean = false) {
         if (!force && _continueItems.value != null && System.currentTimeMillis() - continueAt < 2 * 60_000L) return
         continueAt = System.currentTimeMillis()
-        viewModelScope.launch { _continueItems.value = runCatching { repo.continueWatching(type) }.getOrDefault(emptyList()) }
+        continueJob?.cancel()
+        continueJob = viewModelScope.launch {
+            // (No server answered, e.g. the network isn't up yet just after the box starts: the row shows with what
+            // it has, and the servers are asked again, further apart, then every 5 minutes, until one answers.
+            // 2026-12-15: after a reboot the row kept bare new-episode cards without pictures.)
+            for (wait in listOf(0L, 5_000L, 15_000L, 30_000L, 60_000L)) {
+                kotlinx.coroutines.delay(wait)
+                val got = runCatching { repo.continueWatchingOrNull(type) }.getOrNull()
+                if (got != null) { _continueItems.value = got; return@launch }
+                if (_continueItems.value == null) _continueItems.value = emptyList()
+            }
+            while (true) {
+                kotlinx.coroutines.delay(5 * 60_000L)
+                val got = runCatching { repo.continueWatchingOrNull(type) }.getOrNull()
+                if (got != null) { _continueItems.value = got; return@launch }
+            }
+        }
     }
+    private var continueJob: Job? = null
 
     /** Continue watching from Trakt (shows you've watched lately, at their next episode), for the rows under the info bars; refreshed after 5 min. */
     private val _traktContinue = MutableStateFlow<List<MediaItem>?>(null)

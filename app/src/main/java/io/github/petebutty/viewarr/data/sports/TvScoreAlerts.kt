@@ -174,7 +174,7 @@ class TvScoreAlerts @Inject constructor(
         val kind = key.substringAfter('|').substringBefore('|')
         if (!ScoreAlerts.kindOn(kind) || !remember(key)) return
         Log.i(TAG, "alert: $text")
-        ServerSports.showAlert(text)
+        ServerSports.showAlert(text, g.league)
     }
 
     /** True the first time [key] is seen (and keeps it); false when it's been alerted already. */

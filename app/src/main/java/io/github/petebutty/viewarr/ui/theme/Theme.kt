@@ -537,6 +537,8 @@ object UiOpts {
     const val HOME_WALL = "home_wall"
     /** Previewarr's home screen: every row, or only the highlighted one at the foot of the screen (mostly wallpaper). */
     const val HOME_ROWS = "home_rows"
+    /** A library opened from the Library page or its home tile: its rows first, or straight to the grid. */
+    const val LIBRARY_OPENS = "library_opens"
     /** Previewarr's own home tiles: Colours (as before), or one of the cinematic covers (LauncherCovers). */
     const val TILE_STYLE = "tile_style"
     const val HOME_WALL_EVERY = "home_wall_every"
@@ -757,6 +759,7 @@ object UiOpts {
         ROW_POSTERS to listOf("Normal", "Large", "Small"),
         HOME_WALL to listOf("Changing pictures", "Highlighted only"),
         HOME_ROWS to listOf("All rows", "One row at a time"),
+        LIBRARY_OPENS to listOf("Rows", "Grid"),
         TILE_STYLE to listOf("Colours", "Clean", "Blockbuster", "Epic", "Hero", "Poster stack", "Marquee", "Film strip"),
         HOME_WALL_EVERY to listOf("30 seconds", "1 minute", "5 minutes", "15 minutes"),
         HOME_WALL_INFO to listOf("On", "Off"),

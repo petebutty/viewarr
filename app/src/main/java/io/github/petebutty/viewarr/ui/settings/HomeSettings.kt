@@ -33,6 +33,7 @@ internal fun homeLookEntries(): List<SettingsMap.Entry> {
             onSelect = { c -> io.github.petebutty.viewarr.ui.launcher.IconPacks.choose(context, packs.firstOrNull { it.label == c.label }?.pkg) }))
     }
     add(HomeSections.LAYOUT, optItem(opts, "Rows on screen", "All rows: the tiles and the rows under them, as many as fit. One row at a time: only the row you're on, at the foot of the screen, so the home screen is mostly wallpaper (Up / Down go to the other rows).", UiOpts.HOME_ROWS))
+    add(HomeSections.LAYOUT, optItem(opts, "Libraries open as", "Rows: a library opens with Continue watching, Recently added and the like, and Browse there shows everything. Grid: it opens straight on everything in it, in the order you last sorted it; Rows, across the top, shows the rows.", UiOpts.LIBRARY_OPENS))
 
     // Other apps' channels as rows (AppChannels): each one on or off.
     run {

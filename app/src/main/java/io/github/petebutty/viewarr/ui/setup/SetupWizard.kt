@@ -232,12 +232,30 @@ fun SetupWizard(
                         OutlinedButton(onClick = vm::backToMusic) { Text("Back") }
                     },
                 )
+                SetupStep.Radarr, SetupStep.Sonarr -> {
+                    val name = if (state.step == SetupStep.Radarr) "Radarr" else "Sonarr"
+                    TextStep(
+                        qrUrl = state.qrUrl?.let { u -> u.substringBefore('#') + "?go=${name.lowercase()}#" + u.substringAfter('#') },
+                        qrCaption = "Scan to paste the address and API key from your phone (easier than typing).",
+                        fields = {
+                            WizardField(state.fields[SetupViewModel.SERVER].orEmpty(), { vm.onField(SetupViewModel.SERVER, it) }, "$name address", firstFocus, KeyboardType.Uri, ImeAction.Next, {})
+                            WizardField(state.fields[SetupViewModel.API_KEY].orEmpty(), { vm.onField(SetupViewModel.API_KEY, it) }, "$name API key", null, KeyboardType.Password, ImeAction.Done, vm::submit)
+                        },
+                        actions = {
+                            Button(onClick = vm::submit, enabled = !state.busy) { Text(if (state.busy) "Checking…" else "Save") }
+                            OutlinedButton(onClick = vm::advance) { Text("Skip") }
+                        },
+                    )
+                }
                 SetupStep.Seerr -> TextStep(
                     qrUrl = state.qrUrl?.let { u -> u.substringBefore('#') + "?go=seerr#" + u.substringAfter('#') },
                     qrCaption = "Scan to paste the address and API key from your phone (easier than typing).",
                     fields = {
                         WizardField(state.fields[SetupViewModel.SERVER].orEmpty(), { vm.onField(SetupViewModel.SERVER, it) }, "Seerr address", firstFocus, KeyboardType.Uri, ImeAction.Next, {})
-                        WizardField(state.fields[SetupViewModel.API_KEY].orEmpty(), { vm.onField(SetupViewModel.API_KEY, it) }, "Seerr API key", null, KeyboardType.Password, ImeAction.Done, vm::submit)
+                        WizardField(state.fields[SetupViewModel.API_KEY].orEmpty(), { vm.onField(SetupViewModel.API_KEY, it) }, "Seerr API key", null, KeyboardType.Password, ImeAction.Next, {})
+                        // (Or, with no key: one of Seerr's users. Requests are then made and seen as that person.)
+                        WizardField(state.fields[SetupViewModel.USER].orEmpty(), { vm.onField(SetupViewModel.USER, it) }, "Or a Seerr user name / email", null, KeyboardType.Email, ImeAction.Next, {})
+                        WizardField(state.fields[SetupViewModel.PASSWORD].orEmpty(), { vm.onField(SetupViewModel.PASSWORD, it) }, "and its password", null, KeyboardType.Password, ImeAction.Done, vm::submit, password = true)
                     },
                     actions = {
                         Button(onClick = vm::submit, enabled = !state.busy) { Text(if (state.busy) "Checking…" else "Save") }
@@ -622,6 +640,8 @@ internal fun titleFor(step: SetupStep, mode: SetupMode) = when (step) {
     SetupStep.Emby -> "Connect Emby"
     SetupStep.Vod -> "IPTV films & series"
     SetupStep.Seerr -> "Connect Seerr"
+    SetupStep.Radarr -> "Connect Radarr"
+    SetupStep.Sonarr -> "Connect Sonarr"
     SetupStep.Music -> "Add music?"
     SetupStep.Navidrome -> "Connect Navidrome"
     SetupStep.Mdblist -> "MDBList ratings"
@@ -654,7 +674,9 @@ internal fun bodyFor(state: SetupUiState) = when (state.step) {
     SetupStep.Vod -> "Films and series from your IPTV provider, served through Dispatcharr."
     SetupStep.Mdblist -> "Optional: a free MDBList key adds IMDb, Rotten Tomatoes, Metacritic and Letterboxd ratings to every film and show. " +
         "Sign in at mdblist.com, open Preferences → API access, and copy your API key."
-    SetupStep.Seerr -> "Your Seerr address (for example 192.168.1.50:5055) and its API key from Seerr → Settings → General. The key is long: the phone setup is easier."
+    SetupStep.Radarr -> "For whoever runs the server. Your Radarr address (for example 192.168.1.50:7878) and its API key from Radarr → Settings → General. The key is long: the phone setup is easier. The Requests page then shows film downloads as Radarr has them, what's stuck and why, and can search again or take a download off."
+    SetupStep.Sonarr -> "For whoever runs the server. Your Sonarr address (for example 192.168.1.50:8989) and its API key from Sonarr → Settings → General. The key is long: the phone setup is easier. The Requests page then lists your shows' downloads as Sonarr has them, what's stuck and why, and can search again or take a download off."
+    SetupStep.Seerr -> "Your Seerr address (for example 192.168.1.50:5055), then either its API key from Seerr → Settings → General (the key is long: the phone setup is easier; it acts as Seerr's admin) or, leaving the key empty, a Seerr user name and password, to request as that person. Seerr signs a user out after about a month."
     SetupStep.Music -> "A Music section with your albums, artists and playlists, a visualiser while it plays, and music in search. It's off unless you turn it on here: then choose which servers' music to use, and add Navidrome if you have it."
     SetupStep.Navidrome -> "Viewarr looks for Navidrome on your network (port 4533). Then your username and password; only a secure token is kept, never the password."
     SetupStep.Done -> "Everything you connected is ready. You can change any of it in Settings → Accounts & sources."

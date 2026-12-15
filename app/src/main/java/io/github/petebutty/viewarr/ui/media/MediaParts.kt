@@ -154,6 +154,11 @@ internal fun notOutYet(ui: DetailUi, next: Triple<Int, Int, Boolean>?): java.tim
         // here; an episode dated today that none of your sources has yet isn't out to watch.)
         ?.takeIf { !it.isBefore(java.time.LocalDate.now()) }
 
+/** A film's release date when it isn't out yet (after today), else null. */
+internal fun filmNotOutYet(item: MediaItem): java.time.LocalDate? =
+    item.takeIf { it.type == MediaType.Movie }?.releaseDate?.let { runCatching { java.time.LocalDate.parse(it.take(10)) }.getOrNull() }
+        ?.takeIf { it.isAfter(java.time.LocalDate.now()) }
+
 /** When an unreleased episode comes out: "tomorrow", a weekday this week, else the date. */
 internal fun outWhen(upDate: java.time.LocalDate): String {
     val today = java.time.LocalDate.now()
@@ -168,12 +173,45 @@ internal fun outWhen(upDate: java.time.LocalDate): String {
 /** Seerr: ask for it to be kept (Radarr / Sonarr fetch it), or show it's already on the way. A button in the title page's row. */
 @Composable
 internal fun SeerrAction(ui: DetailUi, vm: MediaViewModel) {
-    val seerrState by produceState<SeerrService.Status?>(null, ui.detail.item.key, ui.message) { value = vm.seerrStatus(ui.detail.item) }
-    // Not for something already on your own server (only on IPTV can still be requested).
-    if (ui.copies.orEmpty().none { it.source != PROVIDER }) seerrState?.takeIf { it != SeerrService.Status.Available }?.let { st ->
-        val canAsk = st == SeerrService.Status.None ||
-            st == SeerrService.Status.Partial
-        IconAction(if (canAsk) AppIcons.Add else AppIcons.Clock, if (canAsk) "Request on Seerr" else "Requested on Seerr", { if (canAsk) vm.requestOnSeerr(ui.detail.item) }, Modifier.free(), on = !canAsk)
+    // (Seerr itself is asked, whatever else has the title: another server, IPTV or an addon having it doesn't mean
+    // it's on the server Seerr looks after. 2026-12-15.)
+    val both by produceState<SeerrService.Both?>(null, ui.detail.item.key, ui.message) { value = vm.seerrBoth(ui.detail.item) }
+    val b = both ?: return
+    val asks = seerrAsks(b)
+    var choosing by remember { mutableStateOf(false) }
+    if (asks.isNotEmpty()) {
+        // One quality to ask for: OK asks. Both: OK offers the two.
+        val label = if (asks.size == 1) asks[0].first else "Request on Seerr"
+        IconAction(AppIcons.Add, label, { if (asks.size == 1) vm.requestOnSeerr(ui.detail.item, asks[0].second) else choosing = true }, Modifier.free())
+    } else if (b.hd != SeerrService.Status.Available || (b.uhd != null && b.uhd != SeerrService.Status.Available)) {
+        // (Nothing left to ask for, something still on its way.)
+        IconAction(AppIcons.Clock, "Requested on Seerr", {}, Modifier.free(), on = true)
+    }
+    if (choosing) OptionsPopup(
+        title = ui.detail.item.title, subtitle = "Request on Seerr",
+        options = asks.map { (text, uhd) -> PopupOption(text.removePrefix("Request on Seerr  ·  ").removePrefix("Request the rest on Seerr  ·  ")) { vm.requestOnSeerr(ui.detail.item, uhd) } },
+        onClose = { choosing = false },
+    )
+}
+
+/** What can still be asked of Seerr for a title: each choice's words and whether it's the 4K copy. (4K named only where that Seerr has it.) */
+internal fun seerrAsks(b: SeerrService.Both): List<Pair<String, Boolean>> = buildList {
+    fun can(s: SeerrService.Status?) = s == SeerrService.Status.None || s == SeerrService.Status.Partial
+    fun words(s: SeerrService.Status?, quality: String?) =
+        (if (s == SeerrService.Status.Partial) "Request the rest on Seerr" else "Request on Seerr") + (quality?.let { "  ·  $it" } ?: "")
+    if (can(b.hd)) add(words(b.hd, if (b.uhd != null) "1080p" else null) to false)
+    if (can(b.uhd)) add(words(b.uhd, "4K") to true)
+}
+
+/** Where a title stands on Seerr, for a menu's small print (null: nothing asked for or there yet). */
+internal fun seerrNote(b: SeerrService.Both): String? {
+    val hd = b.hd.takeIf { it != SeerrService.Status.None && it != SeerrService.Status.Partial }?.label
+    val uhd = b.uhd?.takeIf { it != SeerrService.Status.None && it != SeerrService.Status.Partial }?.label
+    return when {
+        hd != null && uhd != null -> "Seerr: $hd  ·  4K: ${uhd.replaceFirstChar { it.lowercase() }}"
+        hd != null -> if (b.uhd != null) "Seerr 1080p: ${hd.replaceFirstChar { it.lowercase() }}" else hd
+        uhd != null -> "Seerr 4K: ${uhd.replaceFirstChar { it.lowercase() }}"
+        else -> null
     }
 }
 
@@ -305,21 +343,23 @@ internal fun QuickOptions(item: MediaItem, vm: MediaViewModel, onTrailer: () -> 
     // null = no Trakt (no watchlist option); loading shows nothing until known.
     val watchlisted by produceState<Boolean?>(null, item.key) { value = vm.watchlistState(item) }
     // Seerr set up: request the title to keep (or see that it's already requested / available).
-    val seerrStatus by produceState<SeerrService.Status?>(null, item.key) { value = vm.seerrStatus(item) }
+    // (Seerr itself is asked, not "is it on any of your servers": with several sources a title can be on another
+    // server or IPTV and still be wanted on the one Seerr looks after. 2026-12-15.)
+    val seerrBoth by produceState<SeerrService.Both?>(null, item.key) { value = vm.seerrBoth(item) }
     val show = item.type == MediaType.Show
     // IPTV keeps no history: Mark as watched saves everywhere the title is, and on the box (films; episodes on the title page).
     val iptv by produceState(false, item.key) { value = !show && vm.hasIptv(item) }
     val localEntries by vm.localWatch.entries.collectAsState()
     // (Watched anywhere: Trakt, your servers or this box's record.)
     val done by produceState(false, localEntries, item.key) { value = vm.quickWatched(item) }
-    val seerrAsk = seerrStatus == SeerrService.Status.None || seerrStatus == SeerrService.Status.Partial
     val options = buildList {
         add(PopupOption(if (show) "Episodes" else if (item.progress != null) "Resume" else "Play") { if (show) vm.quickEpisodes(item) else vm.quickPlay(item) })
         add(PopupOption("Details") { vm.open(item) })
         // (Stays open: the trailer replaces this pop-up itself, and closing would send the highlight back to the rows.)
         if (trailerId != null) add(PopupOption("Watch trailer", keepOpen = true, onClick = onTrailer))
         watchlisted?.let { on -> add(PopupOption(if (on) "Remove from watchlist" else "Add to watchlist") { vm.quickWatchlist(item, add = !on) }) }
-        seerrStatus?.takeIf { seerrAsk }?.let { st -> add(PopupOption(st.label) { vm.requestOnSeerr(item) }) }
+        // (Each quality still to ask for: 1080p and 4K apart where that Seerr has a 4K server.)
+        seerrBoth?.let { b -> seerrAsks(b).forEach { (text, uhd) -> add(PopupOption(text) { vm.requestOnSeerr(item, uhd) }) } }
         if (iptv) {
             add(PopupOption(if (done) "Mark as not watched" else "Mark as watched") { vm.markIptvWatched(item, !done) })
         }
@@ -331,7 +371,7 @@ internal fun QuickOptions(item: MediaItem, vm: MediaViewModel, onTrailer: () -> 
     }
     OptionsPopup(
         title = item.title,
-        subtitle = listOfNotNull(item.year?.toString(), item.origin, seerrStatus?.takeIf { !seerrAsk }?.label).joinToString("  ·  "),
+        subtitle = listOfNotNull(item.year?.toString(), item.origin, seerrBoth?.let { seerrNote(it) }).joinToString("  ·  "),
         options = options,
         onClose = onClose,
     )

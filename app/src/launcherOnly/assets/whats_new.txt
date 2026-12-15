@@ -1,8 +1,8 @@
 # Shown once, the first time a new version opens (not on a fresh install). Lines starting with "- " are the points;
 # the first other line is the heading.
-# hand-written for 0.33.0
-Previewarr 0.33.0: plugins, native YouTube, and a much smaller app.
-- Plugins (Settings → System → Plugins): add only what you want; Previewarr is now 11 MB
-- mpv is now a plugin: install Viewarr mpv there to keep using it
-- Native YouTube with the Viewarr Tube plugin: sign in, subscriptions, sponsor skipping
-- Quick settings in the corner by the clock, and an All apps tile
+# hand-written for 0.33.1
+Previewarr 0.33.1: a Requests page, more Discover lists, and fixes.
+- Requests tile (with Seerr set up): what's been asked for, its download progress, approve or cancel
+- Radarr and Sonarr in Settings → Sign-ins: every download, what's stuck, Search again
+- Discover pages: Lists adds charts, genres and Trakt / MDBList lists as rows
+- Fixed: "no source" on titles your Plex has, and blank Continue watching cards after a restart

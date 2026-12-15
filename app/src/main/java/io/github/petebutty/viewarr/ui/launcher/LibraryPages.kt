@@ -145,7 +145,7 @@ internal object LauncherLibrary {
         private set
     /** That wall's list, kept while the app runs: back from a title, it's as it was. */
     var merged: MergedList? = null
-    fun openShelf(s: Shelf) { current = null; shelf = s }
+    fun openShelf(s: Shelf) { current = null; shelf = s; LibraryView.opened(s.members.joinToString("+") { it.first.key }, true) }
     fun closeShelf() { if (fromHome) close() else shelf = null }
 
     fun show() { current = null; shelf = null; surprise = null; fromHome = false; pinned = null; open = true }
@@ -158,7 +158,10 @@ internal object LauncherLibrary {
     fun openPinned(key: String) { current = null; shelf = null; surprise = null; fromHome = true; pinned = key; open = true }
     /** Another page opened over the home screen: put away, the library kept in case it's asked back ([keep]). */
     fun hide() { open = false; surprise = null }
-    fun enter(lib: MediaLibrary, type: MediaType) { index = 0; folders = null; trail.clear(); current = lib to type }
+    fun enter(lib: MediaLibrary, type: MediaType) {
+        index = 0; folders = null; trail.clear(); current = lib to type
+        LibraryView.opened(lib.key, lib.kind == io.github.petebutty.viewarr.data.media.LibKind.Library)
+    }
     fun leave() { if (fromHome && shelf == null) close() else current = null }
     /** A title opened from the wall: the pages stay as they are behind it. */
     fun keep() { open = true }
@@ -483,6 +486,10 @@ internal object LibraryView {
     /** Libraries open as rows, as Movies and Shows do (LibraryRows.kt); Browse (top left there) shows this library (its
      *  key, [LibraryRowsPage]'s page key) as the grid instead, until you leave it for the list of libraries (2026-12-09). */
     var browsing by androidx.compose.runtime.mutableStateOf<String?>(null)
+    /** A library just opened ([rows]: one that has a rows page): the grid straight away with "Libraries open as: Grid". */
+    fun opened(key: String, rows: Boolean) {
+        browsing = key.takeIf { rows && AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.LIBRARY_OPENS) == 1 }
+    }
     /** The library (its key) handed to Movies / Shows as rows: Back from there arrives once and goes up a level. */
     var shownAsCatalog: String? = null
     /** Browse, beside the library's name on its rows page: Up from the first row goes there. */

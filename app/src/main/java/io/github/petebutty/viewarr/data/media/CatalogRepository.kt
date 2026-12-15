@@ -285,6 +285,10 @@ class CatalogRepository @Inject constructor(
             a.activeAddons.forEach { addon -> add { part -> stremioRows(addon, type, part) } }
             // What's just arrived on each streaming service ("Netflix · Just added"), from the Viewarr plugin.
             add { justAddedRows(a, type) }
+            // Previewarr's Discover pages: the lists switched on there (Trakt's charts, genres, curated lists), a row each.
+            if (io.github.petebutty.viewarr.BuildConfig.LAUNCHER) DiscoverLists.enabled(appContext, type).forEach { e ->
+                add { listOfNotNull(DiscoverLists.row(appContext, http, trakt.headers(), e, type)?.let { r -> r.copy(items = enrich(a, r.items)) }) }
+            }
             // IPTV provider films / series, when live TV is signed in to a provider (Xtream Codes).
             add { providerRows(a, type) }
         }
@@ -311,6 +315,10 @@ class CatalogRepository @Inject constructor(
         if (slots.isEmpty()) send(RowsState(emptyList(), done = true))
         awaitClose()
     }
+
+    /** Lists that can be added to Previewarr's Discover pages (DiscoverLists): Trakt's popular / trending ones or a search there, or one by its address. */
+    suspend fun findLists(what: String, query: String?) = DiscoverLists.find(http, trakt.headers(), what, query)
+    suspend fun listByAddress(address: String) = DiscoverLists.byAddress(http, trakt.headers(), address)
 
     // ------------------------------------------------------------------ search
 
@@ -1542,8 +1550,11 @@ class CatalogRepository @Inject constructor(
 
     private fun guidIds(j: JsonElement?): Pair<Int?, String?> {
         val guids = j.array("Guid").mapNotNull { it.str("id") }
-        return guids.firstOrNull { it.startsWith("tmdb://") }?.removePrefix("tmdb://")?.toIntOrNull() to
-            guids.firstOrNull { it.startsWith("imdb://") }?.removePrefix("imdb://")
+        // (Plex's older agents give no list of ids, only the item's own: "com.plexapp.agents.themoviedb://603?lang=en".)
+        val old = j.str("guid").orEmpty()
+        fun oldId(agent: String) = old.takeIf { it.startsWith("com.plexapp.agents.$agent://") }?.substringAfter("://")?.substringBefore('?')?.substringBefore('/')
+        return (guids.firstOrNull { it.startsWith("tmdb://") }?.removePrefix("tmdb://")?.toIntOrNull() ?: oldId("themoviedb")?.toIntOrNull()) to
+            (guids.firstOrNull { it.startsWith("imdb://") }?.removePrefix("imdb://") ?: oldId("imdb"))
     }
 
     /**
@@ -1671,18 +1682,27 @@ class CatalogRepository @Inject constructor(
     }
 
     /** Continue watching from every server (Plex On Deck, Jellyfin / Emby resume), for the TV's Watch Next row. */
-    suspend fun continueWatching(type: MediaType): List<MediaItem> = coroutineScope {
+    suspend fun continueWatching(type: MediaType): List<MediaItem> = continueWatchingOrNull(type).orEmpty()
+
+    /**
+     * As [continueWatching]; null when there are servers and none of them answered (the network not up yet just after
+     * the box starts, a server that's off), so the caller can ask again rather than take it as "nothing to continue".
+     * (2026-12-15: after a reboot the home screen's Continue watching held only new-episode cards, without pictures.)
+     */
+    suspend fun continueWatchingOrNull(type: MediaType): List<MediaItem>? = coroutineScope {
         val a = store.current()
         val parts = buildList {
-            plexServers(a).forEach { p -> add(async { runCatching { withTimeoutOrNull(20_000) { plexOnDeck(a, p, type)?.items } }.getOrNull().orEmpty() }) }
-            a.jellyfin?.let { j -> add(async { runCatching { withTimeoutOrNull(20_000) { serverResume(a, j, emby = false, type)?.items } }.getOrNull().orEmpty() }) }
-            a.emby?.let { e -> add(async { runCatching { withTimeoutOrNull(20_000) { serverResume(a, e, emby = true, type)?.items } }.getOrNull().orEmpty() }) }
+            plexServers(a).forEach { p -> add(async { runCatching { withTimeoutOrNull(20_000) { plexOnDeck(a, p, type)?.items } }.getOrNull() }) }
+            a.jellyfin?.let { j -> add(async { runCatching { withTimeoutOrNull(20_000) { serverResume(a, j, emby = false, type)?.items } }.getOrNull() }) }
+            a.emby?.let { e -> add(async { runCatching { withTimeoutOrNull(20_000) { serverResume(a, e, emby = true, type)?.items } }.getOrNull() }) }
         }
-        parts.awaitAll().flatten().distinctBy { it.key }
+        val got = parts.awaitAll()
+        if (got.isNotEmpty() && got.all { it == null }) null else got.filterNotNull().flatten().distinctBy { it.key }
     }
 
     private suspend fun plexOnDeck(a: Accounts, p: PlexAuth, type: MediaType): MediaRow? {
-        val all = plexGet(a, p, "/library/onDeck?includeGuids=1")?.array("Metadata").orEmpty()
+        // (Null: the server didn't answer, which isn't "nothing on deck".)
+        val all = (plexGet(a, p, "/library/onDeck?includeGuids=1") ?: return null).array("Metadata")
         val items = coroutineScope {
             all.filter { it.str("type") == if (type == MediaType.Movie) "movie" else "episode" }.take(20).map { j ->
                 async {
@@ -2219,7 +2239,7 @@ class CatalogRepository @Inject constructor(
 
     // ------------------------------------------------------------------ In your library
 
-    /** Answers already worked out this run (title key → copies), kept for 10 minutes; 1 minute when a server didn't answer. */
+    /** Answers already worked out this run (title key → copies), kept for 10 minutes; 1 minute when a server didn't answer or nothing has it. */
     private val copyCache = BoundedCache<String, Timed<List<LibraryCopy>>>(300)
     private val plexSectionCache = ConcurrentHashMap<String, Pair<Long, List<JsonElement>>>()
 
@@ -2246,16 +2266,25 @@ class CatalogRepository @Inject constructor(
         fun <T> timed(name: String, r: List<T>?): List<T>? = r.also {
             android.util.Log.i("Copies", "$name: ${it?.size ?: "no answer"} in ${android.os.SystemClock.elapsedRealtime() - t0} ms")
         }
+        // A source that failed quickly (a blip: a dropped connection, an error) is asked once more, straight away
+        // (2026-12-15). Not one that took its whole wait: that server is down, and a second wait would only hold up Play.
+        suspend fun <T> once(name: String, ms: Long, ask: suspend () -> List<T>): List<T>? {
+            val began = android.os.SystemClock.elapsedRealtime()
+            val first = try { withTimeoutOrNull(ms) { ask() } } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            if (first != null || android.os.SystemClock.elapsedRealtime() - began > 5_000) return first
+            android.util.Log.i("Copies", "$name: no answer, asking once more")
+            return try { withTimeoutOrNull(ms) { ask() } } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        }
         val answers = coroutineScope {
             val jobs = buildList {
                 plexServers(a).forEach { p -> add(async {
-                    timed("Plex ${p.serverName}", runCatching { withTimeoutOrNull(15_000) { plexCopiesOf(a, p, item) } }.getOrNull())
+                    timed("Plex ${p.serverName}", once("Plex ${p.serverName}", 15_000) { plexCopiesOf(a, p, item) })
                         ?.also { found -> if (home != null && found.isNotEmpty() && isHomeAddress(p.serverUrl)) runCatching { home(found) } }
                 }) }
                 listOfNotNull(a.jellyfin?.let { it to false }, a.emby?.let { it to true }).forEach { (srv, emby) ->
-                    add(async { timed(if (emby) "Emby" else "Jellyfin", runCatching { withTimeoutOrNull(15_000) { serverCopies(a, srv, emby, item) } }.getOrNull()) })
+                    add(async { timed(if (emby) "Emby" else "Jellyfin", once(if (emby) "Emby" else "Jellyfin", 15_000) { serverCopies(a, srv, emby, item) }) })
                 }
-                add(async { timed("IPTV", runCatching { withTimeoutOrNull(20_000) { providerCopies(item) } }.getOrNull()) })
+                add(async { timed("IPTV", once("IPTV", 20_000) { providerCopies(item) }) })
             }
             jobs.awaitAll()
         }
@@ -2263,7 +2292,9 @@ class CatalogRepository @Inject constructor(
         val found = answers.flatMap { it.orEmpty() }
             .distinctBy { it.source + "|" + (if (it.source == "Plex") it.ref?.substringAfter('@', "") else "") + "|" + it.version?.plexMedia + "|" + it.version?.sourceId }
         // A server that didn't answer would show the title as "not in your library" for 10 minutes: ask again sooner.
-        copyCache[item.key] = Timed.forMs(found, if (answers.any { it == null }) 60_000L else 10 * 60_000L)
+        // And "nowhere" is kept a minute only (2026-12-15): a lookup that missed a title that's there, or one added
+        // to the server just now, was stuck as "no source" for the 10 minutes.
+        copyCache[item.key] = Timed.forMs(found, if (answers.any { it == null } || found.isEmpty()) 60_000L else 10 * 60_000L)
         return found
     }
 
@@ -2272,6 +2303,10 @@ class CatalogRepository @Inject constructor(
     private fun unranked(title: String) = title.replace(RANKED, "").replace(YEAR_AFTER, "").ifBlank { title }
 
     /** True when a server's entry is this title: same TMDB or IMDb id, or (no ids to go on) same name and year. */
+    /** A name for comparing loosely: letters and digits only, lower case, look-alike digits as their letters. */
+    private fun alike(name: String): String = name.lowercase().filter { it.isLetterOrDigit() }
+        .map { when (it) { '1' -> 'i'; '0' -> 'o'; '3' -> 'e'; '4' -> 'a'; '5' -> 's'; '7' -> 't'; else -> it } }.joinToString("")
+
     private fun sameTitle(item: MediaItem, tmdbId: Int?, imdbId: String?, name: String?, year: Int?): Boolean {
         // Either id agreeing is enough (an addon's row can carry one id that's off while the other is right;
         // 2026-11-24: shows opened from an addon's row all said "not in your library").
@@ -2356,37 +2391,105 @@ class CatalogRepository @Inject constructor(
             val m = plexGet(a, p, "/library/metadata/$rk")?.array("Metadata")?.firstOrNull() ?: return listOf(LibraryCopy("Plex", null, plexRef(p, rk)))
             return if (item.type == MediaType.Movie) plexCopies(p, m) else listOf(plexCopies(p, m).first())
         }
+        // Seen on this server already this run (its library rows, its Continue watching) under the same TMDB id: it's
+        // there, whatever the server calls it. (2026-12-15, a report: a show part-watched on Plex, opened from Trakt's
+        // Continue watching, said "no source": the search by name below found nothing, e.g. a title the server
+        // spells its own way.)
+        item.tmdbId?.let { ownRefs["tmdb:${item.type.name}:$it"] }?.takeIf { it.first == "Plex" }?.second?.let { ref ->
+            val (server, rk) = plexResolve(a, ref) ?: return@let
+            if (server.machineId != p.machineId) return@let
+            val m = runCatching { plexGet(a, p, "/library/metadata/$rk") }.getOrNull()?.array("Metadata")?.firstOrNull() ?: return@let
+            if (item.type != MediaType.Movie) return listOf(plexCopies(p, m).first())
+            if (!m.array("Media").firstOrNull()?.array("Part").isNullOrEmpty()) return plexCopies(p, m)
+        }
         val sections = (plexSectionCache[p.machineId]?.takeIf { System.currentTimeMillis() - it.first < 30 * 60_000L }?.second
             ?: plexGet(a, p, "/library/sections")?.array("Directory")?.also { plexSectionCache[p.machineId] = System.currentTimeMillis() to it }
             ?: throw IOException("${p.serverName} didn't answer")) // a failure, not "no copy" (see copiesOf)
             .filter { it.str("type") == if (item.type == MediaType.Movie) "movie" else "show" }
             .mapNotNull { it.str("key") }
+        // (A search the server didn't answer, a blip, isn't "it hasn't got it": with nothing found, the whole lookup
+        // then counts as no answer, which is asked again in a minute and isn't shown as "not in your library". 2026-12-15.)
+        val unanswered = java.util.concurrent.atomic.AtomicBoolean(false)
         for (name in searchNames(item.title)) {
             val hits = coroutineScope {
                 sections.map { key ->
                     async {
-                        runCatching { plexGet(a, p, "/library/sections/$key/all?title=${enc(name)}&includeGuids=1&X-Plex-Container-Start=0&X-Plex-Container-Size=30") }
-                            .getOrNull()?.array("Metadata").orEmpty()
+                        (runCatching { plexGet(a, p, "/library/sections/$key/all?title=${enc(name)}&includeGuids=1&X-Plex-Container-Start=0&X-Plex-Container-Size=30") }
+                            .getOrNull() ?: null.also { unanswered.set(true) })?.array("Metadata").orEmpty()
                     }
                 }.awaitAll().flatten()
             }
             val match = hits.firstOrNull { j -> val (t, i) = guidIds(j); sameTitle(item, t, i, j.str("title"), j.int("year")) }
             if (match != null) return if (item.type == MediaType.Movie) plexCopies(p, plexFull(a, p, match)) else listOf(plexCopies(p, match).first())
         }
+        // Not under its name: a loose look, by the start of the title's longest word ("Plur" finds "PLUR1BUS" for
+        // Pluribus), accepted on the ids alone, never on a name that's merely alike. One more ask a library. (2026-12-15)
+        unranked(item.title).split(' ', '-', ':', '.').map { w -> w.filter { it.isLetterOrDigit() } }.maxByOrNull { it.length }?.takeIf { it.length >= 5 }?.take(4)?.let { start ->
+            val hits = coroutineScope {
+                sections.map { key ->
+                    async {
+                        (runCatching { plexGet(a, p, "/library/sections/$key/all?title=${enc(start)}&includeGuids=1&X-Plex-Container-Start=0&X-Plex-Container-Size=100") }
+                            .getOrNull() ?: null.also { unanswered.set(true) })?.array("Metadata").orEmpty()
+                    }
+                }.awaitAll().flatten()
+            }
+            // (Or, where the server gives no ids to go by (its older agents): the same name once look-alike digits are
+            // read as letters, "PLUR1BUS" = "Pluribus", and the same year.)
+            val want = alike(unranked(item.title))
+            val match = hits.firstOrNull { j -> val (t, i) = guidIds(j); sameTitle(item, t, i, null, null) }
+                ?: hits.firstOrNull { j ->
+                    val (t, i) = guidIds(j)
+                    val y = j.int("year")
+                    !((item.tmdbId != null && t != null) || (item.imdbId != null && i != null)) && want.length >= 4 &&
+                        (alike(j.str("title").orEmpty()) == want || alike(j.str("originalTitle").orEmpty()) == want) &&
+                        item.year != null && y != null && abs(item.year - y) <= 1
+                }
+            android.util.Log.i("Copies", "${p.serverName}: loose \"$start\": ${hits.size}, matched ${match != null}")
+            if (match != null) return if (item.type == MediaType.Movie) plexCopies(p, plexFull(a, p, match)) else listOf(plexCopies(p, match).first())
+        }
         // Plex's own search is looser (accents, punctuation, alternative titles): last try, matched on the ids.
         val want = if (item.type == MediaType.Movie) "movie" else "show"
-        val hubs = runCatching { plexGet(a, p, "/hubs/search?query=${enc(unranked(item.title))}&limit=20&includeGuids=1") }.getOrNull()?.array("Hub").orEmpty()
+        val hubs = (runCatching { plexGet(a, p, "/hubs/search?query=${enc(unranked(item.title))}&limit=20&includeGuids=1") }.getOrNull() ?: null.also { unanswered.set(true) })?.array("Hub").orEmpty()
         // Only real library items: Plex's search also returns online "Discover" titles that aren't on the server.
         val loose = hubs.filter { it.str("type") == want }.flatMap { it.array("Metadata") }
             .filter { j -> j.str("librarySectionID") != null || j.int("librarySectionID") != null }
             .firstOrNull { j -> val (t, i) = guidIds(j); sameTitle(item, t, i, j.str("title"), j.int("year")) }
-            ?: return emptyList()
+            // Not found by name: by Plex's own id for the title, which Trakt knows from the TMDB id. An exact match
+            // however the server spells it ("PLUR1BUS" for Pluribus), even when it hasn't been seen there this run.
+            ?: plexByGuid(a, p, item)?.let { m -> return if (item.type == MediaType.Movie) plexCopies(p, plexFull(a, p, m)) else listOf(plexCopies(p, m).first()) }
+            // (For a report: what the search did find, so "not in your library" can be told from "found, not matched".)
+            ?: return emptyList<LibraryCopy>().also {
+                if (unanswered.get()) throw IOException("${p.serverName} didn't answer a search")
+                val all = hubs.filter { it.str("type") == want }.flatMap { it.array("Metadata") }
+                android.util.Log.i("Copies", "${p.serverName}: no match in ${sections.size} libraries; its search gave ${all.size} (${all.count { j -> guidIds(j).let { g -> g.first != null || g.second != null } }} with ids), ids asked: tmdb=${item.tmdbId != null} imdb=${item.imdbId != null}")
+            }
         // Search results carry less detail (no resolution): read the item itself.
         val full = loose.str("ratingKey")?.let { rk -> runCatching { plexGet(a, p, "/library/metadata/$rk") }.getOrNull()?.array("Metadata")?.firstOrNull() }
             ?: return emptyList()
         // And only when it has a file to play.
         if (full.array("Media").firstOrNull()?.array("Part").isNullOrEmpty()) return emptyList()
         return if (item.type == MediaType.Movie) plexCopies(p, full) else listOf(plexCopies(p, full).first())
+    }
+
+    /** Plex's own ids for titles ("plex://show/…"), from Trakt by TMDB id; "" = Trakt has none. Kept while the app runs. */
+    private val plexGuids = ConcurrentHashMap<String, String>()
+
+    /**
+     * [item] on server [p] by Plex's own id for it (the same on every server using Plex's agents), asked of Trakt with
+     * the title's TMDB id (the app's own Client ID: no Trakt sign-in needed). One Trakt call per title, only when the
+     * search by name found nothing. Null: no TMDB id, Trakt doesn't know it, or the server hasn't got it.
+     */
+    private suspend fun plexByGuid(a: Accounts, p: PlexAuth, item: MediaItem): JsonElement? {
+        val tmdb = item.tmdbId ?: return null
+        val kind = if (item.type == MediaType.Movie) "movie" else "show"
+        val guid = plexGuids["$kind:$tmdb"] ?: run {
+            val r = runCatching { http.get("https://api.trakt.tv/search/tmdb/$tmdb?type=$kind", trakt.headers()) }.getOrNull()?.takeIf { it.ok } ?: return null
+            (r.body.asArray().firstOrNull().child(kind).child("ids").child("plex").str("guid").orEmpty()).also { plexGuids["$kind:$tmdb"] = it }
+        }
+        if (guid.isEmpty()) return null
+        val found = runCatching { plexGet(a, p, "/library/all?guid=${enc("plex://$kind/$guid")}&includeGuids=1") }.getOrNull()?.array("Metadata").orEmpty()
+        android.util.Log.i("Copies", "${p.serverName}: by Plex id: ${found.size}")
+        return found.firstOrNull { it.str("type") == kind }
     }
 
     private suspend fun serverCopies(a: Accounts, srv: MediaServerAuth, emby: Boolean, item: MediaItem): List<LibraryCopy> {
@@ -2400,7 +2503,8 @@ class CatalogRepository @Inject constructor(
                     "${srv.serverUrl}/Users/${srv.userId}/Items?Recursive=true&IncludeItemTypes=$kind&SearchTerm=${enc(name)}&Fields=ProviderIds,ProductionYear&EnableImages=false&Limit=30",
                     mediaServers.headers(emby, a.deviceId, srv.token),
                 )
-            }.getOrNull()?.takeIf { it.ok } ?: return emptyList()
+                // (No answer isn't "it hasn't got it": see copiesOf.)
+            }.getOrNull()?.takeIf { it.ok } ?: throw IOException("$source didn't answer a search")
             val match = r.body.array("Items").firstOrNull { j ->
                 sameTitle(item, j.child("ProviderIds").str("Tmdb")?.toIntOrNull(), j.child("ProviderIds").str("Imdb"), j.str("Name"), j.int("ProductionYear"))
             }
@@ -4425,8 +4529,11 @@ class CatalogRepository @Inject constructor(
         val cacheKey = item.type.name + ":" + (item.tmdbId ?: item.imdbId ?: item.key)
         publicArtCache[cacheKey]?.let { return it.takeIf { a -> a.first.isNotEmpty() } }
         val key = store.current().tmdbKey ?: return null
-        val id = runCatching { tmdbIdFor(item) }.getOrNull()
-        val r = id?.let { runCatching { http.get(tmdb.url(if (item.type == MediaType.Movie) "/movie/$it" else "/tv/$it", key), tmdb.headers(key)) }.getOrNull()?.takeIf { x -> x.ok } }
+        // (TMDB not reached, e.g. the box just switched on and the network isn't up yet: not kept as "has none", so the
+        // next ask looks again. It was kept, and a launcher started at boot showed blank cards until it was restarted.
+        // 2026-12-15.)
+        val id = runCatching { tmdbIdFor(item) }.getOrElse { return null }
+        val r = id?.let { http.runCatching { get(tmdb.url(if (item.type == MediaType.Movie) "/movie/$it" else "/tv/$it", key), tmdb.headers(key)) }.getOrElse { return null }.takeIf { x -> x.ok } ?: return null }
         val art = r?.body?.str("backdrop_path")?.let { "${TMDB_IMG}w780$it" to true }
             ?: r?.body?.str("poster_path")?.let { "${TMDB_IMG}w500$it" to false }
         publicArtCache[cacheKey] = art ?: ("" to false)

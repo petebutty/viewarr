@@ -26,9 +26,21 @@ object Discover {
     /** The main menu's entries (SideMenu's live entries), by name. */
     const val TRENDING_ENTRY = "Trending"
     const val NEW_ENTRY = "What's new"
-    fun isSet(set: String?) = set == TRENDING || set == NEW
+    /** Previewarr's Discover Movies / Discover Shows tiles: what to watch next, one kind to a page ([hubRows]). */
+    const val HUB_MOVIES = "discover:Movie"
+    const val HUB_SHOWS = "discover:Show"
+    fun hub(type: MediaType) = if (type == MediaType.Show) HUB_SHOWS else HUB_MOVIES
+    fun isHub(set: String?) = set == HUB_MOVIES || set == HUB_SHOWS
+    /** A Discover page's rows as moved and hidden on it (rows by their names, lower case; LibRowEdit keeps them). */
+    class Layout(val order: List<String>, val hidden: Set<String>)
+    private val _layouts = MutableStateFlow<Map<String, Layout>>(emptyMap())
+    val layouts = _layouts.asStateFlow()
+    fun setLayout(set: String, order: List<String>, hidden: Set<String>) = _layouts.update { it + (set to Layout(order, hidden)) }
+    fun isSet(set: String?) = set == TRENDING || set == NEW || set == HUB_MOVIES || set == HUB_SHOWS
     fun setOf(entry: String) = when (entry) { TRENDING_ENTRY -> TRENDING; NEW_ENTRY -> NEW; else -> null }
-    fun entryOf(set: String?) = when (set) { TRENDING -> TRENDING_ENTRY; NEW -> NEW_ENTRY; else -> null }
+    fun entryOf(set: String?) = when (set) {
+        TRENDING -> TRENDING_ENTRY; NEW -> NEW_ENTRY; HUB_MOVIES -> "Discover Movies"; HUB_SHOWS -> "Discover Shows"; else -> null
+    }
 
     /** Every row of both pages as loaded (MediaViewModel publishes them). */
     private val _rows = MutableStateFlow<Map<MediaType, List<MediaRow>>>(emptyMap())
@@ -41,6 +53,8 @@ object Discover {
     private fun isRecent(r: MediaRow) = !r.id.startsWith("stremio-") && !isJustAdded(r) && r.title.startsWith("Recently added")
     private fun isDeck(r: MediaRow) = r.group == "deck" || r.title.startsWith("Continue watching")
     private fun isLatest(r: MediaRow) = r.id.startsWith("stremio-") && !isService(r) && Regex("(?i)\\blatest\\b").containsMatchIn(r.title)
+    /** A list switched on for the Discover pages (DiscoverLists): on those pages only. */
+    private fun isList(r: MediaRow) = r.id.startsWith(io.github.petebutty.viewarr.data.media.DiscoverLists.ROW)
     private fun isMdbList(r: MediaRow) = r.id.startsWith("stremio-") && r.title.contains("MDBList", ignoreCase = true)
     /** Trending-page rows (kept off Movies / Shows). */
     private fun isTrending(r: MediaRow) = r.id.startsWith("tmdb-trending-") || r.id.startsWith("tmdb-popular-") ||
@@ -94,14 +108,51 @@ object Discover {
         )
         val chosen = picks.filterNotNull().toMutableList()
         if (chosen.size < 8) rows.filter { r ->
-            r !in chosen && !isDeck(r) && !isRecent(r) && !isService(r) && !isTrending(r) && !isJustAdded(r) &&
+            r !in chosen && !isDeck(r) && !isRecent(r) && !isService(r) && !isTrending(r) && !isJustAdded(r) && !isList(r) &&
                 !r.id.startsWith("stremio-") && !r.id.startsWith("xc-top-") && !NOT_TITLES.containsMatchIn(r.title)
         }.take(8 - chosen.size).let { chosen += it }
         return chosen.take(8)
     }
 
-    /** A page's rows: films and shows together. */
+    /**
+     * A Discover page's rows (films, or shows): trending, new on the streaming services, just out, popular, your
+     * watchlist and what's recommended for you, most watched, top rated, new on IPTV and from addons, then the lists
+     * switched on for these pages (DiscoverLists: charts, curated lists, genres). Nothing from your own libraries (those
+     * are their own tiles and the home screen's rows). Each title once, but for your watchlist and those lists (a
+     * genre's or a list's row is the whole of it).
+     * In the order they've been moved to on the page, the hidden ones out ([layouts]).
+     */
+    private fun hubRows(type: MediaType, rows: List<MediaRow>): List<MediaRow> {
+        val t = type.name
+        fun one(id: String, title: String) = rows.firstOrNull { it.id == id }?.copy(id = "disc-$id", title = title)
+        fun many(id: String, title: String, f: (MediaRow) -> Boolean) = interleave(id, title, rows.filter(f))
+        val watchlist = rows.firstOrNull { it.id.contains("-watchlist-") || it.id.contains("-favourites-") }
+        val list = listOfNotNull(
+            one("tmdb-trending-$t", "Trending this week"),
+            many("disc-hub-new-$t", "New on streaming services", ::isJustAdded),
+            if (type == MediaType.Movie) one("tmdb-cinema-$t", "In cinemas") else one("tmdb-airing-$t", "On TV this week"),
+            one("tmdb-popular-$t", "Popular right now"),
+            watchlist,
+            one("trakt-reco-$t", "Recommended for you"),
+            many("disc-hub-mdb-$t", "Most watched", ::isMdbList),
+            one("tmdb-top-$t", "Top rated"),
+            one("xc-new-$t", "New on IPTV"),
+            many("disc-hub-latest-$t", "Latest from your addons", ::isLatest),
+        ) + rows.filter(::isList)
+        val layout = _layouts.value[hub(type)]
+        val placed = layout?.order.orEmpty().withIndex().associate { it.value to it.index }
+        val laid = list.filter { it.title.lowercase() !in layout?.hidden.orEmpty() }.withIndex()
+            .sortedWith(compareBy({ placed[it.value.title.lowercase()] ?: Int.MAX_VALUE }, { it.index })).map { it.value }
+        val seen = HashSet<String>()
+        return laid.mapNotNull { r ->
+            if (r === watchlist || isList(r)) r else r.copy(items = r.items.filter { seen.add(itemKey(it)) }).takeIf { it.items.size >= 5 }
+        }
+    }
+
+    /** A page's rows: films and shows together (a Discover page: its own kind only). */
     fun pageRows(set: String, all: Map<MediaType, List<MediaRow>>): List<MediaRow> {
+        if (set == HUB_MOVIES) return hubRows(MediaType.Movie, all[MediaType.Movie].orEmpty())
+        if (set == HUB_SHOWS) return hubRows(MediaType.Show, all[MediaType.Show].orEmpty())
         val m = all[MediaType.Movie].orEmpty(); val s = all[MediaType.Show].orEmpty()
         fun pair(id: String, title: String, f: (MediaRow) -> Boolean) = interleave(id, title, m.filter(f) + s.filter(f))
         fun one(list: List<MediaRow>, id: String, title: String) = list.firstOrNull { it.id == id }?.copy(id = "disc-$id", title = title)

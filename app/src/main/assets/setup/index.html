@@ -158,7 +158,7 @@ a.link.alt{background:transparent;border:1px solid var(--line);color:var(--text)
     if (pos < 0) return chooseScreen();
     if (pos >= chosen.length) return doneScreen();
     ({ livetv: liveTv, tmdb: tmdb, trakt: () => linkScreen('trakt'), plex: () => linkScreen('plex'),
-       stremio: stremio, jellyfin: () => mediaServer('jellyfin'), emby: () => mediaServer('emby'), vod: vod, seerr: seerr, mdblist: mdblist, music: music })[chosen[pos]]();
+       stremio: stremio, jellyfin: () => mediaServer('jellyfin'), emby: () => mediaServer('emby'), vod: vod, seerr: seerr, radarr: () => arr('radarr', 'Radarr', '7878'), sonarr: () => arr('sonarr', 'Sonarr', '8989'), mdblist: mdblist, music: music })[chosen[pos]]();
   }
 
   function chooseScreen() {
@@ -382,6 +382,24 @@ a.link.alt{background:transparent;border:1px solid var(--line);color:var(--text)
     form(async () => saved(await api('mdblist', { key: val('key') }), 'MDBList connected.'));
   }
 
+  // Radarr / Sonarr: for whoever runs the server (downloads on the Requests page, searching again).
+  function arr(id, name, port) {
+    render(`<h1>${name}</h1>
+      <p>For whoever runs the server. With ${name} connected, the <b>Requests</b> page shows its downloads as ${name} has them, what's stuck and why, and can search again or take a download off.</p>
+      <ol class="how">
+        <li>Open ${name} in a browser and go to <b>Settings → General</b>.</li>
+        <li>Copy the <b>API Key</b>.</li>
+        <li>Paste it below with the address you open ${name} at (for example <code>192.168.1.50:${port}</code>).</li>
+      </ol>
+      <form autocomplete="off" novalidate>
+        <label class="f" for="server">${name} address</label><input type="url" id="server" autocapitalize="off" spellcheck="false" placeholder="192.168.1.50:${port}">
+        <label class="f" for="key">API key</label><input type="text" id="key" autocapitalize="off" spellcheck="false">
+        ${nav('<button class="primary" type="submit">Save</button>')}
+      </form>`);
+    wireNav();
+    form(async () => saved(await api(id, { server: val('server'), key: val('key') }), name + ' connected.'));
+  }
+
   function seerr() {
     render(`<h1>Seerr</h1>
       <p>Seerr (Overseerr or Jellyseerr) lets you request films and shows to keep: hold OK on a poster in Viewarr and choose <b>Request on Seerr</b>.</p>
@@ -393,6 +411,9 @@ a.link.alt{background:transparent;border:1px solid var(--line);color:var(--text)
       <form autocomplete="off" novalidate>
         <label class="f" for="server">Seerr address</label><input type="url" id="server" autocapitalize="off" spellcheck="false" placeholder="192.168.1.50:5055">
         <label class="f" for="key">API key</label><input type="text" id="key" autocapitalize="off" spellcheck="false">
+        <div class="note">Or leave the key empty and sign in as one of Seerr's users: requests are then made as that person. Seerr signs a user out after about a month.</div>
+        <label class="f" for="suser">Seerr user name or email</label><input type="text" id="suser" autocapitalize="off" spellcheck="false">
+        <label class="f" for="spass">Password</label><input type="password" id="spass" autocomplete="off">
         ${nav('<button class="primary" type="submit">Save</button>')}
       </form>`);
     wireNav();
@@ -412,7 +433,7 @@ a.link.alt{background:transparent;border:1px solid var(--line);color:var(--text)
         }
       } catch (e) {}
     })();
-    form(async () => saved(await api('seerr', { server: val('server'), key: val('key') }), 'Seerr connected.'));
+    form(async () => saved(await api('seerr', { server: val('server'), key: val('key'), username: val('suser'), password: view.querySelector('#spass').value }), 'Seerr connected.'));
   }
 
   // Music: off unless turned on here; then which servers' music to use, and an optional Navidrome login.

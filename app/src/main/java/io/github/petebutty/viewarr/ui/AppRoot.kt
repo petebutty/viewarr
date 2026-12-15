@@ -108,6 +108,7 @@ class AppViewModel @Inject constructor(
     house: House,
     houseSync: io.github.petebutty.viewarr.data.report.HouseSync,
     private val followedShows: io.github.petebutty.viewarr.data.media.FollowedShows,
+    private val seerrWatch: io.github.petebutty.viewarr.data.media.SeerrWatch,
 ) : ViewModel() {
     /** Setup was shown in this run of the app (so the tour follows it). */
     var sawSetup by androidx.compose.runtime.mutableStateOf(false)
@@ -133,6 +134,8 @@ class AppViewModel @Inject constructor(
             io.github.petebutty.viewarr.ui.common.AppStart.after(30_000)
             // New episodes of the shows you follow (Settings → Notifications → New episodes), every 3 hours.
             followedShows.start(viewModelScope)
+            // Seerr's requests (Settings → Notifications → Requests): ready to watch, downloading, waiting for approval.
+            seerrWatch.start(viewModelScope)
         }
         // What the signed-in person may do (an admin's locks on their Dispatcharr user).
         accessLoader.start(viewModelScope)
@@ -354,6 +357,8 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
                             io.github.petebutty.viewarr.ui.launcher.LauncherSettings(s.session, vm::signOut) }
                         // (Its Library pages: every library as a tile, and one library's wall of posters.)
                         else if (io.github.petebutty.viewarr.ui.launcher.LauncherLibrary.open) io.github.petebutty.viewarr.ui.launcher.LauncherLibraryPages()
+                        // (The Requests page: what's been asked of Seerr, to follow and manage. RequestsPage.)
+                        else if (io.github.petebutty.viewarr.ui.launcher.RequestsPage.open) io.github.petebutty.viewarr.ui.launcher.RequestsPageScreen()
                         // (The Home page: Home Assistant's rooms, lights, scenes and vacuum. HaHomePage.)
                         else if (io.github.petebutty.viewarr.ui.homeassistant.HaHomeScreen.open) io.github.petebutty.viewarr.ui.homeassistant.HaHomePage()
                         // (The YouTube page, with Viewarr Tube on the box: YouTubePage.)
