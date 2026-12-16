@@ -1388,6 +1388,9 @@ private fun BoxScope.PagesLayer(
         // (One lambda kept: it's state now, so a fresh one each redraw would re-place the corner window every time.)
         val pushFn = remember(guidePush) { { guidePush.value } }
         SideEffect { if (CornerPicture.pushPx !== pushFn) CornerPicture.pushPx = pushFn }
+        // (Gone, e.g. to Previewarr's home screen with the menu still open: its push goes with it. Left behind, a film
+        // in the corner sat a menu's width to the right there until the guide was opened again.)
+        androidx.compose.runtime.DisposableEffect(pushFn) { onDispose { if (CornerPicture.pushPx === pushFn) CornerPicture.pushPx = { 0 } } }
         // (Search isn't a page any more: openPage(Search) opens quick search over the page instead.)
         if (hs.page == Page.Music) {
             MusicScreen(

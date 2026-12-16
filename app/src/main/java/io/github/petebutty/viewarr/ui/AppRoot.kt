@@ -359,6 +359,8 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
                         else if (io.github.petebutty.viewarr.ui.launcher.LauncherLibrary.open) io.github.petebutty.viewarr.ui.launcher.LauncherLibraryPages()
                         // (The Requests page: what's been asked of Seerr, to follow and manage. RequestsPage.)
                         else if (io.github.petebutty.viewarr.ui.launcher.RequestsPage.open) io.github.petebutty.viewarr.ui.launcher.RequestsPageScreen()
+                        // (Radarr's / Sonarr's own page: its library, downloads and health. ui/arr/ArrPage.)
+                        else if (io.github.petebutty.viewarr.ui.arr.ArrPage.open != null) io.github.petebutty.viewarr.ui.arr.ArrPage.open?.let { io.github.petebutty.viewarr.ui.arr.ArrPageScreen(it) }
                         // (The Home page: Home Assistant's rooms, lights, scenes and vacuum. HaHomePage.)
                         else if (io.github.petebutty.viewarr.ui.homeassistant.HaHomeScreen.open) io.github.petebutty.viewarr.ui.homeassistant.HaHomePage()
                         // (The YouTube page, with Viewarr Tube on the box: YouTubePage.)

@@ -50,7 +50,9 @@ object AlertBanner {
         LaunchedEffect(seq) {
             if (text != null) { kotlinx.coroutines.delay(7_000); text = null }
         }
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        // (On a phone: at the phone's own size, not the TV canvas's, and two lines if it needs them. 2026-12-15)
+        val phone = io.github.petebutty.viewarr.BuildConfig.MOBILE
+        io.github.petebutty.viewarr.ui.mobile.Mobile.Phone { Box(Modifier.fillMaxSize().padding(horizontal = if (phone) 12.dp else 0.dp), contentAlignment = Alignment.TopCenter) {
             AnimatedVisibility(
                 visible = current != null,
                 enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut(),
@@ -65,10 +67,10 @@ object AlertBanner {
                     if (pic != null) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(pic), null, Modifier.size(22.dp))
                     Text(
                         (if (pic == null) "$mark  " else "") + (current ?: ""), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        maxLines = if (phone) 2 else 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-        }
+        } }
     }
 }

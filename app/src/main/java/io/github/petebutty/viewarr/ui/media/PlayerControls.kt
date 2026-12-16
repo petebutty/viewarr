@@ -319,6 +319,8 @@ fun PlayerOsd(
     episodeFocus: Int = 0,
     /** Where it's playing from ("Plex · Living room", "AIOStreams", "IPTV"), on the bar's small line. */
     from: String? = null,
+    /** In place of that line when there's something better to say (a YouTube video: its channel, views and date). */
+    about: String? = null,
     /** How far ahead the player has loaded: drawn on the seek bar, lighter, ahead of what's played. */
     bufferedMs: Long = 0,
     /** Coloured stretches on the seek bar: a YouTube video's SponsorBlock parts (data/youtube/YouTubeSkips.kt). */
@@ -360,7 +362,7 @@ fun PlayerOsd(
             smallLine = {
                 // The show's name (episodes) or "Film", and the play state.
                 // (Shrinks with "…" in the narrow info bar styles, so the badges after it aren't cut off.)
-                Text((if (title.contains(" · ")) title.substringBefore(" · ") else "Film") + (from?.let { "  ·  from $it" } ?: ""), fontSize = 14.sp, color = AppColors.TextSecondary,
+                Text(about ?: ((if (title.contains(" · ")) title.substringBefore(" · ") else "Film") + (from?.let { "  ·  from $it" } ?: "")), fontSize = 14.sp, color = AppColors.TextSecondary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 val state = if (buffering) "LOADING" else if (paused) "PAUSED" else null
                 if (state != null) {

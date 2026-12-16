@@ -127,7 +127,7 @@ class FollowedShows @Inject constructor(
             val first = news.first()
             val text = if (news.size == 1) "New episode · ${first.show.title} S${first.season} E${first.episode} is in your library"
                 else "${news.size} new episodes: " + news.joinToString(", ") { it.show.title }
-            HouseNotice.show(HouseNotice.Notice(text, "OK: open ${first.show.title}  ·  Back: dismiss", action = { DeepLink.pending.value = first.show.item() }))
+            HouseNotice.show(HouseNotice.Notice(text, "OK: open ${first.show.title}  ·  Back: dismiss", action = { DeepLink.pending.value = first.show.item() }, label = "🔔  A show you follow"))
         }
     }
 

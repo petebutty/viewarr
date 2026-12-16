@@ -1,5 +1,9 @@
 package io.github.petebutty.viewarr.ui.common
 
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -186,3 +190,32 @@ fun RoundBarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label:
         }
     }
 }
+
+/**
+ * A [SearchField] on a page reached with the remote: landing on it only highlights it; OK (or a tap) opens the
+ * keyboard. Back, the keyboard's own search key, Down or moving away closes it. (2026-12-16: the keyboard came up
+ * over the page whenever the highlight passed through the box.)
+ */
+@Composable
+fun OkToTypeField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+    var editing by remember { mutableStateOf(false) }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    SearchField(
+        value = value, onValueChange = onValueChange, placeholder = placeholder, readOnly = !editing,
+        keyboardActions = KeyboardActions(onAny = { editing = false; keyboard?.hide() }),
+        modifier = modifier.typeOnTap { editing = true }
+            .onFocusChanged { if (!it.isFocused) { editing = false; keyboard?.hide() } }
+            .onPreviewKeyEvent { e ->
+                if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (e.key) {
+                    androidx.compose.ui.input.key.Key.DirectionCenter, androidx.compose.ui.input.key.Key.Enter, androidx.compose.ui.input.key.Key.NumPadEnter ->
+                        if (editing) false else { editing = true; scope.launch { kotlinx.coroutines.android.awaitFrame(); keyboard?.show() }; true }
+                    androidx.compose.ui.input.key.Key.DirectionDown -> { editing = false; keyboard?.hide(); false }
+                    androidx.compose.ui.input.key.Key.Back -> if (editing) { editing = false; keyboard?.hide(); true } else false
+                    else -> false
+                }
+            },
+    )
+}
+

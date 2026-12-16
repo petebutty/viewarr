@@ -65,8 +65,9 @@ internal fun BoxScope.PosterMarks(item: MediaItem) {
     )
     val added = m.addedAt
     if (added != null && !(marked ?: m.watched) && System.currentTimeMillis() / 1000 - added < NEW_FOR_S) Text(
-        "NEW", fontSize = 9.sp, fontWeight = FontWeight.Black, color = Color(0xFF111111), letterSpacing = 0.8.sp, maxLines = 1,
-        modifier = Modifier.align(Alignment.TopStart).padding(6.dp).background(Color.White.copy(alpha = 0.95f), RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 1.dp),
+        // (In the theme's accent like the tick and the count: white with dark letters was hard to read, 2026-12-16.)
+        "NEW", fontSize = 10.sp, fontWeight = FontWeight.Black, color = AppColors.OnAccent, letterSpacing = 0.8.sp, maxLines = 1,
+        modifier = Modifier.align(Alignment.TopStart).padding(6.dp).background(AppColors.Accent, RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 1.dp),
     )
     m.started?.takeIf { marked == null }?.let { p ->
         Box(Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, bottom = 8.dp).fillMaxWidth().height(5.dp)

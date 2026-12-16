@@ -35,13 +35,13 @@ class HttpJson @Inject constructor(shared: OkHttpClient, val json: Json) {
     /** For the few calls where the server does long work before answering (installing a plugin). */
     private val slowClient: OkHttpClient = shared.newBuilder().readTimeout(150, java.util.concurrent.TimeUnit.SECONDS).callTimeout(150, java.util.concurrent.TimeUnit.SECONDS).build()
 
-    suspend fun get(url: String, headers: Map<String, String> = emptyMap()): JsonResponse {
+    suspend fun get(url: String, headers: Map<String, String> = emptyMap(), slow: Boolean = false): JsonResponse {
         // The Viewarr plugin's own app-data keys on a Dispatcharr without the plugin (or before it first writes them):
         // "not found" kept for half an hour, not asked again (each ask logged a warning in Dispatcharr's log, 2026-12-09).
         // (Only keys the plugin makes: ones another TV or an admin writes are always asked, so nothing waits on them.)
         val appData = url.contains("/app-data/") && PLUGIN_KEYS.any { url.contains("/app-data/$it/") }
         if (appData) appDataMissing[url]?.let { at -> if (System.currentTimeMillis() - at < APP_DATA_MISS_MS) return JsonResponse(404, null) else appDataMissing.remove(url) }
-        return call(Request.Builder().url(url).get(), headers).also { r -> if (appData && r.code == 404) appDataMissing[url] = System.currentTimeMillis() }
+        return call(Request.Builder().url(url).get(), headers, slow).also { r -> if (appData && r.code == 404) appDataMissing[url] = System.currentTimeMillis() }
     }
 
     suspend fun post(url: String, body: JsonElement? = null, headers: Map<String, String> = emptyMap(), slow: Boolean = false): JsonResponse {
@@ -94,6 +94,17 @@ class HttpJson @Inject constructor(shared: OkHttpClient, val json: Json) {
      * withContext ignored cancellation, so every withTimeoutOrNull around these only gave up when the socket did.
      * (Not enqueue(): OkHttp's queue allows 5 calls per server, which would have held up rows loading side by side.)
      */
+    /**
+     * A big reply (a whole Radarr library is 5 MB) read as it arrives and never held whole: [read] takes what it
+     * wants from the stream. Null: not a 2xx, or no body.
+     */
+    suspend fun <T> stream(url: String, headers: Map<String, String> = emptyMap(), read: (android.util.JsonReader) -> T): T? {
+        val b = Request.Builder().url(url).get()
+        headers.forEach { (k, v) -> b.header(k, v) }
+        b.header("Accept", "application/json").header("User-Agent", "Viewarr/0.7")
+        return send(b.build(), slow = true) { r -> if (!r.isSuccessful) null else r.body?.charStream()?.let { android.util.JsonReader(it).use(read) } }
+    }
+
     private suspend fun <T> send(request: Request, slow: Boolean = false, read: (Response) -> T): T {
         val call = (if (slow) slowClient else client).newCall(request)
         return suspendCancellableCoroutine { cont ->

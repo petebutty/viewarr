@@ -146,6 +146,8 @@ internal fun LauncherHome() {
     val musicOn by hiltViewModel<io.github.petebutty.viewarr.ui.music.MusicViewModel>().enabled.collectAsStateWithLifecycle()
     val seerrOn by movies.seerrOn.collectAsStateWithLifecycle()
     val arrOn by movies.arrOn.collectAsStateWithLifecycle()
+    val radarrOn by movies.radarrOn.collectAsStateWithLifecycle()
+    val sonarrOn by movies.sonarrOn.collectAsStateWithLifecycle()
     val naturalTiles = buildList {
         // Live TV: the TV guide (2026-11-25: it went straight into the last channel full screen; pick one there).
         if (Access.liveTv) add(Tile("Tv", "Live TV", "The TV guide: what's on now and next on every channel.") { Launcher.openLive() })
@@ -155,6 +157,9 @@ internal fun LauncherHome() {
         add(Tile("Shows", "Discover Shows", "Shows to watch next: trending, new on the streaming services, on TV this week, popular and top rated, and your watchlist.") { openHub(context, MediaType.Show, shows) })
         // Requests, once Seerr is set up: what's been asked for and where each stands (2026-12-15).
         if (seerrOn || arrOn) add(Tile("Requests", "Requests", "What's been requested and what's downloading: where each stands, what's stuck and why. Approve, decline, cancel or search again from here.") { RequestsPage.show() })
+        // Radarr and Sonarr, each once it's connected: its own page (ui/arr/ArrPage).
+        if (radarrOn) add(Tile("Radarr", "Radarr", "Your films as Radarr has them: what's there, what's missing and what's downloading. Search again or choose a release from here.") { io.github.petebutty.viewarr.ui.arr.ArrPage.show(io.github.petebutty.viewarr.data.remote.services.ArrService.Kind.Radarr) })
+        if (sonarrOn) add(Tile("Sonarr", "Sonarr", "Your shows as Sonarr has them: what's there, what's missing and what's downloading. Search again or choose a release from here.") { io.github.petebutty.viewarr.ui.arr.ArrPage.show(io.github.petebutty.viewarr.data.remote.services.ArrService.Kind.Sonarr) })
         add(Tile("Library", "Library", "Every library on your servers: go through everything in one, sorted and filtered your way.") { LauncherLibrary.show() })
         // Music, when it's set up (Navidrome, Plex or Jellyfin music: Viewarr's own Music page).
         if (musicOn) add(Tile("Music", "Music", "Your music: albums, artists, playlists and radio.") { Launcher.open(Page.Music) })

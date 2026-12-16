@@ -308,6 +308,8 @@ fun playbackCategories(vm: PlaybackSettingsViewModel = hiltViewModel(), opts: Ui
             if (!io.github.petebutty.viewarr.data.youtube.YouTubeEngine.here) emptyList() else listOf(
                 item("Resolution", "The highest resolution YouTube videos start in. Best for this TV picks it for you; a lower one saves data on a slow or capped connection. Change it for one video from Audio & subtitles → Resolution.",
                     k.YT_QUALITY, choices<io.github.petebutty.viewarr.data.settings.YouTubeQuality>(), s.youtubeQuality),
+                item("Play the next video automatically", "When a video ends, the one YouTube lines up after it plays (its first recommendation if it names none). Off: the video closes at its end.",
+                    k.YT_AUTOPLAY, choices<io.github.petebutty.viewarr.data.settings.AutoNext>(), s.youtubeAutoplay),
             ) + io.github.petebutty.viewarr.data.youtube.YouTubeSkips.kinds.map { kind ->
                 val key = io.github.petebutty.viewarr.data.youtube.YouTubeSkips.key(kind.id)
                 val now = s.youtubeSkips[kind.id] ?: kind.default

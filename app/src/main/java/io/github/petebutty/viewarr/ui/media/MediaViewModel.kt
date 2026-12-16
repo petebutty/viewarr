@@ -482,6 +482,9 @@ class MediaViewModel @Inject constructor(
 
     /** Radarr or Sonarr is set up (and this person may change sign-ins, i.e. runs the box): the Requests page has their downloads and tools. */
     val arrOn = store.accounts.map { (it.radarr != null || it.sonarr != null) && Access.can(Lock.ACCOUNTS) }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+    /** Each on its own: its tile and page (ui/arr/ArrPage). */
+    val radarrOn = store.accounts.map { it.radarr != null && Access.can(Lock.ACCOUNTS) }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+    val sonarrOn = store.accounts.map { it.sonarr != null && Access.can(Lock.ACCOUNTS) }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
     private val _downloads = MutableStateFlow<List<io.github.petebutty.viewarr.data.remote.services.ArrService.Download>>(emptyList())
     /** What Radarr and Sonarr are bringing down, as they tell it (empty with neither set up). */
     val downloads = _downloads.asStateFlow()
@@ -518,6 +521,34 @@ class MediaViewModel @Inject constructor(
         val a = arrAuth(kind) ?: return "${kind.label} isn't set up."
         return if (runCatching { arr.search(a, kind, titleId) }.getOrDefault(false)) "$title: ${kind.label} is searching. A download shows here when it finds one."
         else "$title: ${kind.label} didn't take the search."
+    }
+
+    /** [item] as Radarr (a film) or Sonarr (a show) has it; null when it hasn't, isn't set up, or this sign-in doesn't run the box. */
+    suspend fun arrTitle(item: MediaItem): io.github.petebutty.viewarr.data.remote.services.ArrService.Title? {
+        if (!arrOn.value) return null
+        val kind = if (item.type == MediaType.Movie) io.github.petebutty.viewarr.data.remote.services.ArrService.Kind.Radarr else io.github.petebutty.viewarr.data.remote.services.ArrService.Kind.Sonarr
+        val a = arrAuth(kind) ?: return null
+        return runCatching { arr.find(a, kind, item.tmdbId, null) }.getOrNull()
+    }
+
+    /** A show's seasons in Sonarr (empty: no answer). */
+    suspend fun arrSeasons(titleId: Int): List<Int> {
+        val kind = io.github.petebutty.viewarr.data.remote.services.ArrService.Kind.Sonarr
+        val a = arrAuth(kind) ?: return emptyList()
+        return runCatching { arr.byId(a, kind, titleId) }.getOrNull()?.seasons.orEmpty()
+    }
+
+    /** What the indexers have for a film, or one season of a show (slow). Null: no answer. */
+    suspend fun arrReleases(kind: io.github.petebutty.viewarr.data.remote.services.ArrService.Kind, titleId: Int, season: Int?, episodeId: Int? = null) =
+        arrAuth(kind)?.let { a -> runCatching { arr.releases(a, kind, titleId, season, episodeId) }.getOrNull() }
+
+    suspend fun arrGrab(kind: io.github.petebutty.viewarr.data.remote.services.ArrService.Kind, r: io.github.petebutty.viewarr.data.remote.services.ArrService.Release): Boolean =
+        arrAuth(kind)?.let { a -> runCatching { arr.grab(a, r) }.getOrDefault(false) } ?: false
+
+    suspend fun arrMonitor(t: io.github.petebutty.viewarr.data.remote.services.ArrService.Title, on: Boolean): String {
+        val a = arrAuth(t.kind) ?: return "${t.kind.label} isn't set up."
+        return if (!runCatching { arr.monitor(a, t.kind, t.id, on) }.getOrDefault(false)) "${t.title}: ${t.kind.label} didn't change it."
+        else if (on) "${t.title}: ${t.kind.label} is watching for it." else "${t.title}: ${t.kind.label} has stopped watching for it."
     }
 
     /** Takes a title's downloads off ([blocklist]: and has another release looked for). The lists are read again. */

@@ -78,6 +78,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -401,9 +402,10 @@ fun MediaScreen(
             val pi = personInfo?.takeIf { personShown != null }
             SideEffect { PosterTrailer.repo = vm.trailers; PosterFallback.lookup = vm::tmdbPoster }
             PublishPosterTrailerActive(focusEnabled && !covered && hasFocus && detail == null && playing == null && quiet)
-            // Trending (and the Discover pages, whose first row it is): its first row carousels while the highlight is
-            // off the page; the header shows its title.
-            val spot = RowCarousel((setNow == Discover.TRENDING || setNow == Discover.HUB_MOVIES || setNow == Discover.HUB_SHOWS) && pi == null && searchHeader == null && !hasFocus && detail == null,
+            // Trending: its first row carousels while the highlight is off the page; the header shows its title.
+            // (Not the Discover pages: with the highlight on Lists the row turned, and Down then landed on a poster
+            // that had turned out of sight. 2026-12-16.)
+            val spot = RowCarousel(setNow == Discover.TRENDING && pi == null && searchHeader == null && !hasFocus && detail == null,
                 rows.firstOrNull(), rows.firstOrNull()?.let { rowStates.getOrPut(it.id) { LazyListState() } })
             PageHeader(
                 person = pi, searchHeader = searchHeader, type = type, heroLabel = heroLabel,
@@ -1798,9 +1800,20 @@ private fun DetailScreen(
                     RatingsLine(item.rating, ui.ratings)
                     (ui.upTo()?.let { "S${it.first} · E${it.second}" } ?: item.subtitle)?.takeIf { parts.shows(TitleParts.UP_NEXT) }?.let { Text("Up next: $it", fontSize = 13.sp, color = AppColors.Accent, maxLines = 1) }
                 }
-                (if (hovered != null) hovered.overview else item.overview)?.let { Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = AppColors.TextPrimary, maxLines = if (show) 2 else 3, overflow = TextOverflow.Ellipsis) }
+                // (The story and the line under it reach the artwork's faded edge. The story sits on a slightly see-through
+                // plate in the page's own colour, drawn a little past the words so they stay in line with the rest; the
+                // line under it has a soft halo. 2026-12-16.)
+                val plateColour = AppColors.Background.copy(alpha = 0.55f)
+                val plate = Modifier.drawBehind {
+                    val px = 8.dp.toPx(); val py = 4.dp.toPx()
+                    drawRoundRect(plateColour, topLeft = androidx.compose.ui.geometry.Offset(-px, -py),
+                        size = androidx.compose.ui.geometry.Size(size.width + px * 2, size.height + py * 2), cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()))
+                }
+                val overArt = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(AppColors.Background.copy(alpha = 0.95f), androidx.compose.ui.geometry.Offset(0f, 1f), 10f))
+                (if (hovered != null) hovered.overview else item.overview)?.let { Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = AppColors.TextPrimary, maxLines = if (show) 2 else 3, overflow = TextOverflow.Ellipsis, modifier = plate) }
                 if (!other) Text(
                     detailLibraryLine(ui, show),
+                    style = overArt,
                     fontSize = 13.sp,
                     color = if (ui.copies.isNullOrEmpty()) AppColors.TextSecondary else AppColors.Accent,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -1902,6 +1915,7 @@ private fun DetailScreen(
                         IconAction(if (following) AppIcons.Bell else AppIcons.BellOutline, if (following) "Following (OK: stop)" else "Follow: new episodes", onFollow, Modifier.free(), on = following)
                     }
                     SeerrAction(ui, vm)
+                    ArrAction(ui, vm)
                 }
                 }
                 if (!ui.episodesOpen) ui.message?.let { Text(it, fontSize = 14.sp, color = AppColors.Accent, maxLines = 2, overflow = TextOverflow.Ellipsis) }

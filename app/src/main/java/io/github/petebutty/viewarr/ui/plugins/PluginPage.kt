@@ -190,7 +190,7 @@ fun PluginPageScreen(p: SlotPlugin) {
                 Column(Modifier.padding(horizontal = Tokens.Gutter)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text(name, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = AppColors.TextPrimary, maxLines = 1)
-                        if (about?.search == true && trail.isEmpty()) SearchField(value = text, onValueChange = { text = it }, placeholder = "Search ${name.lowercase()}",
+                        if (about?.search == true && trail.isEmpty()) io.github.petebutty.viewarr.ui.common.OkToTypeField(value = text, onValueChange = { text = it }, placeholder = "Search ${name.lowercase()}",
                             modifier = Modifier.width(420.dp).height(48.dp))
                     }
                     if (trail.isNotEmpty()) Text(showing.title, fontSize = 13.sp, color = AppColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,

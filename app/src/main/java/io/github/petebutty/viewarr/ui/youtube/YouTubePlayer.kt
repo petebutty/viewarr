@@ -38,13 +38,29 @@ object YouTubePlayer {
     var loading by mutableStateOf<String?>(null)
         private set
 
-    private val source = VodSource(playing, art, onClose = { playing.value = null; YouTubeRows.clear() }, onProgress = { stream, state, positionMs, _ -> tell(stream, state, positionMs) })
+    // (Closing also gives up a video still being got ready: the next one after an ended video, stopped while it loads.)
+    private val source = VodSource(playing, art, onClose = { round++; loading = null; playing.value = null; YouTubeRows.clear() }, onProgress = { stream, state, positionMs, _ -> tell(stream, state, positionMs) })
 
     /** The video being got ready is given up (its page was closed): if it answers later it doesn't open. */
     fun cancel() { round++; loading = null }
 
 
-    fun play(c: Context, videoId: String, title: String, thumb: String? = null, about: String? = null, resumeMs: Long = 0) {
+    /**
+     * The video ended (Settings → Play the next video automatically): the one YouTube lines up after it, else its first
+     * recommendation, as YouTube's own apps do. False: nothing is known to follow (the player closes as usual).
+     */
+    fun playNext(c: Context): Boolean {
+        val d = known?.takeIf { it.first == nowId }?.second ?: return false
+        val next = d.next?.takeIf { it.videoId != null && it.videoId != nowId && !it.shorts }
+            ?: d.suggestions.flatMap { it.items }.firstOrNull { it.kind == "video" && it.videoId != null && it.videoId != nowId && !it.shorts && !it.upcoming }
+            ?: return false
+        if (loading != null) return false
+        play(c, next.videoId ?: return false, next.title, next.thumb, next.subtitle, followsEnd = true)
+        return true
+    }
+
+    /** [followsEnd]: started by [playNext] with the ended video still up on its last frame; if this one won't play, that closes. */
+    fun play(c: Context, videoId: String, title: String, thumb: String? = null, about: String? = null, resumeMs: Long = 0, followsEnd: Boolean = false) {
         if (loading != null) return
         app = c.applicationContext
         loading = videoId
@@ -62,7 +78,10 @@ object YouTubePlayer {
                 while (ids.size > 10) ids.remove(ids.keys.first())
                 YouTubeRows.load(c, videoId)
                 toldAt = 0L
+                nowId = videoId
                 art.value = PlayerArt(backdrop = thumb, logo = null, episodeLine = v.author ?: about)
+                // (The same video again: its details aren't asked for twice, so what's known is put back.)
+                known?.takeIf { it.first == videoId }?.let { about(videoId, it.second) }
                 // (Subtitles off to start with, whatever Settings says for films: on YouTube that put its machine-made
                 // captions on every video. They're picked in Audio & subtitles when wanted.)
                 playing.value = VodStream(url = url, title = v.title ?: title, resumeMs = resumeMs, from = "YouTube", subtitleTrack = -1)
@@ -76,10 +95,27 @@ object YouTubePlayer {
                 }
             } catch (e: Exception) {
                 if (mine == round) android.widget.Toast.makeText(c, e.message ?: "That video couldn't be played", android.widget.Toast.LENGTH_LONG).show()
+                if (followsEnd && mine == round) { playing.value = null; YouTubeRows.clear() }
             } finally {
                 if (mine == round) loading = null
             }
         }
+    }
+
+    // The video playing, and the last details the engine gave (YouTubeRows asks once per video).
+    private var nowId: String? = null
+    private var known: Pair<String, YouTubeEngine.Details>? = null
+
+    /**
+     * The video's details have arrived: the info bar's line under the title becomes channel · views · when it was
+     * published, and its description is the text below. (That's what YouTube gives here: no likes or subscriber counts.)
+     */
+    fun about(videoId: String, d: YouTubeEngine.Details) {
+        known = videoId to d
+        val a = art.value ?: return
+        if (nowId != videoId || playing.value == null) return
+        val line = listOfNotNull(d.author ?: a.episodeLine, d.views, d.published).map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(" · ")
+        art.value = a.copy(episodeLine = line.ifEmpty { a.episodeLine }, overview = d.description?.trim()?.takeIf { it.isNotEmpty() }?.take(1_200) ?: a.overview)
     }
 
     /** Every half minute while it plays, and as it stops. */

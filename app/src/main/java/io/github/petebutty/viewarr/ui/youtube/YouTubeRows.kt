@@ -34,6 +34,8 @@ object YouTubeRows {
         val app = c.applicationContext
         scope.launch {
             val details = runCatching { YouTubeEngine.details(app, videoId) }.getOrNull() ?: return@launch
+            // (Its views, date and description for the info bar, before the slower channel look-up below.)
+            withContext(Dispatchers.Main) { YouTubePlayer.about(videoId, details) }
             val suggested = details.suggestions.flatMap { it.items }.videosOnly(videoId).take(ROW_CARDS)
             val more = details.channelId?.let { id ->
                 runCatching { YouTubeEngine.channel(app, id) }.getOrDefault(emptyList()).flatMap { it.items }.videosOnly(videoId).take(ROW_CARDS)

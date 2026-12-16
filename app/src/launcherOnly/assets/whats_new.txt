@@ -1,8 +1,9 @@
 # Shown once, the first time a new version opens (not on a fresh install). Lines starting with "- " are the points;
 # the first other line is the heading.
-# hand-written for 0.33.1
-Previewarr 0.33.1: a Requests page, more Discover lists, and fixes.
-- Requests tile (with Seerr set up): what's been asked for, its download progress, approve or cancel
-- Radarr and Sonarr in Settings → Sign-ins: every download, what's stuck, Search again
-- Discover pages: Lists adds charts, genres and Trakt / MDBList lists as rows
-- Fixed: "no source" on titles your Plex has, and blank Continue watching cards after a restart
+# hand-written for 0.33.2
+Previewarr 0.33.2: Radarr and Sonarr pages, and Add on every title.
+- Radarr and Sonarr tiles (server owners, Settings → Sign-ins): library, add new, downloads, missing, history
+- On a film or show there: Upgrade, Choose a release, profile, folder, remove; seasons and episodes for shows
+- Add to Radarr / Add to Sonarr on any title's page
+- YouTube: the next video plays by itself; channel, views and date on the info bar
+- Fixed: YouTube picture freezing, silent video over a live channel; small notifications on phones

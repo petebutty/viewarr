@@ -191,7 +191,20 @@ fun VodPlayer(
                     // A YouTube video (Viewarr Tube) comes in every size: Settings → Playback → YouTube → Resolution caps the
                     // picture it starts in (Best for this TV: the player's own pick for the screen). Resolution in the
                     // hold-OK menu changes it for this video.
-                    if (stream.from == "YouTube") pb.youtubeQuality.height?.let { setMaxVideoSize(Int.MAX_VALUE, it) }
+                    if (stream.from == "YouTube") {
+                        // One size, held for the whole video: the best one up to that cap (Best for this TV: up to the
+                        // screen's own). The player used to change size as it went, by how fast the last pieces came
+                        // in, and with YouTube that swung between 360p and 1080p every few seconds (12 changes in
+                        // 4 minutes, 2026-12-15): the picture went soft and sharp, and a box's decoder, rebuilt at
+                        // every change, stopped giving pictures at one of them while the sound played on. A connection
+                        // too slow for the size is answered in Resolution (hold OK), not by the player guessing.
+                        val screen = runCatching {
+                            (context.getSystemService(android.content.Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager)
+                                .getDisplay(android.view.Display.DEFAULT_DISPLAY).mode.let { minOf(it.physicalWidth, it.physicalHeight) }
+                        }.getOrNull()?.takeIf { it >= 480 }
+                        (pb.youtubeQuality.height ?: screen)?.let { setMaxVideoSize(Int.MAX_VALUE, it) }
+                        setForceHighestSupportedBitrate(true)
+                    }
                     when (pb.subtitles) {
                         SubtitleMode.Off -> setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
                         SubtitleMode.On -> setPreferredTextLanguage(pb.subtitleCode()).setSelectUndeterminedTextLanguage(true)
@@ -352,6 +365,9 @@ fun VodPlayer(
                 // Plex / Jellyfin / Trakt, and no next-up countdown after).
                 if (state == Player.STATE_ENDED) {
                     onProgress("stopped", player.duration.coerceAtLeast(0), player.duration.coerceAtLeast(0))
+                    // (A YouTube video: on to the next one, held on its last frame until that's ready. YouTubePlayer.)
+                    if (stream.from == "YouTube" && pb.youtubeAutoplay == io.github.petebutty.viewarr.data.settings.AutoNext.On &&
+                        io.github.petebutty.viewarr.ui.youtube.YouTubePlayer.playNext(context)) return
                     // (The next one already asked for and still being found: left on its last frame; the search plays it, or
                     // closes the film itself if nothing will play.)
                     if (skip.nextAsked) return

@@ -293,6 +293,8 @@ data class PlaybackSettings(
     val streamRules: String = "",
     val maxResolution: MaxResolution = MaxResolution.entries.first(),
     val youtubeQuality: YouTubeQuality = YouTubeQuality.entries.first(),
+    /** A YouTube video that ends goes on to the one YouTube lines up next. */
+    val youtubeAutoplay: AutoNext = AutoNext.entries.first(),
     /** YouTube's marked parts (SponsorBlock): each kind's Skip setting, by its id (data/youtube/YouTubeSkips.kt). */
     val youtubeSkips: Map<String, SkipMode> = io.github.petebutty.viewarr.data.youtube.YouTubeSkips.kinds.associate { it.id to it.default },
     val buffer: BufferSize = BufferSize.entries.first(),
@@ -345,6 +347,7 @@ class PlaybackStore @Inject constructor(@ApplicationContext private val context:
             streamRules = p[stringPreferencesKey(STREAM_RULES)].orEmpty(),
             maxResolution = p.read(MAX_RES),
             youtubeQuality = p.read(YT_QUALITY),
+            youtubeAutoplay = p.read(YT_AUTOPLAY),
             youtubeSkips = io.github.petebutty.viewarr.data.youtube.YouTubeSkips.kinds.associate { k ->
                 k.id to (p[stringPreferencesKey(io.github.petebutty.viewarr.data.youtube.YouTubeSkips.key(k.id))]
                     ?.let { name -> SkipMode.entries.firstOrNull { it.name == name } } ?: k.default)
@@ -403,6 +406,7 @@ class PlaybackStore @Inject constructor(@ApplicationContext private val context:
         const val STREAM_RULES = "stream_rules"
         const val MAX_RES = "max_res"
         const val YT_QUALITY = "yt_quality"
+        const val YT_AUTOPLAY = "yt_autoplay"
         const val BUFFER = "buffer"
         const val AUTO_NEXT = "auto_next"
         const val SKIP_INTRO = "skip_intro"

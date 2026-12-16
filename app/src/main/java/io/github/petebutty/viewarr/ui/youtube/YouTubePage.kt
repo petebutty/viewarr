@@ -97,6 +97,8 @@ private val TABS = listOf(
     // No Trending: YouTube closed its Trending page in 2025 and now refuses the request (400), SmartTube's too.
 )
 
+private val CHANNEL_SORTS = listOf("YouTube's order", "A to Z", "Z to A")
+
 @Composable
 fun YouTubePageScreen() {
     val context = LocalContext.current
@@ -115,6 +117,9 @@ fun YouTubePageScreen() {
     var channelFor by remember { mutableStateOf("") }
     LaunchedEffect(channelText) { kotlinx.coroutines.delay(600); channelFor = channelText.trim() }
     val channelSearch = remember(channelFor) { Showing("Channels: “$channelFor”") { YouTubeEngine.searchChannels(it, channelFor) } }
+    // The Channels tab's order: YouTube's own, or by name (kept for next time).
+    val pagePrefs = remember { context.getSharedPreferences("youtube_page", android.content.Context.MODE_PRIVATE) }
+    var channelSort by remember { mutableIntStateOf(pagePrefs.getInt("channel_sort", 0).coerceIn(0, CHANNEL_SORTS.lastIndex)) }
     val firstTab = remember { FocusRequester() }
     val showing = trail.lastOrNull() ?: if (tab == 2 && channelFor.isNotBlank()) channelSearch else TABS[tab]
 
@@ -178,7 +183,18 @@ fun YouTubePageScreen() {
         val cornerInset = io.github.petebutty.viewarr.ui.theme.CornerPicture.inset
         Column(Modifier.fillMaxSize().padding(top = 26.dp)) {
             val title: @Composable () -> Unit = {
-                Text("YouTube", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, modifier = Modifier.padding(end = 14.dp))
+                // (The page's name as YouTube writes its own: the red play badge, then the name heavy and close-set.)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 14.dp)) {
+                    androidx.compose.foundation.Canvas(Modifier.width(40.dp).height(28.dp)) {
+                        drawRoundRect(Color(0xFFFF0000), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height * 0.28f))
+                        val play = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(size.width * 0.40f, size.height * 0.28f); lineTo(size.width * 0.40f, size.height * 0.72f)
+                            lineTo(size.width * 0.68f, size.height * 0.50f); close()
+                        }
+                        drawPath(play, Color.White)
+                    }
+                    Text("YouTube", fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp, color = AppColors.TextPrimary, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                }
             }
             val tabs: @Composable () -> Unit = {
                 TABS.forEachIndexed { i, t ->
@@ -207,9 +223,17 @@ fun YouTubePageScreen() {
             if (trail.isNotEmpty()) Text(showing.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = Tokens.Gutter, top = 14.dp, end = Tokens.Gutter))
             // (Channels tab: a quick search for channels, by name, instead of only the ones you subscribe to.)
-            if (tab == 2 && trail.isEmpty()) io.github.petebutty.viewarr.ui.common.SearchField(
-                value = channelText, onValueChange = { channelText = it }, placeholder = "Search YouTube channels",
-                modifier = Modifier.padding(start = Tokens.Gutter, top = 12.dp, end = Tokens.Gutter).width(460.dp).height(48.dp))
+            // (And their order: OK on Sort goes to the next one.)
+            if (tab == 2 && trail.isEmpty()) Row(Modifier.padding(start = Tokens.Gutter, top = 12.dp, end = Tokens.Gutter), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                io.github.petebutty.viewarr.ui.common.OkToTypeField(
+                    value = channelText, onValueChange = { channelText = it }, placeholder = "Search YouTube channels",
+                    modifier = Modifier.width(460.dp).height(48.dp))
+                Pill("Sort: " + CHANNEL_SORTS[channelSort], lit = channelSort != 0) {
+                    channelSort = (channelSort + 1) % CHANNEL_SORTS.size
+                    pagePrefs.edit().putInt("channel_sort", channelSort).apply()
+                }
+            }
             val list = shelves
             when {
                 showing.needsSignIn && !signedIn -> Note("Sign in to see your ${showing.title.lowercase()}", "Sign in, at the top right, shows a code to type on your phone or computer.")
@@ -219,11 +243,23 @@ fun YouTubePageScreen() {
                 // (One row only, e.g. Subscriptions or a playlist: a wall of cards, not a single line of them.)
                 list.size == 1 -> {
                     val s = list[0]
+                    // The Channels tab by name: every channel is needed to put them in order, so the rest are asked
+                    // for now (a page at a time, at most 30 pages), not as the wall is scrolled.
+                    val byName = tab == 2 && trail.isEmpty() && channelSort != 0
+                    LaunchedEffect(byName, s) {
+                        if (!byName) return@LaunchedEffect
+                        var pages = 0
+                        while (s.more && pages < 30) { if (!s.asking) { askMore(s); pages++ }; delay(250) }
+                    }
+                    val cards = if (!byName) s.cards else remember(channelSort, s.cards.size, s) {
+                        val named = s.cards.sortedBy { it.title.trim().lowercase() }
+                        if (channelSort == 2) named.reversed() else named
+                    }
                     LazyVerticalGrid(GridCells.Fixed(4), Modifier.fillMaxSize().padding(top = 12.dp),
                         contentPadding = PaddingValues(horizontal = Tokens.Gutter, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        gridItemsIndexed(s.cards, key = { _, c -> c.key }) { i, c ->
-                            if (i >= s.cards.size - 4) LaunchedEffect(s.id) { askMore(s) }
+                        gridItemsIndexed(cards, key = { _, c -> c.key }) { i, c ->
+                            if (!byName && i >= s.cards.size - 4) LaunchedEffect(s.id) { askMore(s) }
                             VideoCard(c, Modifier.fillMaxWidth()) { pick(c) }
                         }
                     }

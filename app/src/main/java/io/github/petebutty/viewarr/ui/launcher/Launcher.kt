@@ -128,7 +128,7 @@ internal object Launcher {
     /** The launcher's own Settings page (LauncherSettings), over the home screen. */
     var settingsOpen by mutableStateOf(false)
     /** Previewarr's home screen itself is what's on show: none of its pages over it, nothing playing full screen. */
-    val homeShowing: Boolean get() = enabled && home && !settingsOpen && !LauncherLibrary.open && !RequestsPage.open
+    val homeShowing: Boolean get() = enabled && home && !settingsOpen && !LauncherLibrary.open && !RequestsPage.open && io.github.petebutty.viewarr.ui.arr.ArrPage.open == null
         && !io.github.petebutty.viewarr.ui.homeassistant.HaHomeScreen.open && !io.github.petebutty.viewarr.ui.youtube.YouTubePage.open
         && io.github.petebutty.viewarr.ui.plugins.PluginPage.open == null && !io.github.petebutty.viewarr.ui.mobile.Mobile.on
         && !io.github.petebutty.viewarr.ui.media.VodHost.covering
@@ -163,6 +163,7 @@ internal object Launcher {
         io.github.petebutty.viewarr.ui.guide.HomeCustomise.open = false
         LauncherLibrary.close()
         RequestsPage.close()
+        io.github.petebutty.viewarr.ui.arr.ArrPage.close()
         io.github.petebutty.viewarr.ui.youtube.YouTubePage.close()
         io.github.petebutty.viewarr.ui.plugins.PluginPage.close()
         AllApps.open = false
@@ -372,6 +373,11 @@ internal fun LauncherVeil(content: @Composable () -> Unit) {
 internal fun LauncherLifecycle() {
     if (!Launcher.enabled) return
     val playback: io.github.petebutty.viewarr.playback.PlaybackViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+    // A film or video started from any of the home screen's pages (YouTube, a library, a plugin's page) ends the channel
+    // in the corner: one picture, one sound. (Only the home screen itself did this: a YouTube video started from its
+    // page played silent with the channel carrying on underneath.) Viewarr's own screens do it themselves.
+    val filmOn = VodHost.active
+    androidx.compose.runtime.LaunchedEffect(filmOn) { if (filmOn && Launcher.home && playback.channel.value != null) playback.stop() }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
         if (!Launcher.home) return@LifecycleEventEffect
         if (playback.channel.value != null) playback.releaseForBackground()

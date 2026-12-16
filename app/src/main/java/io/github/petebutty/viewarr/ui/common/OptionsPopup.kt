@@ -131,7 +131,11 @@ fun OptionsPopup(
             } + ("Cancel" to onClose)
             OptionRows(rows, key = "main")
         } else {
-            PopupTitle(q.confirmTitle ?: (q.label.trimEnd('…', '.', ' ') + "?"), q.confirm)
+            // (The small print in full: it's what says what's about to be lost.)
+            PopupTitle(q.confirmTitle ?: (q.label.trimEnd('…', '.', ' ') + "?"))
+            q.confirm?.takeIf { it.isNotBlank() }?.let {
+                Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = AppColors.TextSecondary, maxLines = 9, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 12.dp))
+            }
             OptionRows(listOf(
                 "Keep it" to { asking = null },
                 q.label.trimEnd('…', '.', ' ') to { asking = null; q.onClick(); if (!q.keepOpen) onClose() },

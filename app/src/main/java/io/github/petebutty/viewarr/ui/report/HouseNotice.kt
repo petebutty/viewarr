@@ -2,7 +2,9 @@ package io.github.petebutty.viewarr.ui.report
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -33,7 +35,7 @@ import io.github.petebutty.viewarr.ui.theme.AppColors
  * Governed by Settings → Notifications → Reports from the house (off by default). (2026-11-19.)
  */
 object HouseNotice {
-    class Notice(val text: String, val hint: String, val action: (() -> Unit)?)
+    class Notice(val text: String, val hint: String, val action: (() -> Unit)?, val label: String = "⚑  From a report")
 
     var current by mutableStateOf<Notice?>(null)
         private set
@@ -58,11 +60,28 @@ object HouseNotice {
     fun Host() {
         val n = current ?: return
         LaunchedEffect(seq) { kotlinx.coroutines.delay(20_000); if (current === n) current = null }
-        Box(Modifier.fillMaxSize()) {
+        // On a phone: at the phone's own size (the TV's canvas made it too small to read), the screen's width, and
+        // touched rather than answered with a remote: tap it to act, Dismiss to close. (2026-12-15)
+        if (io.github.petebutty.viewarr.BuildConfig.MOBILE) io.github.petebutty.viewarr.ui.mobile.Mobile.Phone {
+            Box(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier.align(Alignment.TopCenter).padding(horizontal = 12.dp, vertical = 12.dp).fillMaxWidth().glass(14.dp)
+                        .clickable { current = null; n.action?.invoke() }.padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Text(n.label, fontSize = 13.sp, color = AppColors.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(n.text, fontSize = 16.sp, color = AppColors.TextPrimary, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                    androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (n.action == null) "" else n.hint.substringBefore("  ·  Back").replace("OK: ", "Tap to "), fontSize = 13.sp, color = AppColors.TextSecondary,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text("Dismiss", fontSize = 14.sp, color = AppColors.Accent, modifier = Modifier.clickable { current = null }.padding(start = 16.dp, top = 6.dp, bottom = 6.dp))
+                    }
+                }
+            }
+        } else Box(Modifier.fillMaxSize()) {
             Column(
                 Modifier.align(Alignment.TopEnd).padding(28.dp).width(400.dp).glass(12.dp).padding(horizontal = 18.dp, vertical = 14.dp),
             ) {
-                Text("⚑  From a report", fontSize = 13.sp, color = AppColors.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(n.label, fontSize = 13.sp, color = AppColors.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(n.text, fontSize = 16.sp, color = AppColors.TextPrimary, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Text(n.hint, fontSize = 12.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(top = 6.dp), maxLines = 3, overflow = TextOverflow.Ellipsis)
             }

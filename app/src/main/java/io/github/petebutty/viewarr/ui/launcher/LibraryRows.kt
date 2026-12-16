@@ -326,12 +326,16 @@ internal object LibRowEdit {
         val arrows = remember { FocusRequester() }
         val fm = androidx.compose.ui.platform.LocalFocusManager.current
         val had = remember { booleanArrayOf(false) }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
         LaunchedEffect(Unit) { awaitFrame(); runCatching { gear.requestFocus() } }
         androidx.compose.foundation.layout.Row(
             Modifier.padding(start = 40.dp, end = 4.dp, bottom = 24.dp)
                 .onFocusChanged { f ->
                     controlsLit = f.hasFocus
-                    if (f.hasFocus) had[0] = true else if (had[0]) { controlsFor = null }
+                    // (Gone only once the highlight has really left both: as it hops from the gear to the move control
+                    // neither has it for an instant, and taking them away then left it nowhere to land; it fell to the
+                    // page's Lists / Browse pill. 2026-12-16.)
+                    if (f.hasFocus) had[0] = true else if (had[0]) scope.launch { awaitFrame(); awaitFrame(); if (!controlsLit && controlsFor == row.id) controlsFor = null }
                 },
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -345,6 +349,8 @@ internal object LibRowEdit {
                         true
                     }
                     androidx.compose.ui.input.key.Key.Back -> { if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) { fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Right); fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Right) }; true }
+                    // (Nothing further left: the press ends here, not at whatever else the page has up there.)
+                    androidx.compose.ui.input.key.Key.DirectionLeft -> true
                     else -> false
                 }
             }, width = 46.dp, columnWidth = 72.dp, face = { lit ->
@@ -355,6 +361,13 @@ internal object LibRowEdit {
             io.github.petebutty.viewarr.ui.common.RoundIconButton(io.github.petebutty.viewarr.ui.common.AppIcons.Settings, "Options",
                 { controlsFor = null; menuFor = row },
                 Modifier.focusRequester(gear).focusProperties { left = arrows }.onPreviewKeyEvent { e ->
+                    // Left: the move control, asked for by name; Up / Down do nothing here. Left to the focus system,
+                    // these could end on the page's Lists (or Browse) pill above. 2026-12-16.
+                    when (e.key) {
+                        androidx.compose.ui.input.key.Key.DirectionLeft -> { if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) runCatching { arrows.requestFocus() }; return@onPreviewKeyEvent true }
+                        androidx.compose.ui.input.key.Key.DirectionUp, androidx.compose.ui.input.key.Key.DirectionDown -> return@onPreviewKeyEvent true
+                        else -> Unit
+                    }
                     if (e.key != androidx.compose.ui.input.key.Key.Back) return@onPreviewKeyEvent false
                     if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Right)
                     true

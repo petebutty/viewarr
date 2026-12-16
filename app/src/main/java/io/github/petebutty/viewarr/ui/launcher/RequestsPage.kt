@@ -120,7 +120,7 @@ internal object RequestsPage {
     fun lines(asked: List<Asked>, downs: List<Download>): List<Line> {
         val left = downs.toMutableList()
         val out = asked.map { a ->
-            val d = left.firstOrNull { d -> d.kind.type == a.type && (d.tmdbId == a.tmdbId || (d.tvdbId != null && d.tvdbId == a.tvdbId) || (a.serviceId != null && a.serviceId == d.titleId)) }
+            val d = left.firstOrNull { d -> d.kind.type == a.type && (d.tmdbId == a.tmdbId || (d.tvdbId != null && d.tvdbId == a.tvdbId)) }
             if (d != null) left.remove(d)
             Line(a, d)
         }
@@ -183,6 +183,7 @@ internal fun RequestsPageScreen() {
     val now = filter ?: RequestsPage.Filter.All
     val list = remember(all, now) { all.filter(now.of) }
     var menuFor by remember { mutableStateOf<RequestsPage.Line?>(null) }
+    var choose by remember { mutableStateOf<Triple<ArrService.Kind, Int, String>?>(null) }
     BackHandler { if (menuFor != null) menuFor = null else RequestsPage.close() }
     // The highlight: on the first line once there is one, else on the filters.
     val firstRow = remember { FocusRequester() }
@@ -253,6 +254,13 @@ internal fun RequestsPageScreen() {
         val a = l.asked
         val d = l.down
         fun run(what: suspend () -> String) { menuFor = null; scope.launch { toast(what()) } }
+        // The title's number at Radarr / Sonarr: its download's, else asked of the connected one itself by TMDB number.
+        // (Never the number Seerr holds: that's for whichever Radarr / Sonarr Seerr uses, which may be another one.)
+        val arrId by androidx.compose.runtime.produceState(d?.titleId?.takeIf { it > 0 }, l.key) {
+            val tmdb = l.tmdbId
+            if (value == null && d == null && arrOn && tmdb != null) value = movies.arrTitle(io.github.petebutty.viewarr.data.media.MediaItem(
+                key = "tmdb:${l.type.name}:$tmdb", type = l.type, title = l.title, year = l.year, poster = l.poster, tmdbId = tmdb, origin = "Seerr"))?.id
+        }
         val options = buildList {
             if (a != null && admin && a.state == Status.Pending) {
                 add(PopupOption("Approve") { run { movies.requestAct(a, "approve") } })
@@ -272,13 +280,21 @@ internal fun RequestsPageScreen() {
             // Radarr / Sonarr's own tools, with them set up: look again by their rules; take what's coming off.
             if (arrOn) {
                 val kind = d?.kind ?: if (l.type == MediaType.Movie) ArrService.Kind.Radarr else ArrService.Kind.Sonarr
-                val titleId = d?.titleId ?: a?.serviceId
-                if (titleId != null && l.stage != RequestsPage.Stage.Approval) add(PopupOption("Search again") { run { movies.arrSearch(kind, titleId, l.title) } })
+                // (A download not matched to a title has none to search for.)
+                val titleId = arrId
+                if (titleId != null && l.stage != RequestsPage.Stage.Approval) {
+                    add(PopupOption("Search again") { run { movies.arrSearch(kind, titleId, l.title) } })
+                    add(PopupOption("Choose a release") { menuFor = null; choose = Triple(kind, titleId, l.title) })
+                }
                 if (d != null) {
                     add(PopupOption("Remove and find another release", destructive = true,
-                        confirm = "This download is taken off and its files deleted, that release is never used again, and ${d.kind.label} looks for another.") { run { movies.arrRemove(d, blocklist = true) } })
+                        confirmTitle = if (d.count > 1) "Remove all ${d.count} downloads of it?" else null,
+                        confirm = (if (d.count > 1) "All ${d.count} downloads of it are taken off and their files deleted, those releases are never used again, " else "This download is taken off and its files deleted, that release is never used again, ") +
+                            "and ${d.kind.label} looks for another. For one download on its own, use the ${d.kind.label} page.") { run { movies.arrRemove(d, blocklist = true) } })
                     add(PopupOption("Remove download", destructive = true,
-                        confirm = "This download is taken off and its files deleted. What's already in your library stays.") { run { movies.arrRemove(d, blocklist = false) } })
+                        confirmTitle = if (d.count > 1) "Remove all ${d.count} downloads of it?" else null,
+                        confirm = (if (d.count > 1) "All ${d.count} downloads of it are taken off and their files deleted." else "This download is taken off and its files deleted.") +
+                            " What's already in your library stays.") { run { movies.arrRemove(d, blocklist = false) } })
                 }
             }
             // (Its admin may remove any request; a user only their own while it waits for approval: Seerr says no otherwise.)
@@ -291,6 +307,13 @@ internal fun RequestsPageScreen() {
             subtitle = listOfNotNull(l.word, a?.let { if (it.uhd) "4K" else "1080p" }, a?.by?.let { "asked for by $it" }, "not requested through Seerr".takeIf { a == null && seerrOn }).joinToString("  ·  "),
             description = d?.problem)
     }
+    ChooseHost(movies, choose) { choose = null }
+}
+
+/** (Its own piece: the release list a line's "Choose a release" opens.) */
+@Composable
+private fun ChooseHost(movies: MediaViewModel, of: Triple<ArrService.Kind, Int, String>?, onClose: () -> Unit) {
+    of?.let { (kind, id, title) -> io.github.petebutty.viewarr.ui.media.ArrChoose(movies, kind, id, title, onClose = onClose) }
 }
 
 /** One line. */

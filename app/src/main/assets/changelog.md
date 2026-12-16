@@ -1,14 +1,47 @@
 # Viewarr changelog (built by tools/changelog.py from the GitHub releases; don't edit by hand)
 
+## 0.33.2 · 16 Dec 2026
+
+Previewarr 0.33.2: Radarr and Sonarr get pages of their own, an Add button on every title, and fixes.
+
+### Previewarr
+- **Radarr and Sonarr pages** (for the server's owner, once each is connected in Settings → Sign-ins): a tile each on the home screen, opening its own page with nine sections
+  - **Library**: every film or show with its state, quality, size and profile. A search box on the page with the mic first; matching forgives spelling, word order, "the", accents and numbers. Show by state, quality profile, folder or genre; a dozen sort orders; Jump to a letter
+  - **Add new**: look up by name or TMDB / TVDB / IMDb number, then one sheet of choices: folder, quality profile, what to watch for, when to get it, kind of show, season folders, search straight away. Your last choices are remembered
+  - **Downloads**: every download on its own, with why a stuck one is stuck. Remove one, remove and find another, remove and block, or send a held-back one now
+  - **Missing** and **Better copy wanted**: what's missing or below its profile's target, each with Search or Upgrade and Choose a release
+  - **Coming up**, **History**, **Blocked releases** and **System** (health, disks, and each scheduled job with Run it now)
+- **Upgrade to 4K** (or to 1080p…): on a film or show Radarr / Sonarr has, on its title page and on their own pages. One press moves it to the quality profile that aims higher and searches for that copy
+- **On a film or show there**: Upgrade (or Search again), Choose a release, watch for it or stop, History, Open title page; under Manage: quality profile, move to another folder, refresh, rename; under Remove: delete its file, remove keeping the files, remove and delete the files. Everything that deletes, moves or replaces asks first
+- **Shows**: Seasons and episodes, each episode with its quality and size and what's downloading now. Search, Upgrade, Choose a release and watch on or off for the whole show, a season or one episode
+- **Choose a release**: what your indexers have, sorted and filtered your way, with every reason Radarr or Sonarr would refuse one
+- **Every action shows how it's going**: running, then how it ended, on the page and on its line
+- **Add to Radarr / Add to Sonarr on a title's page**: any film or show you find, by voice too, can be added from its own page with the same sheet of choices. A title they already have shows the Radarr / Sonarr button
+- **Requests page**: Choose a release on a line. Removing a show's downloads now says how many it removes, and a season pack counts as one download. A request's title is now looked up in your own Radarr / Sonarr, not taken from Seerr's number for it
+- **Notifications on phones** are full width and readable
+- **YouTube**: when a video ends the next one plays, as in YouTube's own apps (System → Plugins → Viewarr Tube → Play the next video automatically, to switch it off). The info bar shows the channel, views and when the video was published, and Info shows its description. The Channels tab has Sort: YouTube's order, A to Z or Z to A. The page's heading is drawn YouTube's way. One quality is kept for the whole video (the picture could freeze, with the sound carrying on, when the quality changed often). A video started while a live channel was in the corner played silent with the channel carrying on: the channel now stops. A video in the corner could sit too far right on the home screen
+- **Discover Movies / Discover Shows**: the first row no longer turns by itself, and a row's move arrows can be reached (Left twice from its first poster; the highlight went to Lists)
+- **Title pages**: the description sits on a slightly see-through plate, readable where it runs onto the artwork
+- **Libraries**: the NEW mark on a poster is in the theme's colour, easier to read
+- **Search boxes on the YouTube and plugin pages**: landing on one only highlights it; OK opens the keyboard
+- Confirmation pop-ups show their small print in full
+
+The Radarr and Sonarr pages are new. Reading (lists, searches, history) has been checked against Radarr 7 and Sonarr 4; the actions that change things were built from Radarr's and Sonarr's own code and reviewed, but have had little use yet. Try one on something you don't mind losing first, and tell us what goes wrong. They need Radarr 5 or newer and Sonarr 4 or newer.
+
+Viewarr is not part of this release.
+
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+
 ## 0.33.1 · 15 Dec 2026
 
+### Previewarr
 Previewarr 0.33.1: a Requests page for Seerr, Radarr and Sonarr, more Discover lists, and fixes for "no source" and blank Continue watching cards.
 
 ### Previewarr
 - **Requests** tile and page, once Seerr is set up: everything that's been requested as a list to manage. Each line shows where it stands (downloading with progress and time left, waiting for a release, waiting for approval, available), who asked and when. Filter on the left; OK on a line to approve, decline, cancel or open the title
 - **Radarr and Sonarr** (Settings → Sign-ins, for the server's owner; address and API key): the Requests page also lists every download as they have it, including ones nobody requested, says what's stuck and why, and adds **Search again**, **Remove download** and **Remove and find another release**. New in this version
 - **Seerr sign-in with a user name and password**, as well as the API key: requests are then made as that person
-- **Request notifications** (Settings → notifications, all off until switched on): ready to watch, started downloading, waiting for approval
+- **Request notifications** (Settings → Navigation & notifications, all off until switched on): ready to watch, started downloading, waiting for approval
 - **Discover Movies / Discover Shows: Lists**: more rows, each on or off: Trakt's charts, a row for any genre, curated Trakt and MDBList lists, and any public list you add. Rows can be moved or hidden
 - **"No source" on a title your Plex has**: a title your server spells differently from Trakt and TMDB ("PLUR1BUS" for Pluribus) is now found, by a looser search checked on its IDs and then by its Plex ID. A server that doesn't answer is asked once more straight away, and a miss is forgotten after a minute instead of ten
 - **Blank Continue watching cards after a restart**: if your server wasn't reachable yet, the row now tries again (after 5, 15, 30 and 60 seconds) instead of staying empty, and cards whose picture failed load it again

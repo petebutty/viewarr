@@ -160,6 +160,7 @@ fun BoxScope.FilmOverlays(
     if (!mini && f.started && f.osdVisible) PlayerOsd(
         stream.title, f.positionMs(), f.durationMs, f.paused, f.buffering, scrub.targetMs, thumbs, Modifier.align(Alignment.BottomCenter), logo = art?.logo,
         from = stream.from,
+        about = if (stream.from == "YouTube") art?.episodeLine?.let { "YouTube  ·  " + it.replace(" · ", "  ·  ") } else null,
         bufferedMs = f.bufferedMs(),
         // A YouTube video's SponsorBlock parts, coloured on the seek bar.
         marks = if (stream.from == "YouTube") io.github.petebutty.viewarr.data.youtube.YouTubeSkips.run { seekMarks(found[stream.url].orEmpty(), f.durationMs) } else emptyList(),

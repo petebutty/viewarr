@@ -51,6 +51,7 @@ internal object MenuIcons {
         Section.Library.name -> AppIcons.Library; Section.Music.name -> AppIcons.MusicNote; Section.Recordings.name -> AppIcons.Recordings
         Section.Search.name -> AppIcons.Search; Section.Settings.name -> AppIcons.Settings
         "Sports" -> Sports; "Home" -> AppIcons.Home; "Apps" -> AppIcons.Apps; "YouTube" -> AppIcons.YouTube; Discover.TRENDING_ENTRY -> Trending; Discover.NEW_ENTRY -> New
+        "Radarr", "Sonarr" -> AppIcons.Download
         "plugin:radio" -> AppIcons.Radio
         else -> if (id.startsWith("plugin:")) AppIcons.Apps else null
     }
