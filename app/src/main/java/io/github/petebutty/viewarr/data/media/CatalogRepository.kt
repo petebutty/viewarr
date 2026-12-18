@@ -1063,7 +1063,8 @@ class CatalogRepository @Inject constructor(
         if (!r.ok) return null
         val items = r.body.child("MediaContainer").array("Metadata").mapNotNull { j ->
             val ids = j.array("Guid").mapNotNull { it.str("id") }
-            val tmdb = ids.firstOrNull { it.startsWith("tmdb://") }?.removePrefix("tmdb://")?.toIntOrNull()
+            // (The lowest of several TMDB ids: the show's own, as guidIds.)
+            val tmdb = ids.mapNotNull { it.takeIf { g -> g.startsWith("tmdb://") }?.removePrefix("tmdb://")?.toIntOrNull() }.minOrNull()
             val imdb = ids.firstOrNull { it.startsWith("imdb://") }?.removePrefix("imdb://")
             val title = j.str("title") ?: return@mapNotNull null
             j.str("ratingKey")?.let { rk -> plexKeys[tmdb?.let { "tmdb:${type.name}:$it" } ?: "plexwl:$rk"] = rk }
@@ -1524,7 +1525,9 @@ class CatalogRepository @Inject constructor(
     suspend fun refreshPlexServers() {
         val a = store.current()
         val p = a.plex ?: return
+        val began = System.currentTimeMillis()
         val found = runCatching { plex.servers(a.deviceId, p.accountToken ?: p.token) }.getOrDefault(emptyList())
+        Log.i("PlexAddress", "servers checked: ${found.size} in ${System.currentTimeMillis() - began} ms")
         if (found.isEmpty()) return
         // The main server's address doesn't answer from here (a setup made in another house): the one that does.
         found.firstOrNull { it.machineId == p.machineId && it.url != p.serverUrl }?.let { same ->
@@ -1548,12 +1551,25 @@ class CatalogRepository @Inject constructor(
         "${p.serverUrl}/photo/:/transcode?width=$w&height=$h&minSize=1&upscale=1&url=${enc(it)}&X-Plex-Token=${enc(p.token)}"
     }
 
+    /** Shows Trakt has as one show per season (see [guidIds]): the first season's TMDB id → every season's, in order. */
+    private val splitShows = java.util.concurrent.ConcurrentHashMap<Int, List<Int>>()
+
+    /** Where Trakt has [season] of the show [tmdb]: for a split show, that season's own show, as its season 1. */
+    private fun traktPart(tmdb: Int, season: Int): Pair<Int, Int> = splitOf(tmdb)?.getOrNull(season - 1)?.let { it to 1 } ?: (tmdb to season)
+    /** The split show [tmdb] is any season of (a title can come with another season's id: Trakt's own, a home row's). */
+    private fun splitOf(tmdb: Int): List<Int>? = splitShows[tmdb] ?: splitShows.values.firstOrNull { tmdb in it }
+
     private fun guidIds(j: JsonElement?): Pair<Int?, String?> {
         val guids = j.array("Guid").mapNotNull { it.str("id") }
         // (Plex's older agents give no list of ids, only the item's own: "com.plexapp.agents.themoviedb://603?lang=en".)
         val old = j.str("guid").orEmpty()
         fun oldId(agent: String) = old.takeIf { it.startsWith("com.plexapp.agents.$agent://") }?.substringAfter("://")?.substringBefore('?')?.substringBefore('/')
-        return (guids.firstOrNull { it.startsWith("tmdb://") }?.removePrefix("tmdb://")?.toIntOrNull() ?: oldId("themoviedb")?.toIntOrNull()) to
+        // (Several TMDB ids, one a season: a show TMDB and Trakt keep as a show per season, Plex as one (Monster). The
+        // first season's, the lowest, is the show's; the rest kept for Trakt ([splitShows]). Taking the first given,
+        // the 2026 season's, every scrobble asked Trakt for its "season 4" and came back 404. 2026-12-17.)
+        val tmdbs = guids.mapNotNull { it.takeIf { g -> g.startsWith("tmdb://") }?.removePrefix("tmdb://")?.toIntOrNull() }.distinct().sorted()
+        if (tmdbs.size > 1 && j.int("childCount") == tmdbs.size && splitShows.put(tmdbs.first(), tmdbs) == null) Log.i(TAG, "trakt: a show per season there: tmdb $tmdbs")
+        return (tmdbs.firstOrNull() ?: oldId("themoviedb")?.toIntOrNull()) to
             (guids.firstOrNull { it.startsWith("imdb://") }?.removePrefix("imdb://") ?: oldId("imdb"))
     }
 
@@ -2886,11 +2902,11 @@ class CatalogRepository @Inject constructor(
         val took = LinkedHashSet<String>()
         var tried = false
         val verb = if (watched) "scrobble" else "unscrobble"
-        if (plexKey != null) copies.firstOrNull { it.source == "Plex" }?.ref?.let { ref ->
-            plexResolve(a, ref)?.first?.let { p ->
-                tried = true
-                if (runCatching { http.get("${p.serverUrl}/:/$verb?identifier=com.plexapp.plugins.library&key=$plexKey", plex.headers(a.deviceId, p.token)).ok }.getOrDefault(false)) took += "Plex"
-            }
+        // (The episode's own server and plain key, from its ref ("key@server" off the main Plex): the show's first copy's
+        // server was used with the whole ref as the key, so an episode on a second Plex server was never marked there.)
+        if (plexKey != null) plexResolve(a, plexKey)?.let { (p, rk) ->
+            tried = true
+            if (runCatching { http.get("${p.serverUrl}/:/$verb?identifier=com.plexapp.plugins.library&key=$rk", plex.headers(a.deviceId, p.token)).ok }.getOrDefault(false)) took += "Plex"
         }
         if (serverId != null) copies.firstOrNull { (it.source == "Jellyfin" || it.source == "Emby") && it.ref != null }?.let { c ->
             serverFor(c.source)?.let { (srv, emby) ->
@@ -2907,10 +2923,11 @@ class CatalogRepository @Inject constructor(
             val body = buildJsonObject {
                 putJsonArray("shows") {
                     add(buildJsonObject {
-                        putJsonObject("ids") { put("tmdb", tmdb) }
+                        val (show, sn) = traktPart(tmdb, season)
+                        putJsonObject("ids") { put("tmdb", show) }
                         putJsonArray("seasons") {
                             add(buildJsonObject {
-                                put("number", season)
+                                put("number", sn)
                                 putJsonArray("episodes") { add(buildJsonObject { put("number", episode) }) }
                             })
                         }
@@ -2921,6 +2938,59 @@ class CatalogRepository @Inject constructor(
             val sent = runCatching { http.post(url, body, trakt.headers(t.accessToken)).ok }.getOrDefault(false)
             if (sent) took += "Trakt"
             if (sent) runCatching { traktMarkLocal(t, item, season, episode, watched) }
+        }
+        return if (!tried) null else took.toList()
+    }
+
+    /**
+     * A whole season watched / not watched (hold OK on its pill): each episode on Plex and Jellyfin / Emby, and Trakt in
+     * one request (Trakt allows about one change a second, so not one per episode). [eps]: number, Plex key, server id.
+     */
+    suspend fun setSeasonWatched(item: MediaItem, copies: List<LibraryCopy>, season: Int, eps: List<Triple<Int, String?, String?>>, watched: Boolean): List<String>? {
+        if (eps.isEmpty()) return null
+        val a = store.current()
+        val took = LinkedHashSet<String>()
+        var tried = false
+        val verb = if (watched) "scrobble" else "unscrobble"
+        // (Each episode on its own server, by its plain key: setEpisodeWatched.)
+        val plexEps = eps.mapNotNull { it.second?.let { ref -> plexResolve(a, ref) } }
+        if (plexEps.isNotEmpty()) {
+            tried = true
+            val ok = plexEps.count { (p, rk) -> runCatching { http.get("${p.serverUrl}/:/$verb?identifier=com.plexapp.plugins.library&key=$rk", plex.headers(a.deviceId, p.token)).ok }.getOrDefault(false) }
+            if (ok > 0) took += "Plex"
+        }
+        copies.firstOrNull { (it.source == "Jellyfin" || it.source == "Emby") && it.ref != null }?.let { c ->
+            val ids = eps.mapNotNull { it.third }
+            if (ids.isNotEmpty()) serverFor(c.source)?.let { (srv, emby) ->
+                val h = mediaServers.headers(emby, a.deviceId, srv.token)
+                tried = true
+                val ok = ids.count { id -> val url = "${srv.serverUrl}/Users/${srv.userId}/PlayedItems/$id"
+                    runCatching { (if (watched) http.post(url, null, h) else http.delete(url, h)).ok }.getOrDefault(false) }
+                if (ok > 0) took += c.source
+            }
+        }
+        val t = a.trakt?.takeIf { io.github.petebutty.viewarr.data.sync.WatchSource.sendToTrakt }?.let { freshTrakt(it) }
+        val tmdb = item.tmdbId
+        if (t != null && tmdb != null) {
+            tried = true
+            val body = buildJsonObject {
+                putJsonArray("shows") {
+                    add(buildJsonObject {
+                        val (show, sn) = traktPart(tmdb, season)
+                        putJsonObject("ids") { put("tmdb", show) }
+                        putJsonArray("seasons") {
+                            add(buildJsonObject {
+                                put("number", sn)
+                                putJsonArray("episodes") { eps.forEach { e -> add(buildJsonObject { put("number", e.first) }) } }
+                            })
+                        }
+                    })
+                }
+            }
+            val url = if (watched) "https://api.trakt.tv/sync/history" else "https://api.trakt.tv/sync/history/remove"
+            val sent = runCatching { http.post(url, body, trakt.headers(t.accessToken)).ok }.getOrDefault(false)
+            if (sent) took += "Trakt"
+            if (sent) runCatching { traktMarkLocal(t, item, season, eps.first().first, watched, eps.drop(1).map { it.first }) }
         }
         return if (!tried) null else took.toList()
     }
@@ -3242,8 +3312,9 @@ class CatalogRepository @Inject constructor(
             else {
                 val s = target.season ?: return
                 val e = target.episode ?: return
-                putJsonObject("show") { putJsonObject("ids") { put("tmdb", tmdbId) } }
-                putJsonObject("episode") { put("season", s); put("number", e) }
+                val (show, sn) = traktPart(tmdbId, s)
+                putJsonObject("show") { putJsonObject("ids") { put("tmdb", show) } }
+                putJsonObject("episode") { put("season", sn); put("number", e) }
             }
             put("progress", (progress * 100).coerceIn(0f, 100f).toDouble())
         }
@@ -3422,13 +3493,16 @@ class CatalogRepository @Inject constructor(
     }
 
     /** Viewarr marked [item] (or one episode) watched / not on Trakt: the copy here follows, without a download. */
-    private suspend fun traktMarkLocal(t: TraktAuth, item: MediaItem, season: Int?, episode: Int?, watched: Boolean) = traktLock.withLock {
+    private suspend fun traktMarkLocal(t: TraktAuth, item: MediaItem, season: Int?, episode: Int?, watched: Boolean, more: List<Int> = emptyList()) = traktLock.withLock {
         val cur = _traktWatched.value ?: return@withLock
-        val keys = idKeys(item.tmdbId, item.imdbId)
+        // (A split show's season: kept under that season's own show, as Trakt has it.)
+        val part = if (season != null && item.tmdbId != null && splitOf(item.tmdbId) != null) traktPart(item.tmdbId, season) else null
+        val keys = part?.let { listOf("tmdb:${it.first}") } ?: idKeys(item.tmdbId, item.imdbId)
+        val sn = part?.second ?: season
         val movies = cur.movies.toHashSet()
         val eps = cur.episodes.mapValues { it.value.toHashSet() }.toMutableMap()
-        if (season == null || episode == null) { if (watched) movies += keys else movies -= keys.toSet() }
-        else keys.forEach { k -> val set = eps.getOrPut(k) { HashSet() }; if (watched) set += season to episode else set -= season to episode }
+        if (sn == null || episode == null) { if (watched) movies += keys else movies -= keys.toSet() }
+        else keys.forEach { k -> val set = eps.getOrPut(k) { HashSet() }; (listOf(episode) + more).forEach { e -> if (watched) set += sn to e else set -= sn to e } }
         // Trakt's new "last watched" stamp, so this change doesn't look like news from elsewhere and fetch again.
         val act = runCatching { http.get("https://api.trakt.tv/sync/last_activities", trakt.headers(t.accessToken)) }.getOrNull()?.takeIf { it.ok }?.body
         val stamp = act?.let { listOf(it.child("movies").str("watched_at"), it.child("episodes").str("watched_at")).joinToString("|") } ?: cur.activity
@@ -3472,6 +3546,10 @@ class CatalogRepository @Inject constructor(
     /** The episodes of a show that Trakt says you've watched (from the last fetch). */
     fun traktEpisodesOf(item: MediaItem): Set<Pair<Int, Int>> {
         val w = _traktWatched.value ?: return emptySet()
+        // A split show: each season from its own show on Trakt (their season 1).
+        item.tmdbId?.let { splitOf(it) }?.let { parts ->
+            return parts.flatMapIndexed { i, id -> w.episodes["tmdb:$id"].orEmpty().filter { it.first == 1 }.map { (i + 1) to it.second } }.toSet()
+        }
         return idKeys(item.tmdbId, item.imdbId).firstNotNullOfOrNull { w.episodes[it] }.orEmpty()
     }
 
@@ -3584,6 +3662,8 @@ class CatalogRepository @Inject constructor(
         if (isAddonOwnTitle(item)) addonMeta(item)?.let { m ->
             return m.videos.filter { it.season == season }.map { EpisodeInfo(season, it.episode, it.title, it.overview, it.thumb, it.released, null) }
         }
+        // (A show whose TMDB entry isn't the show on your server: your server's episodes alone. See [plexSeasonsOver].)
+        if (plexShowKey != null && plexShowKey in tmdbOff) return runCatching { ownSeason(item, season, plexShowKey) }.getOrDefault(emptyList())
         return coroutineScope {
             val ownA = async { runCatching { ownSeason(item, season, plexShowKey) }.getOrDefault(emptyList()) }
             val tmdbA = async { runCatching { tmdbSeason(item, season) }.getOrDefault(emptyList()) }
@@ -3747,6 +3827,22 @@ class CatalogRepository @Inject constructor(
 
     /** On one of your own servers (not just your IPTV provider's VOD). */
     suspend fun onOwnServer(item: MediaItem) = runCatching { copiesOf(item) }.getOrDefault(emptyList()).any { it.source != PROVIDER }
+
+    // Shows on Plex whose TMDB entry turned out not to be the same show (by their Plex reference).
+    private val tmdbOff: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /**
+     * Your Plex server's seasons, when it has seasons [tmdb]'s list doesn't: the TMDB entry the show is linked to isn't
+     * the show on your server, so the page takes its seasons and episodes from the server (else null: TMDB's stand).
+     * 2026-12-16: "Monster" (2022, four seasons on Plex) is linked to TMDB's separate entry for its fourth story alone
+     * (one season), so the page listed that story's episodes as season 1 and Play started season 1 of the real show.
+     */
+    suspend fun plexSeasonsOver(showRef: String, tmdb: List<SeasonInfo>): List<SeasonInfo>? {
+        if (tmdb.isEmpty()) return null
+        val mine = plexSeasons(showRef)
+        val listed = tmdb.map { it.number }.toSet()
+        return if (mine.isNotEmpty() && mine.any { it.number !in listed }) { tmdbOff += showRef; mine } else { tmdbOff -= showRef; null }
+    }
 
     /** Seasons from Plex when TMDB has none (no key, or an unmatched show). */
     suspend fun plexSeasons(showRef: String): List<SeasonInfo> {
@@ -4541,6 +4637,52 @@ class CatalogRepository @Inject constructor(
     }
     private val publicArtCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Boolean>>()
 
+    /**
+     * A film's badge for its tile, when it can't be watched at home yet (2026-12-17): "In cinemas", "Out 9 Jan" (its
+     * digital or disc release, once known) or "Coming 19 Mar" (not out anywhere). Null once it's out at home, or for
+     * films in your libraries and anything that isn't a film. From TMDB's release dates for the box's country
+     * (BoxRegion: the weather town's, else its time zone's), else the US's:
+     * asked once per film, a few at a time; a failed ask (no network yet) isn't kept, so it's asked again later.
+     */
+    suspend fun releaseBadge(item: MediaItem): String? {
+        if (item.type != MediaType.Movie || item.owned || item.addedAt != null || item.origin == "IPTV") return null
+        val today = LocalDate.now()
+        // (Nothing to ask when its own date is long gone: out at home by now.)
+        item.releaseDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { if (it.isBefore(today.minusDays(RELEASE_CINEMA_DAYS))) return null }
+        val cacheKey = BoxRegion.country + ":" + (item.tmdbId?.toString() ?: item.imdbId ?: item.key)
+        releaseCache[cacheKey]?.let { return it.ifEmpty { null } }
+        val key = store.current().tmdbKey ?: return null
+        val badge = releaseAsks.withPermit {
+            val id = runCatching { tmdbIdFor(item) }.getOrElse { return null } ?: return@withPermit ""
+            val r = runCatching { http.get(tmdb.url("/movie/$id/release_dates", key), tmdb.headers(key)) }.getOrElse { return null }
+            if (!r.ok) return@withPermit ""
+            val results = r.body.array("results")
+            val here = BoxRegion.country
+            val region = results.firstOrNull { it.str("iso_3166_1") == here } ?: results.firstOrNull { it.str("iso_3166_1") == "US" }
+            val dates = (region?.let { listOf(it) } ?: results).flatMap { it.array("release_dates") }.mapNotNull { d ->
+                val at = d.str("release_date")?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return@mapNotNull null
+                (d.int("type") ?: 0) to at
+            }
+            val cinema = dates.filter { it.first in 1..3 }.minOfOrNull { it.second }
+                ?: item.releaseDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            val home = dates.filter { it.first in 4..6 }.minOfOrNull { it.second }
+            fun day(d: LocalDate) = d.format(java.time.format.DateTimeFormatter.ofPattern(if (d.year == today.year || d.isBefore(today.plusDays(300))) "d MMM" else "d MMM yyyy"))
+            when {
+                home != null && !home.isAfter(today) -> ""
+                home != null && cinema != null && !cinema.isAfter(today) -> "Out ${day(home)}"
+                home != null -> "Coming ${day(minOf(home, cinema ?: home))}"
+                cinema == null -> ""
+                cinema.isAfter(today) -> "Coming ${day(cinema)}"
+                cinema.isAfter(today.minusDays(RELEASE_CINEMA_DAYS)) -> "In cinemas"
+                else -> ""
+            }
+        }
+        releaseCache[cacheKey] = badge
+        return badge.ifEmpty { null }
+    }
+    private val releaseCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val releaseAsks = Semaphore(3)
+
     /** A title's poster from TMDB (by its TMDB id, else found by name and year): for a poster that won't load
      *  (an IPTV provider's broken picture). Null without a TMDB key or when TMDB has none. Asked once per title. */
     suspend fun tmdbPoster(item: MediaItem): String? {
@@ -4648,3 +4790,6 @@ private val FILE_LIKE = Regex("^\\S+\\.(mkv|mp4|avi|m2ts|ts|webm)$|^[\\w'\\-\\[\
 
 /** Trakt's sign-in refused (the (i) button's text). */
 private const val TRAKT_REFUSED = "Trakt turned down this TV's sign-in, so Continue watching, watched ticks and your history from Trakt are missing."
+
+/** How long after its cinema release a film with no home release date is still taken to be in cinemas only. */
+private const val RELEASE_CINEMA_DAYS = 120L

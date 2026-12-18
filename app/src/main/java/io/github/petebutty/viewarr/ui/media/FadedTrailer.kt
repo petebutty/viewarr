@@ -36,21 +36,18 @@ import io.github.petebutty.viewarr.data.trailers.TrailerRepository
 import io.github.petebutty.viewarr.ui.theme.Wallpaper
 
 /**
- * The Viewarr launcher's trailer (its home screen and every page, 2026-11-25): no frame, in exactly the corner
- * picture's place (the top right, 58% of the width, 16:9: appBackground's title artwork), with the still picture
- * fading away under it while it plays, so nothing shows round its edges (it was a smaller box with the still showing
- * round it). Faded into the page at its left edge and towards [fadeEnd] (the bottom of the space it's in). The picture
- * is enlarged a little inside its space, so a trailer's own black bars fall outside it.
+ * The Viewarr launcher's trailer (its home screen and every page, 2026-11-25): no frame, at the top right, 58% of the
+ * width, 16:9. The whole picture shows (no zoom), its left and lower edges fading into the title's full-page wallpaper
+ * behind it (appBackground's title artwork, which stays while it plays): the left tenth and the lowest 15%, nothing
+ * hidden. 2026-12-17.
  *
  * Put it in a full-width box at the top of the screen.
  */
 @Composable
-fun BoxScope.FadedTrailer(item: MediaItem?, active: Boolean, trailers: TrailerRepository, fadeEnd: Dp, onShowing: (Boolean) -> Unit = {},
+fun BoxScope.FadedTrailer(item: MediaItem?, active: Boolean, trailers: TrailerRepository, onShowing: (Boolean) -> Unit = {},
                           /** The space is shorter than the corner picture (a page's header): the trailer that tall, 16:9,
                            *  so the whole picture shows (it was cut off at the header's foot, half of it out of sight). */
                           fitHeight: Dp? = null,
-                          /** The still corner picture fades away while it plays (home); false: it stays (the pages). */
-                          hideStill: Boolean = true,
                           /** How far down from the top it starts (the pages: level with the header's text). */
                           top: Dp = androidx.compose.ui.unit.Dp(0f),
                           /** Its buttons just above the card with the highlight ([TrailerSpot]) instead of at the
@@ -60,28 +57,23 @@ fun BoxScope.FadedTrailer(item: MediaItem?, active: Boolean, trailers: TrailerRe
     // (No trailer while a shared look's screenshots are taken: it held up the pages. 2026-12-10.)
     @Suppress("NAME_SHADOWING") val active = active && !io.github.petebutty.viewarr.ui.settings.LookShots.capturing
     var showing by remember { mutableStateOf(false) }
-    // The still corner picture out while the trailer shows, back when it stops (or this page goes).
-    LaunchedEffect(showing && active) {
-        val to = if (showing && active && hideStill) 1f else 0f
-        animate(Wallpaper.trailerCover, to, animationSpec = tween(400)) { v, _ -> Wallpaper.trailerCover = v }
-    }
-    DisposableEffect(Unit) { onDispose { Wallpaper.trailerCover = 0f } }
     Box(Modifier.align(Alignment.TopEnd).padding(top = top)
         .then(if (fitHeight != null) Modifier.height(fitHeight).aspectRatio(16f / 9f, matchHeightConstraintsFirst = true) else Modifier.fillMaxWidth(0.58f).aspectRatio(16f / 9f))
         .clipToBounds()
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
-            val end = fadeEnd.toPx().coerceIn(1f, size.height)
-            // A little see-through all over (the page faintly through it), and softer edges: across the left fifth and
-            // the bottom quarter of the space it's in (2026-11-25: between the first version, too much, and a narrow one).
+            // A little see-through all over (the page faintly through it), and its left and lower edges melting into
+            // the wallpaper behind it; the top and right run to the screen's edges (2026-12-17: all four faded was tried;
+            // the left fifth and from 65% down, the lowest 14% hidden, was too much: now the left tenth and lowest 15%).
             drawRect(Color.Black.copy(alpha = 0.85f), blendMode = BlendMode.DstIn)
-            drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.2f to Color.Black), blendMode = BlendMode.DstIn)
-            drawRect(Brush.verticalGradient(0f to Color.Black, (end * 0.75f) / size.height to Color.Black, end / size.height to Color.Transparent),
-                blendMode = BlendMode.DstIn)
+            drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.1f to Color.Black), blendMode = BlendMode.DstIn)
+            drawRect(Brush.verticalGradient(0f to Color.Black, 0.85f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
         }) {
         TrailerPreview(item = item, active = active, trailers = trailers, onShowing = { showing = it; onShowing(it) },
-            modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.35f; scaleY = 1.35f })
+            // (The whole picture, no zoom: the left and lower edges fade instead. 2026-12-17; was enlarged 35%, then 15%, cutting off
+            // its edges, a channel's logo in the corner among them.)
+            modifier = Modifier.fillMaxSize())
     }
     // Its Watch and Full screen buttons (HeroTrailer). Over a row of cards: just above the card with the highlight, at
     // the right (level with the row's name, at the left), measured from the card itself ([TrailerSpot]), so they're

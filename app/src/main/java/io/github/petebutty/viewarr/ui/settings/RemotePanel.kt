@@ -115,7 +115,10 @@ fun RemoteSettingsScreen(onBack: () -> Unit, vm: RemoteViewModel = hiltViewModel
             }
         }
     val k = RemoteStore.Companion
-    val searchItem = item("Search button", "Pops search up from any screen (live TV, the guide, films and shows); Back closes it and you're where you were.", k.SEARCH_BUTTON, all<SearchButton>(), s.searchButton)
+    // (A chosen button says which: "it doesn't actually show any number or anything", 2026-12-18.)
+    val chosenNow = s.searchKeyCode?.takeIf { s.searchButton == SearchButton.Chosen }?.let { c ->
+        " Now: the ${io.github.petebutty.viewarr.ui.common.RemoteKeys.buttonName(c)} button (key $c)." }.orEmpty()
+    val searchItem = item("Search button", "Pops search up from any screen (live TV, the guide, films and shows); Back closes it and you're where you were.$chosenNow", k.SEARCH_BUTTON, all<SearchButton>(), s.searchButton)
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val preset = io.github.petebutty.viewarr.data.settings.Presets.matching(s)
     fun presetRow(p: ControlPreset, title: String, about: String): SettingItem {
@@ -310,6 +313,21 @@ private fun LearnButtonDialog(onKey: (Int) -> Unit, onCancel: () -> Unit) {
             android.view.KeyEvent.KEYCODE_HOME, android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent.KEYCODE_VOLUME_DOWN,
             android.view.KeyEvent.KEYCODE_VOLUME_MUTE, android.view.KeyEvent.KEYCODE_POWER,
         )
+        val take: (Int) -> Unit = { code ->
+            when {
+                code == android.view.KeyEvent.KEYCODE_BACK -> onCancel()
+                io.github.petebutty.viewarr.ui.common.RemoteKeys.isCore(code) -> note = "${io.github.petebutty.viewarr.ui.common.RemoteKeys.buttonName(code)} keeps its own job (${io.github.petebutty.viewarr.ui.common.RemoteKeys.coreJob(code)}). Try another one."
+                code in reserved || io.github.petebutty.viewarr.ui.common.RemoteKeys.isProtected(code) -> note = "That button is needed for moving around. Try another one."
+                else -> onKey(code)
+            }
+        }
+        // (Previewarr: a button Google TV keeps for itself (the star, MUSIC…) comes through its launcher service instead.
+        // HomeButtonService.searchButton. 2026-12-18.)
+        val latest = androidx.compose.runtime.rememberUpdatedState(take)
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            io.github.petebutty.viewarr.ui.launcher.HomeButtonService.learn = { code -> latest.value(code) }
+            onDispose { io.github.petebutty.viewarr.ui.launcher.HomeButtonService.learn = null }
+        }
         androidx.compose.foundation.layout.Column(
             androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.Center).width(io.github.petebutty.viewarr.ui.theme.Tokens.PopupWide)
                 .glass(io.github.petebutty.viewarr.ui.theme.Tokens.PopupRadius)
@@ -317,13 +335,7 @@ private fun LearnButtonDialog(onKey: (Int) -> Unit, onCancel: () -> Unit) {
                 .focusRequester(f).touchFocusable()
                 .onPreviewKeyEvent { e ->
                     if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent true
-                    val code = e.nativeKeyEvent.keyCode
-                    when {
-                        code == android.view.KeyEvent.KEYCODE_BACK -> onCancel()
-                        io.github.petebutty.viewarr.ui.common.RemoteKeys.isCore(code) -> note = "${io.github.petebutty.viewarr.ui.common.RemoteKeys.buttonName(code)} keeps its own job (${io.github.petebutty.viewarr.ui.common.RemoteKeys.coreJob(code)}). Try another one."
-                        code in reserved || io.github.petebutty.viewarr.ui.common.RemoteKeys.isProtected(code) -> note = "That button is needed for moving around. Try another one."
-                        else -> onKey(code)
-                    }
+                    take(e.nativeKeyEvent.keyCode)
                     true
                 },
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),

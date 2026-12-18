@@ -51,7 +51,7 @@ class HomeButtonService : AccessibilityService() {
     override fun onDestroy() { if (live === this) live = null; super.onDestroy() }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode != KeyEvent.KEYCODE_HOME) return false
+        if (event.keyCode != KeyEvent.KEYCODE_HOME) return searchButton(event)
         // (Opened on the release; the press is kept too, so the box's own launcher never sees either.)
         if (event.action == KeyEvent.ACTION_UP) {
             val now = android.os.SystemClock.uptimeMillis()
@@ -70,6 +70,35 @@ class HomeButtonService : AccessibilityService() {
         return true
     }
     private var lastHome = 0L
+
+    /**
+     * Settings → Remote buttons → Search button → A button you choose, for buttons Google TV takes before any app sees
+     * them (the onn / Google remote's star, a colour button sent as MUSIC): caught here first. While that setting waits
+     * for a press it is handed to it; after, that button opens search from anywhere and Google TV's own shortcut for it
+     * doesn't run. With Previewarr in front the press goes to it as from the remote, so search pops up as it does in
+     * the app. Moving, OK, Back, Home, volume and power are never taken. (2026-12-18.)
+     */
+    private fun searchButton(e: KeyEvent): Boolean {
+        val code = e.keyCode
+        if (code in NEVER) return false
+        val chosen = prefs().getInt(io.github.petebutty.viewarr.data.settings.RemoteStore.SEARCH_KEY_MIRROR, 0)
+        if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0)
+            android.util.Log.i("Keys", "launcher service: ${KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_")} (key $code)" +
+                when { learn != null -> ", taken as the search button"; code == chosen -> ", the search button"; else -> "" })
+        learn?.let { l ->
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) main.post { l(code) }
+            return true
+        }
+        if (chosen == 0 || code != chosen) return false
+        val inFront = front
+        if (inFront != null) { val copy = KeyEvent(e); main.post { runCatching { inFront.dispatchKeyEvent(copy) } }; return true }
+        if (e.action == KeyEvent.ACTION_UP) runCatching {
+            startActivity(Intent(Intent.ACTION_ASSIST).setPackage(packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+        return true
+    }
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private var home: String? = null
 
     private fun openHome(homeOnly: Boolean = false) {
@@ -86,6 +115,15 @@ class HomeButtonService : AccessibilityService() {
 
     companion object {
         private var live: HomeButtonService? = null
+        /** Settings → Remote buttons → "A button you choose" waiting for a press: the next one goes here (see [searchButton]). */
+        @Volatile var learn: ((Int) -> Unit)? = null
+        /** Previewarr's screen while it's in front (MainActivity): the chosen search button is passed to it. */
+        @Volatile var front: android.app.Activity? = null
+        /** Not ever a search button, nor learnt here. */
+        private val NEVER = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME,
+            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_POWER,
+            KeyEvent.KEYCODE_SLEEP, KeyEvent.KEYCODE_WAKEUP, KeyEvent.KEYCODE_TV_POWER, KeyEvent.KEYCODE_ESCAPE)
         /** Puts the box to sleep (the sleep timer); false when the service isn't on or the box is too old (before Android 9). */
         fun sleep(): Boolean {
             val s = live ?: return false

@@ -175,7 +175,8 @@ class DvrRepository @Inject constructor(
 
     /** The series rule that would record this programme, if any (exact or simple-regex title match on the same EPG id). */
     fun ruleFor(channel: ChannelListItem, p: GuideProgram): SeriesRule? = _rules.value.firstOrNull { r ->
-        (r.tvgId.isEmpty() || r.tvgId == channel.guideKey) && when (r.titleMode) {
+        // (Not one with no title, a description-only rule: "contains nothing" marked every programme as recording.)
+        r.title.isNotBlank() && (r.tvgId.isEmpty() || r.tvgId == channel.guideKey) && when (r.titleMode) {
             "exact" -> r.title.equals(p.title, ignoreCase = true)
             "contains" -> p.title.contains(r.title, ignoreCase = true)
             "regex" -> runCatching { Regex(r.title, RegexOption.IGNORE_CASE).containsMatchIn(p.title) }.getOrDefault(false)

@@ -85,7 +85,7 @@ object SlotPlugins {
             Row(g.text("title"), (0 until items.length()).map { items.getJSONObject(it) }.mapNotNull { o ->
                 val ref = o.text("ref") ?: return@mapNotNull null
                 Card(ref, o.text("title").orEmpty(), o.text("subtitle"), o.text("image"), o.optString("kind", "audio"), if (o.has("fav")) o.optBoolean("fav") else null)
-            })
+            }.distinctBy { it.ref }) // (One of each: the page keys cards by ref, and a station listed twice closed the app.)
         }
     }
 

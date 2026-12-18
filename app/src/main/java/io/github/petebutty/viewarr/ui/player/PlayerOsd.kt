@@ -177,12 +177,21 @@ fun PlayerOsd(
         awaitFrame()
         runCatching { firstFocus.requestFocus() }
     }
+    // Back live (Go live, or fast forward up to live): Go live and the seek buttons go, and the highlight with them
+    // when it was on one. Then it goes to the first button, only if nothing on the bar has it.
+    var barHasFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(catchup != null || paused) {
+        if (catchup != null || paused) return@LaunchedEffect
+        awaitFrame(); awaitFrame()
+        if (!barHasFocus && popup == null && !barEditor && !tvOpen) runCatching { firstFocus.requestFocus() }
+    }
 
     val barAppearance: AppearanceViewModel = hiltViewModel()
     // The info bar itself, with the buttons inside it: the same bar as when channels change, and as the film player's.
     InfoBarPanel(
         modifier
             .onPreviewKeyEvent { onActivity(); false }
+            .onFocusChanged { barHasFocus = it.hasFocus }
             // Opened by OK: the release of that same press (Fire TV remotes send it a beat later) mustn't press
             // "TV guide", the first button, and throw you out to the guide.
             .ignoreHeldOk(),

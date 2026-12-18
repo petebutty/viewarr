@@ -18,9 +18,29 @@ internal fun homeLookEntries(): List<SettingsMap.Entry> {
     fun add(section: String, item: SettingItem) { out += SettingsMap.Entry("Links", section, item) }
 
     // Layout.
+    // Style packs: tile pictures from a shared link (TilePacks; docs/STYLE-PACKS.md).
+    run {
+        androidx.compose.runtime.remember(context) { io.github.petebutty.viewarr.ui.launcher.TilePacks.readAll(context) }
+        val tp = io.github.petebutty.viewarr.ui.launcher.TilePacks
+        val active = tp.active
+        val choices = listOf(PlainChoice("None")) + tp.packs.map { PlainChoice(it.name) } + PlainChoice("Add a pack…") + PlainChoice("Add from a file…") +
+            listOfNotNull(active?.let { PlainChoice("Remove ${it.name}") })
+        add(HomeSections.LAYOUT, SettingItem("Style pack", "Tile pictures made and shared by anyone, as a link to a style pack file: every tile gets the pack's picture (an animated one while highlighted, when the pack has it), and tiles the pack doesn't name get its default picture with their name on it. While a pack is chosen it takes the place of Tile style. Add a pack…: type or say its link. Add from a file…: a pack's .zip on this box (a USB stick, or copied over). A pack is kept on the box once added. How to make one: the Style packs guide on the app's GitHub page.",
+            choices, choices.firstOrNull { it.label == active?.name } ?: choices[0]) { c ->
+            when {
+                c.label == "None" -> tp.choose(context, "")
+                c.label == "Add a pack…" -> tp.asking = true
+                c.label == "Add from a file…" -> tp.picking = true
+                c.label.startsWith("Remove ") -> active?.let { tp.remove(context, it.url) }
+                else -> tp.packs.firstOrNull { it.name == c.label }?.let { tp.choose(context, it.url) }
+            }
+        })
+    }
     add(HomeSections.LAYOUT, optItem(opts, "Tile style", "How Previewarr's own tiles look (Live TV, Movies, TV Shows, Sports, Library, Music…). Colours: a colour and symbol each. " +
-        "The others are cinematic covers made from your own films and shows, the name in film-title lettering: Clean, Blockbuster, Epic, Hero (one big scene), Poster stack, Marquee (neon sign) and Film strip. " +
-        "The highlighted tile moves a little. Streaming services and apps get the same style, their name in their own colour (Colours: their own logos).", UiOpts.TILE_STYLE))
+        "The others are cinematic covers made from your own films and shows, the name in film-title lettering: Clean, Blockbuster, Epic, Hero (one big scene), Poster stack, Marquee (neon sign), Film strip, " +
+        "Glass (a frosted pane), Minimal (the name and a thin line), Mosaic (a grid of posters) and Spotlight (a beam on the name). " +
+        "The highlighted tile moves a little. Every tile on the home screen gets the same style: services and apps with their own logo where the app has it, pinned libraries, TV inputs and plugins too.", UiOpts.TILE_STYLE))
+    add(HomeSections.LAYOUT, optItem(opts, "Logo animations", "With any tile style: every tile animates while it's highlighted, its logo (or icon and name) rising out of a glow in its colour as a light passes over. Off to start with.", UiOpts.TILE_ANIMATED))
     // Icon packs (as in Projectivy): the app tiles' pictures from a pack app, matched to each app by itself.
     run {
         val packs = io.github.petebutty.viewarr.ui.launcher.IconPacks.installed(context)
@@ -105,6 +125,7 @@ internal fun homeLookEntries(): List<SettingsMap.Entry> {
         tries, tries[HomeLook.previews.indexOfFirst { it.second == HomeLook.preview }.coerceAtLeast(0)]) { c ->
         HomeLook.preview = HomeLook.previews.firstOrNull { it.first == c.label }?.second
     })
+    add(we, optItem(opts, "Weather in the TV guide", "The weather animation behind the TV guide too. Off: only on the other pages.", UiOpts.WEATHER_GUIDE))
     add(we, optItem(opts, "Temperature by the clock", "The temperature and the weather in a word, beside the clock at the top right.", UiOpts.WEATHER_TEMP))
     return out
 }

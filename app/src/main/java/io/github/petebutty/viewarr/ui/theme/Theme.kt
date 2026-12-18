@@ -541,6 +541,8 @@ object UiOpts {
     const val LIBRARY_OPENS = "library_opens"
     /** Previewarr's own home tiles: Colours (as before), or one of the cinematic covers (LauncherCovers). */
     const val TILE_STYLE = "tile_style"
+    /** The services' logo animations on the highlighted tile with any tile style (TileAnimations). Off to start with. */
+    const val TILE_ANIMATED = "tile_animated"
     const val HOME_WALL_EVERY = "home_wall_every"
     /** The changing wallpaper's title: its name and story in the banner, and a More info button, or the picture alone. */
     const val HOME_WALL_INFO = "home_wall_info"
@@ -562,6 +564,8 @@ object UiOpts {
     /** The weather over the home screen's wallpaper: off, subtle or full; and the temperature beside the clock. */
     const val WEATHER = "weather"
     const val WEATHER_TEMP = "weather_temp"
+    /** The weather animation behind the TV guide as well, or not (2026-12-17). */
+    const val WEATHER_GUIDE = "weather_guide"
     /** Where the guide's programme picture goes: the background ("What's selected" wallpaper), or a banner card in
      *  the info area with the background left alone (2026-11-17). */
     const val GUIDE_ART_PLACE = "guide_art_place"
@@ -607,6 +611,8 @@ object UiOpts {
     const val GUIDE_SPAN = "guide_span"
     /** Films and episodes: where Play looks, in turn (see ui/media/PlayOrder). */
     const val PLAY_ORDER = "play_order"
+    /** Streams lists: picture badges for each stream's quality, sound, source… from a badge pack (StreamBadges). */
+    const val STREAM_BADGES = "stream_badges"
     /** Movies / Shows home page: an addon's network rows ("Netflix · Popular"…) too, or only behind their shortcuts. */
     const val SET_ROWS_HOME = "set_rows_home"
     /** Guide: the catch-up (replay) icon on programmes and channel names. */
@@ -760,7 +766,8 @@ object UiOpts {
         HOME_WALL to listOf("Changing pictures", "Highlighted only"),
         HOME_ROWS to listOf("All rows", "One row at a time"),
         LIBRARY_OPENS to listOf("Rows", "Grid"),
-        TILE_STYLE to listOf("Colours", "Clean", "Blockbuster", "Epic", "Hero", "Poster stack", "Marquee", "Film strip"),
+        TILE_STYLE to listOf("Colours", "Clean", "Blockbuster", "Epic", "Hero", "Poster stack", "Marquee", "Film strip", "Glass", "Minimal", "Mosaic", "Spotlight"),
+        TILE_ANIMATED to listOf("Off", "On"),
         HOME_WALL_EVERY to listOf("30 seconds", "1 minute", "5 minutes", "15 minutes"),
         HOME_WALL_INFO to listOf("On", "Off"),
         HOME_WALL_TRENDING to listOf("On", "Off"),
@@ -776,6 +783,7 @@ object UiOpts {
         SEARCH_YOUTUBE to listOf("On", "Off"),
         WEATHER to listOf("Off", "Subtle", "Full"),
         WEATHER_TEMP to listOf("On", "Off"),
+        WEATHER_GUIDE to listOf("On", "Off"),
         REMIND_LEAD to listOf("When it starts", "2 minutes before", "5 minutes before", "10 minutes before", "15 minutes before"),
         GUIDE_ART_PLACE to listOf("Background", "Banner"),
         GUIDE_NEXT to listOf("On", "Off"),
@@ -797,6 +805,7 @@ object UiOpts {
         TOUCH to listOf("Automatic", "On", "Off"),
         ANIM_FILM to listOf("On", "Off"),
         PLAY_ORDER to PlayOrder.oldLabels,
+        STREAM_BADGES to io.github.petebutty.viewarr.ui.media.StreamBadges.packs.map { it.first },
         GUIDE_SPAN to listOf("2½ hours", "1½ hours", "2 hours", "3 hours", "4 hours", "6 hours"),
         SET_ROWS_HOME to listOf("Only through their shortcuts", "On the home page too"),
         CATCHUP_ICONS to listOf("Programmes and channels", "Channel names only", "Off", "Highlighted channel only"),

@@ -91,8 +91,8 @@ object SettingsMap {
                 r(A, "Live TV", "Info bar style", "Info bar size", "Info bar width", "Info bar corners", "Clock on the info bar",
                     "Info bar: channel number", "Info bar: episode numbers", "Info bar: picture quality", "Info bar: source", "Info bar: frame rate", "Rows under the info bar", "Preview cards") +
                     all(A, "Info bar buttons") + r(P, "Player", "Time left / end time", "Controls stay up for", "Seek-bar previews")),
-            Section("Movies & shows", "The look of Movies, Shows and the networks' pages, and what's drawn on posters.",
-                all(A, "Browsing style") + all(A, "Posters")),
+            Section("Movies & shows", "The look of Movies, Shows and the networks' pages, what's drawn on posters, and the badges on the streams your addons find.",
+                all(A, "Browsing style") + all(A, "Posters") + r(P, "Player", "Badge style")),
             Section("Title pages & ratings", "What a film's or show's page shows, and which ratings show (there and in the Movies / Shows header), in your order. Anything off isn't fetched either, so pages open with less to do.",
                 all(A, "Title pages") + all(A, "Ratings")),
             Section("News ticker", "Scrolling headlines along the bottom: where they show, which feeds, and each one's look.", all(A, "News ticker")),

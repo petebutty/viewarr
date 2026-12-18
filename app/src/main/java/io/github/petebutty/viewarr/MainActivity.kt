@@ -31,6 +31,13 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.LAUNCHER) io.github.petebutty.viewarr.ui.launcher.Screensaver.poke()
         // A shared look's screenshots being taken (LookShots): the app is showing its screens by itself, presses wait.
         if (io.github.petebutty.viewarr.ui.settings.LookShots.capturing) return true
+        // The music screensaver: any button ends it and does nothing else. Here, not on its screen: nothing on that
+        // screen can hold the highlight while it shows, so the presses went to the page underneath and it stayed up.
+        io.github.petebutty.viewarr.ui.music.UserActivity.touch()
+        if (io.github.petebutty.viewarr.ui.music.MusicSaver.on) {
+            if (event.action == android.view.KeyEvent.ACTION_UP) io.github.petebutty.viewarr.ui.music.MusicSaver.end()
+            return true
+        }
         // A stuttering remote's extra presses (KeyBounce), when that's switched on: dropped before anything sees them.
         if (io.github.petebutty.viewarr.ui.common.KeyBounce.drop(event)) return true
         // A held arrow's repeats that waited while the app was busy: dropped, so a list stops when the button's let go
@@ -44,6 +51,16 @@ class MainActivity : ComponentActivity() {
         if (isOk) {
             if (event.action == android.view.KeyEvent.ACTION_DOWN) { okDown = true; if (event.repeatCount > 0) okHeld = true }
             else if (event.action == android.view.KeyEvent.ACTION_UP) { okDown = false; if (okHeld) okHoldEndedAt = android.os.SystemClock.uptimeMillis(); okHeld = false }
+        }
+        // Previewarr: the search button chosen in Remote buttons starts the mic, as the remote's own mic button does (the
+        // voice bar, over whatever's on screen). The home screen had no check for it, so it did nothing there; then it
+        // opened the search bar without the mic. (2026-12-18, a colour button sent as MUSIC, passed on by the launcher service.)
+        if (BuildConfig.LAUNCHER) {
+            val chosen = getSharedPreferences("launcher", MODE_PRIVATE).getInt(io.github.petebutty.viewarr.data.settings.RemoteStore.SEARCH_KEY_MIRROR, 0)
+            if (chosen != 0 && event.keyCode == chosen) {
+                if (event.action == android.view.KeyEvent.ACTION_UP) io.github.petebutty.viewarr.ui.launcher.VoiceBar.ask()
+                return true
+            }
         }
         if (event.keyCode == android.view.KeyEvent.KEYCODE_SEARCH || event.keyCode == android.view.KeyEvent.KEYCODE_ASSIST || event.keyCode == android.view.KeyEvent.KEYCODE_VOICE_ASSIST) {
             if (okDown || android.os.SystemClock.uptimeMillis() - okHoldEndedAt < 1_500) {
@@ -151,6 +168,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         io.github.petebutty.viewarr.ui.home.AndroidPip.update(this)
         if (BuildConfig.LAUNCHER) io.github.petebutty.viewarr.ui.launcher.HomeButtonService.inFront(this, true)
+        if (BuildConfig.LAUNCHER) io.github.petebutty.viewarr.ui.launcher.HomeButtonService.front = this
         io.github.petebutty.viewarr.ui.launcher.QuickSettings.inFront = true
         io.github.petebutty.viewarr.data.youtube.YouTubeEngine.look(this)
         if (BuildConfig.LAUNCHER) io.github.petebutty.viewarr.ui.plugins.PluginPage.look(this)
@@ -158,6 +176,7 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         io.github.petebutty.viewarr.ui.launcher.QuickSettings.inFront = false
         if (BuildConfig.LAUNCHER) io.github.petebutty.viewarr.ui.launcher.HomeButtonService.inFront(this, false)
+        if (io.github.petebutty.viewarr.ui.launcher.HomeButtonService.front === this) io.github.petebutty.viewarr.ui.launcher.HomeButtonService.front = null
         super.onPause()
     }
 

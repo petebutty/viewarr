@@ -278,17 +278,20 @@ private fun StepForm(state: SetupUiState, accounts: Accounts, vm: SetupViewModel
         }
         SetupStep.Stremio -> {
             var removing by remember { mutableStateOf<String?>(null) }
+            // (Update link: the link typed next takes that addon's place, keeping its place and its on / off switch.)
+            val replacing = f[SetupViewModel.ADDON_REPLACE]?.takeIf { old -> accounts.addons.any { it.baseUrl == old } }
             if (accounts.addons.isNotEmpty()) {
-                CardRows(accounts.addons.map { ad -> @Composable { PhoneRow(ad.name, ad.baseUrl, trailing = "Remove") { removing = ad.baseUrl } } })
+                CardRows(accounts.addons.map { ad -> @Composable { PhoneRow(ad.name, ad.baseUrl, trailing = if (replacing == ad.baseUrl) "New link below" else "Change") { removing = ad.baseUrl } } })
                 Spacer(Modifier.height(10.dp))
             }
-            PhoneField(f[ADDON_URLS].orEmpty(), { vm.onField(ADDON_URLS, it) }, "Addon link (manifest.json)", KeyboardType.Uri, last = true, onDone = vm::submit)
+            PhoneField(f[ADDON_URLS].orEmpty(), { vm.onField(ADDON_URLS, it) }, replacing?.let { old -> "New link for " + accounts.addons.first { it.baseUrl == old }.name } ?: "Addon link (manifest.json)", KeyboardType.Uri, last = true, onDone = vm::submit)
             ButtonColumn {
-                PhoneButton(if (busy) "Checking…" else "Add", Modifier.fillMaxWidth(), enabled = !busy, onTap = vm::submit)
+                PhoneButton(if (busy) "Checking…" else if (replacing != null) "Update" else "Add", Modifier.fillMaxWidth(), enabled = !busy, onTap = vm::submit)
                 PhoneButton(if (accounts.addons.isEmpty()) "Skip" else "Done", Modifier.fillMaxWidth(), primary = false, onTap = vm::advance)
             }
             removing?.let { u ->
-                Chooser("Remove this addon?", u, listOf("Remove", "Cancel"), null, onPick = { i -> removing = null; if (i == 0) vm.removeAddon(u) }, onDismiss = { removing = null })
+                Chooser(accounts.addons.firstOrNull { it.baseUrl == u }?.name ?: "Addon", u, listOf(if (replacing == u) "Keep its link as it is" else "Update link", "Remove", "Cancel"), null,
+                    onPick = { i -> removing = null; when (i) { 0 -> vm.onField(SetupViewModel.ADDON_REPLACE, if (replacing == u) "" else u); 1 -> vm.removeAddon(u) } }, onDismiss = { removing = null })
             }
         }
         SetupStep.Jellyfin, SetupStep.Emby -> {

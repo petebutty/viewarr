@@ -135,6 +135,8 @@ data class DetailUi(
     val season: Int? = null,
     /** null while loading. */
     val episodes: List<EpisodeInfo>? = null,
+    /** Every season's episodes in order, for the title page's one row of them (null until all have loaded). */
+    val allEpisodes: List<EpisodeInfo>? = null,
     val plexEpisodes: Map<Pair<Int, Int>, PlexEpisode> = emptyMap(),
     /** Jellyfin / Emby series: (season, episode) → episode id, resume point, watched. */
     val serverEpisodes: Map<Pair<Int, Int>, PlexEpisode> = emptyMap(),
@@ -1319,13 +1321,18 @@ class MediaViewModel @Inject constructor(
 
     // Several libraries as one wall (Previewarr's Library page, MergedList): each read in its own A to Z order.
     /** What [lib] can be sorted and filtered by (null: no answer). */
-    suspend fun libraryOptionsOf(lib: MediaLibrary, type: MediaType): LibraryOptions? = runCatching { repo.libraryOptions(lib, type) }.getOrNull()
+    // (Timed in the log, LibraryTiming: which server keeps a library's first opening waiting. 2026-12-18.)
+    suspend fun libraryOptionsOf(lib: MediaLibrary, type: MediaType): LibraryOptions? = timed(lib, "sorts and filters") { runCatching { repo.libraryOptions(lib, type) }.getOrNull() }
+    private inline fun <T> timed(lib: MediaLibrary, what: String, block: () -> T): T {
+        val began = System.currentTimeMillis()
+        return block().also { r -> android.util.Log.i("LibraryTiming", "${lib.title} (${lib.source}${lib.server?.let { " " + it.take(4) } ?: ""}): $what in ${System.currentTimeMillis() - began} ms${if (r == null) ", no answer" else ""}") }
+    }
     /** A filter's choices in [lib]. */
     suspend fun libraryFilterValues(lib: MediaLibrary, type: MediaType, group: String): List<FilterValue> =
         runCatching { repo.filterValues(lib, type, group) }.getOrDefault(emptyList())
     /** [size] titles of [lib] from [start], as [q] asks, and how many match in all (null: no answer). */
     suspend fun libraryStretch(lib: MediaLibrary, type: MediaType, q: LibraryQuery, start: Int, size: Int): Pair<List<MediaItem>, Int>? =
-        runCatching { repo.libraryPage(lib, type, q, start, size) }.getOrNull()
+        timed(lib, "titles $start-${start + size}") { runCatching { repo.libraryPage(lib, type, q, start, size) }.getOrNull() }
     /** Where [letter] starts in [lib] in A to Z order (null: this server can't say). */
     suspend fun libraryLetterStart(lib: MediaLibrary, type: MediaType, q: LibraryQuery, letter: Char): Int? =
         runCatching { repo.letterStart(lib, type, q, letter) }.getOrNull()
@@ -1764,6 +1771,13 @@ class MediaViewModel @Inject constructor(
                     took("up to")
                     _detail.update { if (same(it)) it!!.copy(nextUp = next, nextUpChecked = true) else it }
                 }
+                // Plex has seasons TMDB's entry doesn't (the entry is another show's, or a part of this one): Plex's
+                // seasons, and the season showing is listed again from Plex.
+                if (full.seasons.isNotEmpty() && showKey != null) launch {
+                    val over = runCatching { repo.plexSeasonsOver(showKey, full.seasons) }.getOrNull() ?: return@launch
+                    _detail.update { if (same(it)) it!!.copy(seasons = over, episodes = null) else it }
+                    _detail.value?.takeIf { same(it) }?.season?.let { selectSeason(it) }
+                }
                 // A show TMDB has no seasons for: from Plex, else from the provider's / server's own episode lists.
                 if (full.seasons.isEmpty()) {
                     val seasons = showKey?.let { runCatching { repo.plexSeasons(it) }.getOrDefault(emptyList()) }.orEmpty()
@@ -1885,18 +1899,58 @@ class MediaViewModel @Inject constructor(
     fun selectSeason(n: Int) {
         val d = _detail.value ?: return
         if (d.season == n && d.episodes != null) return
+        // (All the seasons already loaded: this one straight from them, nothing fetched, nothing redrawn.)
+        d.allEpisodes?.filter { it.season == n }?.takeIf { it.isNotEmpty() }?.let { eps -> seasonJob?.cancel(); _detail.update { it?.copy(season = n, episodes = eps) }; return }
         _detail.update { it?.copy(season = n, episodes = null) }
         seasonJob?.cancel()
         seasonJob = viewModelScope.launch {
-            val eps = runCatching { repo.seasonEpisodes(d.detail.item, n, d.plexShowKey) }.getOrDefault(emptyList())
-                .ifEmpty {
-                    // Provider-only series: list the provider's episodes for this season.
-                    ((_detail.value?.providerEpisodes ?: d.providerEpisodes).keys + (_detail.value?.serverEpisodes ?: d.serverEpisodes).keys).toSet().filter { it.first == n }.sortedBy { it.second }.map { (s, e) ->
-                        EpisodeInfo(s, e, "Episode $e", null, null, null, null)
-                    }
-                }
+            val eps = episodesOfSeason(d, n)
             _detail.update { if (it?.season == n) it.copy(episodes = eps) else it }
+            loadAllEpisodes()
         }
+    }
+
+    private suspend fun episodesOfSeason(d: DetailUi, n: Int): List<EpisodeInfo> =
+        runCatching { repo.seasonEpisodes(d.detail.item, n, d.plexShowKey) }.getOrDefault(emptyList())
+            .ifEmpty {
+                // Provider-only series: list the provider's episodes for this season.
+                ((_detail.value?.providerEpisodes ?: d.providerEpisodes).keys + (_detail.value?.serverEpisodes ?: d.serverEpisodes).keys).toSet().filter { it.first == n }.sortedBy { it.second }.map { (s, e) ->
+                    EpisodeInfo(s, e, "Episode $e", null, null, null, null)
+                }
+            }
+
+    /**
+     * Every season's episodes, one season after another (one request each, in the background), so the title page's
+     * row runs on from one season into the next without a new page (2026-12-17). Once per show and list of seasons.
+     */
+    private var allFor: String? = null
+    private fun loadAllEpisodes() {
+        val d = _detail.value ?: return
+        val numbers = d.seasons.map { it.number }.sorted()
+        val key = d.detail.item.key + "|" + numbers.joinToString(",")
+        if (numbers.size < 2 || allFor == key || d.allEpisodes != null) return
+        allFor = key
+        // (allFor: only while loading, so the same show opened again later loads afresh.)
+        viewModelScope.launch {
+            try {
+                val all = ArrayList<EpisodeInfo>()
+                for (n in numbers) {
+                    val now = _detail.value ?: return@launch
+                    if (now.detail.item.key != d.detail.item.key) return@launch
+                    all += if (now.season == n && now.episodes != null) now.episodes else episodesOfSeason(now, n)
+                }
+                _detail.update { if (it?.detail?.item?.key == d.detail.item.key && it.seasons.map { s -> s.number }.sorted() == numbers) it.copy(allEpisodes = all) else it }
+            } finally { if (allFor == key) allFor = null }
+        }
+    }
+
+    /** The highlight moved along the row into another season: that season's pill lit, nothing loaded or redrawn. */
+    fun viewSeason(n: Int) {
+        val d = _detail.value ?: return
+        if (d.season == n) return
+        val eps = d.allEpisodes?.filter { it.season == n } ?: return
+        seasonJob?.cancel()
+        _detail.update { it?.copy(season = n, episodes = eps) }
     }
 
     /** Back from an episode's stream list returns to that episode's options. */
@@ -2741,6 +2795,41 @@ class MediaViewModel @Inject constructor(
         }
     }
 
+    /** A whole season watched / not watched (hold OK on its pill): everywhere it is, as [markEpisode] for each episode. */
+    fun markSeason(season: Int, watched: Boolean) {
+        val d = _detail.value ?: return
+        val item = d.detail.item
+        viewModelScope.launch {
+            val listed = if (d.season == season && d.episodes != null) d.episodes.map { it.number }
+                else runCatching { repo.seasonEpisodes(item, season, d.plexShowKey) }.getOrDefault(emptyList()).map { it.number }
+            val numbers = (listed + (d.plexEpisodes.keys + d.serverEpisodes.keys + d.providerEpisodes.keys).filter { it.first == season }.map { it.second }).toSortedSet().toList()
+            if (numbers.isEmpty()) { _detail.update { if (it?.detail?.item?.key != item.key) it else it.copy(message = "No episodes listed for this season.") }; return@launch }
+            val ks = numbers.map { season to it }
+            fun apply(to: Boolean) = _detail.update {
+                if (it?.detail?.item?.key != item.key) it else it.copy(
+                    plexEpisodes = it.plexEpisodes + ks.mapNotNull { k -> it.plexEpisodes[k]?.let { e -> k to e.copy(watched = to, viewOffsetMs = 0) } },
+                    serverEpisodes = it.serverEpisodes + ks.mapNotNull { k -> it.serverEpisodes[k]?.let { e -> k to e.copy(watched = to, viewOffsetMs = 0) } },
+                    traktEpisodes = if (to) it.traktEpisodes + ks else it.traktEpisodes - ks.toSet(),
+                    localEpisodes = it.localEpisodes + ks.map { k -> k to PlexEpisode("local", 0, to) },
+                    traktPlayback = it.traktPlayback - ks.toSet(),
+                )
+            }
+            apply(watched)
+            val places = runCatching {
+                repo.setSeasonWatched(item, d.copies.orEmpty(), season, ks.map { k -> Triple(k.second, d.plexEpisodes[k]?.ratingKey, d.serverEpisodes[k]?.ratingKey) }, watched)
+            }.getOrElse { emptyList() }
+            // (Viewarr's own record: the episodes it has, or all of them when there's nowhere else to keep it.)
+            val local = ks.count { k -> (k in d.providerEpisodes || k in d.localEpisodes || places == null) &&
+                runCatching { localWatch.setWatched(item, watched, k.first, k.second); true }.getOrDefault(false) } > 0
+            val ok = local || !places.isNullOrEmpty()
+            if (!ok) apply(!watched)
+            _detail.update {
+                if (it?.detail?.item?.key != item.key) it
+                else it.copy(message = if (!ok) "Couldn't change it. Try again in a moment." else "Season $season: " + markedMessage(watched, places.orEmpty()).replaceFirstChar { c -> c.lowercase() })
+            }
+        }
+    }
+
     /**
      * Remove from Continue watching: off the row here at once, then at every source that has it (your servers, Trakt;
      * IPTV's record on this box). Played again, it comes back.
@@ -2785,6 +2874,7 @@ class MediaViewModel @Inject constructor(
     suspend fun networkLogo(id: Int) = repo.networkLogo(id)
     /** TMDB's backdrop (else poster) for [item], for cards that came without a picture (new-episode cards). */
     suspend fun publicArt(item: MediaItem) = repo.publicArt(item)
+    init { ReleaseBadge.lookup = repo::releaseBadge }
     /** The TMDB key set up in the app, if any (the home wallpaper's Coming soon, Top rated and genre: WallSources). */
     suspend fun tmdbKey(): String? = runCatching { store.current().tmdbKey }.getOrNull()
     /** A library as rows, as its server lays it out (the library page's Rows view). */

@@ -6,6 +6,11 @@ import io.github.petebutty.viewarr.data.accounts.MediaServerAuth
 import io.github.petebutty.viewarr.data.accounts.PlexAuth
 import io.github.petebutty.viewarr.data.accounts.TraktAuth
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -132,26 +137,53 @@ class PlexService @Inject constructor(private val http: HttpJson) {
     }.getOrNull()
 
     /** Servers on the account, each with the first connection that actually answers (local first). */
-    suspend fun servers(deviceId: String, accountToken: String): List<PlexServerChoice> {
-        val r = runCatching { http.get("https://plex.tv/api/v2/resources?includeHttps=1", headers(deviceId, accountToken)) }.getOrNull() ?: return emptyList()
-        return r.body.asArray()
+    suspend fun servers(deviceId: String, accountToken: String): List<PlexServerChoice> = kotlinx.coroutines.coroutineScope {
+        val began = System.currentTimeMillis()
+        val r = runCatching { http.get("https://plex.tv/api/v2/resources?includeHttps=1", headers(deviceId, accountToken)) }.getOrNull() ?: return@coroutineScope emptyList()
+        android.util.Log.i("PlexAddress", "plex.tv list in ${System.currentTimeMillis() - began} ms")
+        // (Every server at once, and each one's addresses at once: a server's private address that can't be reached
+        // from here (a VPS's Docker one) cost 4 s apiece one after another. 2026-12-18.)
+        r.body.asArray()
             .filter { it.str("provides")?.contains("server") == true }
-            .mapNotNull { res ->
-                val token = res.str("accessToken") ?: accountToken
-                val connections = res.array("connections")
-                val candidates = buildList {
-                    connections.filter { it.str("local") == "true" && it.str("relay") != "true" }.forEach { c ->
-                        val address = c.str("address")
-                        val port = c.str("port")
-                        if (address != null && port != null) add("http://$address:$port")
-                        c.str("uri")?.let(::add)
-                    }
-                    connections.filter { it.str("local") != "true" && it.str("relay") != "true" }.mapNotNull { it.str("uri") }.forEach(::add)
-                }.distinct()
-                val url = candidates.firstOrNull { reachable(it, deviceId, token) } ?: return@mapNotNull null
-                PlexServerChoice(res.str("name") ?: "Plex", res.str("clientIdentifier") ?: "", token, url)
-            }
+            .map { res -> async { pick(res, deviceId, accountToken) } }.awaitAll().filterNotNull()
     }
+
+    private suspend fun pick(res: kotlinx.serialization.json.JsonElement, deviceId: String, accountToken: String): PlexServerChoice? {
+        val token = res.str("accessToken") ?: accountToken
+        val connections = res.array("connections")
+        val home = buildList {
+            connections.filter { it.str("local") == "true" && it.str("relay") != "true" }.forEach { c ->
+                val address = c.str("address")
+                val port = c.str("port")
+                if (address != null && port != null) add("http://$address:$port")
+                c.str("uri")?.let(::add)
+            }
+        }.distinct()
+        val outside = connections.filter { it.str("local") != "true" && it.str("relay") != "true" }.mapNotNull { it.str("uri") }
+        val candidates = (home + outside).distinct()
+        val began = System.currentTimeMillis()
+        val url = firstAnswering(candidates, outsideFrom = home.size, deviceId, token)
+        android.util.Log.i("PlexAddress", "${res.str("name")}: ${if (url == null) "no address answered" else "address ${candidates.indexOf(url) + 1} of ${candidates.size}" + if (candidates.indexOf(url) >= home.size) " (outside)" else " (home)"} in ${System.currentTimeMillis() - began} ms")
+        url ?: return null
+        return PlexServerChoice(res.str("name") ?: "Plex", res.str("clientIdentifier") ?: "", token, url)
+    }
+
+    /**
+     * All [candidates] asked at once; the first to answer is used. The home (local) ones get a short head start, so one
+     * that answers is still preferred to an outside address; one that doesn't answer no longer holds the rest up.
+     */
+    private suspend fun firstAnswering(candidates: List<String>, outsideFrom: Int, deviceId: String, token: String): String? =
+        kotlinx.coroutines.coroutineScope {
+            val won = kotlinx.coroutines.CompletableDeferred<String?>()
+            val jobs = candidates.mapIndexed { i, url ->
+                launch {
+                    if (i >= outsideFrom) kotlinx.coroutines.delay(LOCAL_HEAD_START_MS)
+                    if (reachable(url, deviceId, token)) won.complete(url)
+                }
+            }
+            launch { jobs.joinAll(); won.complete(null) }
+            won.await().also { coroutineContext.cancelChildren() }
+        }
 
     private suspend fun reachable(url: String, deviceId: String, token: String) = withTimeoutOrNull(4_000) {
         runCatching { http.get("$url/identity", headers(deviceId, token)).ok }.getOrDefault(false)
@@ -360,3 +392,6 @@ class StremioService @Inject constructor(private val http: HttpJson) {
         return AddonInfo(baseUrl = base, id = id, name = r.body.str("name") ?: id)
     }
 }
+
+/** How long a server's home addresses are asked before its outside ones as well (one that answers at home wins). */
+private const val LOCAL_HEAD_START_MS = 300L

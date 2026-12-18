@@ -124,6 +124,7 @@ internal object HomeLook {
         val name = p.getString("weather_place", null) ?: return
         place = Triple(name, p.getFloat("weather_lat", 0f).toDouble(), p.getFloat("weather_lon", 0f).toDouble())
         country = p.getString("weather_cc", "").orEmpty()
+        io.github.petebutty.viewarr.data.media.BoxRegion.town = country
     }
     /** The town's country (its two-letter code): Fahrenheit there or Celsius, by where the town is, not the box's
      *  region (a UK box set to the US showed 38° for a cold day, 2026-12-09). */
@@ -146,6 +147,7 @@ internal object HomeLook {
         val name = listOf(hit.optString("name"), hit.optString("country")).filter { it.isNotBlank() }.joinToString(", ")
         val lat = hit.optDouble("latitude"); val lon = hit.optDouble("longitude")
         country = hit.optString("country_code").uppercase()
+        io.github.petebutty.viewarr.data.media.BoxRegion.town = country
         prefs(c).edit().putString("weather_place", name).putFloat("weather_lat", lat.toFloat()).putFloat("weather_lon", lon.toFloat())
             .putString("weather_cc", country).apply()
         place = Triple(name, lat, lon)
@@ -245,7 +247,8 @@ internal object HomeLook {
     private val drops: List<FloatArray> = java.util.Random(11).let { r -> List(160) { floatArrayOf(r.nextFloat(), r.nextFloat(), 0.6f + r.nextFloat() * 0.8f, 0.9f + r.nextFloat() * 0.6f, r.nextFloat()) } }
     private val flakes: List<FloatArray> = java.util.Random(7).let { r -> List(110) { floatArrayOf(r.nextFloat(), r.nextFloat(), 0.4f + r.nextFloat() * 1.1f, 0.03f + r.nextFloat() * 0.05f, r.nextFloat() * 6.28f) } }
     private val stars: List<FloatArray> = java.util.Random(5).let { r -> List(60) { floatArrayOf(r.nextFloat(), r.nextFloat() * 0.6f, 0.5f + r.nextFloat(), 0.5f + r.nextFloat() * 1.5f, r.nextFloat() * 6.28f) } }
-    private val clouds: List<FloatArray> = java.util.Random(3).let { r -> List(6) { floatArrayOf(r.nextFloat(), 0.05f + r.nextFloat() * 0.4f, 0.6f + r.nextFloat() * 0.6f, 0.004f + r.nextFloat() * 0.006f, r.nextFloat()) } }
+    // (Across in 40 to 100 seconds, was 100 to 250: crossing that slowly, a cloudy sky hardly looked to move. 2026-12-17.)
+    private val clouds: List<FloatArray> = java.util.Random(3).let { r -> List(10) { floatArrayOf(r.nextFloat(), 0.05f + r.nextFloat() * 0.4f, 0.6f + r.nextFloat() * 0.6f, 0.010f + r.nextFloat() * 0.012f, r.nextFloat()) } }
 
     private val time = mutableFloatStateOf(0f)
 
@@ -264,8 +267,8 @@ internal object HomeLook {
         val level = if (pv != null && weatherLevel == 0) 2 else weatherLevel
         if (!visible || level == 0 || n == null) return
         val s = sky(n.code)
-        // (Falling things at 30 frames a second; the slow ones (clouds, fog, stars, the sun) at 15.)
-        val frameNs = if (s == Sky.Rain || s == Sky.HeavyRain || s == Sky.Drizzle || s == Sky.Snow || s == Sky.Storm) 33_000_000L else 66_000_000L
+        // (Falling things and clouds at 30 frames a second; the slow ones (fog, stars, the sun) at 15.)
+        val frameNs = if (s == Sky.Rain || s == Sky.HeavyRain || s == Sky.Drizzle || s == Sky.Snow || s == Sky.Storm || s == Sky.Cloud || s == Sky.PartCloud) 33_000_000L else 66_000_000L
         val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
         LaunchedEffect(lifecycle, frameNs) {
             lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
@@ -278,8 +281,8 @@ internal object HomeLook {
             val t = time.floatValue
             when (s) {
                 Sky.Clear -> if (n.day) sun(t, full) else starsAt(t, full)
-                Sky.PartCloud -> { if (n.day) sun(t, full) else starsAt(t, full); cloudsAt(t, full, 3, 0.10f) }
-                Sky.Cloud -> { drawRect(Color.Black.copy(alpha = if (full) 0.12f else 0.06f)); cloudsAt(t, full, 6, 0.13f) }
+                Sky.PartCloud -> { if (n.day) sun(t, full) else starsAt(t, full); cloudsAt(t, full, 4, 0.11f) }
+                Sky.Cloud -> { drawRect(Color.Black.copy(alpha = if (full) 0.12f else 0.06f)); cloudShadow(t, full); cloudsAt(t, full, 10, 0.14f) }
                 Sky.Fog -> fog(t, full)
                 Sky.Drizzle -> rain(t, if (full) 60 else 30, 0.5f, 0.18f)
                 Sky.Rain -> { drawRect(Color.Black.copy(alpha = 0.06f)); rain(t, if (full) 110 else 55, 0.8f, 0.24f) }
@@ -345,14 +348,28 @@ internal object HomeLook {
         val a = if (full) alpha else alpha * 0.6f
         for (i in 0 until count) {
             val c = clouds[i]
+            val phase = c[4] * 6.28f
             val r = size.minDimension * 0.45f * c[2]
-            val x = (((c[0] + t * c[3]) % 1.4f) - 0.2f) * size.width
-            val centre = Offset(x, c[1] * size.height)
-            // (A cloud: three soft puffs side by side.)
+            // (The bigger, nearer ones drift faster than the small far ones; each rises and falls a little as it goes.)
+            val x = (((c[0] + t * c[3] * (0.6f + 0.6f * c[2])) % 1.4f) - 0.2f) * size.width
+            val centre = Offset(x, c[1] * size.height + sin(t * 0.25f + phase) * size.height * 0.012f)
+            // (A cloud: three soft puffs side by side, each swelling and shrinking on its own, so its shape keeps changing.)
             for (p in -1..1) {
-                val pc = Offset(centre.x + p * r * 0.55f, centre.y + (if (p == 0) -r * 0.12f else 0f))
-                drawCircle(Brush.radialGradient(0f to Color(0xFFE8EDF5).copy(alpha = a), 1f to Color.Transparent, center = pc, radius = r * 0.7f), r * 0.7f, pc)
+                val pr = r * 0.7f * (1f + 0.09f * sin(t * 0.45f + phase + p * 2.1f))
+                val pc = Offset(centre.x + p * r * (0.55f + 0.05f * sin(t * 0.3f + phase + p)), centre.y + (if (p == 0) -r * 0.12f else 0f))
+                drawCircle(Brush.radialGradient(0f to Color(0xFFE8EDF5).copy(alpha = a), 1f to Color.Transparent, center = pc, radius = pr), pr, pc)
             }
+        }
+    }
+
+    /** A cloudy day: big soft shadows of the clouds passing slowly over the whole screen, the light changing under them. */
+    private fun DrawScope.cloudShadow(t: Float, full: Boolean) {
+        val a = if (full) 0.16f else 0.09f
+        for (i in 0 until 2) {
+            val x = (((i * 0.7f + t * (0.008f + i * 0.004f)) % 1.8f) - 0.4f) * size.width
+            val centre = Offset(x, size.height * (0.35f + i * 0.3f))
+            val r = size.width * 0.45f
+            drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = a), 1f to Color.Transparent, center = centre, radius = r), r, centre)
         }
     }
 

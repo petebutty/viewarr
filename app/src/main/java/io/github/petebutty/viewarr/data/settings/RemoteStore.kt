@@ -218,6 +218,16 @@ class RemoteStore @Inject constructor(@ApplicationContext private val context: C
         k to v
     }.toMap()
 
+    /**
+     * The chosen search button, for Previewarr's launcher service (HomeButtonService): it catches that button before
+     * Google TV's own shortcuts take it (a star, MUSIC or app button). 0: none chosen. Kept up to date by AppRoot.
+     */
+    fun mirrorSearchKey(s: RemoteSettings) {
+        val code = if (s.searchButton == SearchButton.Chosen) s.searchKeyCode ?: 0 else 0
+        val p = context.getSharedPreferences("launcher", Context.MODE_PRIVATE)
+        if (p.getInt(SEARCH_KEY_MIRROR, 0) != code) p.edit().putInt(SEARCH_KEY_MIRROR, code).apply()
+    }
+
     suspend fun setSearchKeyCode(code: Int) {
         context.remoteStore.edit { it[intPreferencesKey(SEARCH_KEYCODE)] = code; it[stringPreferencesKey(SEARCH_BUTTON)] = SearchButton.Chosen.name }
     }
@@ -320,6 +330,8 @@ class RemoteStore @Inject constructor(@ApplicationContext private val context: C
         const val START_PAGE = "start_page"
         const val SEARCH_BUTTON = "search_button"
         const val SEARCH_KEYCODE = "search_keycode"
+        /** [mirrorSearchKey]'s key in the "launcher" preferences. */
+        const val SEARCH_KEY_MIRROR = "search_key_code"
         const val LAST_CHANNEL = "last_channel"
         const val BUTTONS = "buttons_v1"
         const val BUTTON_MAP = "bmap_v1"

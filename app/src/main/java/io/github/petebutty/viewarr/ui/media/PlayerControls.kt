@@ -113,7 +113,7 @@ class Scrubber {
 }
 
 /** The buttons under the seek bar. [Guide]: the film goes to the corner, the TV guide opens. */
-enum class PlayerButton { Guide, PlayPause, Stop, Details, Audio, Subtitles, Resolution, Info, SwitchPlayer, PrevEpisode, NextEpisode, Episodes, Sync, Sleep, Ha1, Ha2, Ha3, Ha4, Movies, Shows, Recordings, Search, Transparency, BarStyle, TvSettings, Settings }
+enum class PlayerButton { Guide, PlayPause, Stop, Details, Audio, Subtitles, Resolution, Channel, Info, SwitchPlayer, PrevEpisode, NextEpisode, Episodes, Sync, Sleep, Ha1, Ha2, Ha3, Ha4, Movies, Shows, Recordings, Search, Transparency, BarStyle, TvSettings, Settings }
 
 /** A control under the seek bar: an icon, with its name shown under it when focused; [groupEnd]: the divider after it. */
 class OsdButton(val icon: ImageVector, val label: String, val groupEnd: Boolean = false)
@@ -126,6 +126,7 @@ fun PlayerButton.osd(paused: Boolean, infoOn: Boolean, otherPlayer: String) = Os
         PlayerButton.Audio -> AppIcons.Audio
         PlayerButton.Subtitles -> AppIcons.Subtitles
         PlayerButton.Resolution -> AppIcons.Stats
+        PlayerButton.Channel -> AppIcons.Person
         PlayerButton.Info -> AppIcons.Stats
         PlayerButton.Settings -> AppIcons.Settings
         PlayerButton.Transparency -> AppIcons.Opacity
@@ -271,6 +272,7 @@ fun PlayerButton.label(paused: Boolean, infoOn: Boolean, otherPlayer: String) = 
     PlayerButton.Audio -> "Audio"
     PlayerButton.Subtitles -> "Subtitles"
     PlayerButton.Resolution -> "Resolution"
+    PlayerButton.Channel -> io.github.petebutty.viewarr.ui.youtube.YouTubePlayer.channel?.let { "Go to ${it.second}" } ?: "Go to channel"
     PlayerButton.Info -> if (infoOn) "Hide media info" else "Media info"
     PlayerButton.SwitchPlayer -> "Switch to $otherPlayer"
     PlayerButton.Stop -> "Stop"

@@ -149,6 +149,8 @@ class AppViewModel @Inject constructor(
     }
     val playback = playbackStore.settings.stateIn(viewModelScope, SharingStarted.Eagerly, PlaybackSettings())
     val remote = remoteStore.settings.stateIn(viewModelScope, SharingStarted.Eagerly, RemoteSettings())
+    // (Previewarr: the chosen search button, where its launcher service can read it. RemoteStore.mirrorSearchKey.)
+    init { if (io.github.petebutty.viewarr.BuildConfig.LAUNCHER) viewModelScope.launch { remote.collect { remoteStore.mirrorSearchKey(it) } } }
 
     // Installs from before optional setup steps existed have no flag: a saved session means they're set up.
     val state = combine(sessions.session, accounts.setupComplete) { session, done ->
@@ -338,6 +340,15 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
                 // picture goes (ui/player/LiveVideo.kt), so moving between them never hands it to another view.
                 io.github.petebutty.viewarr.ui.player.LiveVideoHost(hiltViewModel())
                 if (!touring) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().zIndex(if (VodHost.behind) 2f else 0f)) {
+                    // Previewarr's weather over the wallpaper, behind every page (2026-12-17; was the home screen's
+                    // only): not over a film or live TV full screen, nor a page over full-screen TV.
+                    if (io.github.petebutty.viewarr.ui.launcher.Launcher.enabled && !io.github.petebutty.viewarr.ui.mobile.Mobile.on) {
+                        io.github.petebutty.viewarr.ui.launcher.HomeLook.WeatherFetcher(ctx)
+                        io.github.petebutty.viewarr.ui.launcher.HomeLook.WeatherLayer(visible = !(VodHost.active && !VodHost.mini) &&
+                            !io.github.petebutty.viewarr.ui.common.LiveBehind.fullScreen && !io.github.petebutty.viewarr.ui.common.LiveBehind.on &&
+                            // (Settings → Customise home screen → Weather → Weather in the TV guide: Off.)
+                            !(io.github.petebutty.viewarr.ui.theme.Wallpaper.guideOnScreen && AppColors.palette.opt(UiOpts.WEATHER_GUIDE) == 1))
+                    }
                     // Viewarr launcher: its home screen, or Viewarr's screens opened from it (ui/launcher).
                     // (The TV guide's model made from the start, as Viewarr's home screen does under the splash: its
                     // channels, guide and sync get going straight away, not when the guide is first opened. 2026-11-25:

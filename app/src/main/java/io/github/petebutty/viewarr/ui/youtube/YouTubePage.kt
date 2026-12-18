@@ -73,18 +73,34 @@ object YouTubePage {
 
     // (The tab comes from outside too (a home-channel card's intent): one that doesn't exist is the first.)
     fun show(search: String? = null, tab: Int = 0) { startSearch = search; startTab = tab.takeIf { it in TABS.indices } ?: 0; open = true }
+    /** A channel to go into (id, name), from the info bar's Go to channel: over whatever the page shows, or as it opens. */
+    internal var startChannel by mutableStateOf<Pair<String, String>?>(null)
+    // (Over the home screen, the only place the page is drawn: from search, or with another page open, it only came up
+    // the next time home was.)
+    fun showChannel(id: String, name: String) {
+        startChannel = id to name; open = true
+        val l = io.github.petebutty.viewarr.ui.launcher.Launcher
+        if (!l.enabled) return
+        l.settingsOpen = false
+        io.github.petebutty.viewarr.ui.launcher.LauncherLibrary.close()
+        io.github.petebutty.viewarr.ui.launcher.RequestsPage.close()
+        io.github.petebutty.viewarr.ui.arr.ArrPage.close()
+        io.github.petebutty.viewarr.ui.homeassistant.HaHomeScreen.close()
+        l.goHome()
+    }
     fun close() { open = false; YouTubePlayer.cancel() }
 }
 
 /** One thing the page can be showing; they stack, and Back takes the top one off. */
-private class Showing(val title: String, val needsSignIn: Boolean = false, val load: suspend (android.content.Context) -> List<YouTubeEngine.Row>)
+private class Showing(val title: String, val needsSignIn: Boolean = false, val channelId: String? = null, val load: suspend (android.content.Context) -> List<YouTubeEngine.Row>)
 
 /** A row on the page: the engine's row, growing as more of it is asked for. */
 private class Shelf(row: YouTubeEngine.Row) {
     var id = row.id
     val title = row.title
     var more by mutableStateOf(row.more)
-    val cards = mutableStateListOf<YouTubeEngine.Card>().apply { addAll(row.items.filter { !it.shorts }) }
+    // (One of each, as more are added: cards are keyed by video, and a video twice in a row closed the app.)
+    val cards = mutableStateListOf<YouTubeEngine.Card>().apply { addAll(row.items.filter { !it.shorts }.distinctBy { it.key }) }
     var asking = false
 }
 
@@ -127,6 +143,13 @@ fun YouTubePageScreen() {
         YouTubePage.startSearch?.let { q -> YouTubePage.startSearch = null; trail.add(Showing("Results for “$q”") { YouTubeEngine.search(it, q) }) }
         awaitFrame(); runCatching { firstTab.requestFocus() }
     }
+    // (Not twice over when it's the channel already showing.)
+    val goTo = YouTubePage.startChannel
+    LaunchedEffect(goTo) {
+        val (id, name) = goTo ?: return@LaunchedEffect
+        YouTubePage.startChannel = null
+        if (trail.lastOrNull()?.channelId != id) trail.add(Showing(name, channelId = id) { YouTubeEngine.channel(it, id) })
+    }
     // (A look that was overtaken by a newer one says nothing: its "cancelled" was being shown as YouTube's answer.)
     LaunchedEffect(round) {
         // (The engine can fail its first question after it's started, or say "not signed in" before it has read the
@@ -167,7 +190,7 @@ fun YouTubePageScreen() {
                 context, video, card.title, card.thumb, card.subtitle,
                 resumeMs = if (card.watched in 1..94 && card.durationMs > 0) card.durationMs * card.watched / 100 else 0,
             )
-            card.kind == "channel" && card.channelId != null -> card.channelId.let { id -> trail.add(Showing(card.title) { YouTubeEngine.channel(it, id) }) }
+            card.kind == "channel" && card.channelId != null -> card.channelId.let { id -> trail.add(Showing(card.title, channelId = id) { YouTubeEngine.channel(it, id) }) }
             ref != null -> trail.add(Showing(card.title) { YouTubeEngine.open(it, ref) })
             video != null -> YouTubePlayer.play(context, video, card.title, card.thumb, card.subtitle)
         }
@@ -220,7 +243,15 @@ fun YouTubePageScreen() {
                     title(); tabs(); Box(Modifier.weight(1f)); ends()
                 }
             }
-            if (trail.isNotEmpty()) Text(showing.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, maxLines = 1,
+            // (A channel's page: Add to home screen puts it there as a row of its latest videos. YouTubeFavourites.)
+            val favId = showing.channelId
+            if (trail.isNotEmpty() && favId != null) Row(Modifier.padding(start = Tokens.Gutter, top = 10.dp, end = Tokens.Gutter),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(showing.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                var fav by remember(favId) { mutableStateOf(YouTubeFavourites.isOn(context, favId)) }
+                Pill(if (fav) "★ On the home screen" else "☆ Add to home screen", lit = fav) { fav = YouTubeFavourites.toggle(context, favId, showing.title) }
+            } else if (trail.isNotEmpty()) Text(showing.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = Tokens.Gutter, top = 14.dp, end = Tokens.Gutter))
             // (Channels tab: a quick search for channels, by name, instead of only the ones you subscribe to.)
             // (And their order: OK on Sort goes to the next one.)

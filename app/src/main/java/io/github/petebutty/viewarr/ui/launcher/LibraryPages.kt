@@ -433,7 +433,8 @@ private fun LibraryList(movies: MediaViewModel, shows: MediaViewModel, cornerUp:
         }
     }
     // The hidden libraries, by name: OK on one brings it back (the list stays up for the next).
-    if (hiddenOpen) SidePanel("Hidden libraries", onClose = { hiddenOpen = false }) { first ->
+    // (The row OK'd leaves the list: the first is highlighted again, or nothing was.)
+    if (hiddenOpen) SidePanel("Hidden libraries", onClose = { hiddenOpen = false }, refocusOn = away.size) { first ->
         if (away.isEmpty()) item(key = "none") { MenuItem(text = "None hidden now", selected = false, onClick = { hiddenOpen = false }, modifier = Modifier.focusRequester(first), dim = true) }
         items(away, key = { "h-" + tileKey(it) }) { e ->
             MenuItem(text = e.first.title, trailing = e.first.source + "  ·  Show", selected = false,
@@ -759,6 +760,10 @@ private fun LibraryWall(vm: MediaViewModel, lib: MediaLibrary, type: MediaType, 
                         items(count, key = { it }) { i ->
                             val item = b.item(i)
                             val col = i % cols
+                            // (A new title in the highlighted place, the wall sorted another way or its title just loaded:
+                            // the details panel and the artwork follow it. The highlight didn't move, so they kept showing
+                            // the title that was there before. 2026-12-17.)
+                            LaunchedEffect(item?.key) { if (cellOn == i && item != null) focused = item }
                             val m = Modifier.focusRequester(cell(i))
                                 // (Where you are is remembered only once the highlight has been put where you were: before that
                                 // Android may rest it on another poster for a moment.)

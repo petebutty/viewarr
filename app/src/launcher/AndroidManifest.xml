@@ -86,6 +86,14 @@
             </intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/home_button_service" />
         </service>
+        <!-- The box's own notifications in Previewarr (BoxNotifications): only once the user allows it in Android's
+             "notification access"; read in memory, never kept. -->
+        <service android:name="io.github.petebutty.viewarr.ui.launcher.BoxNotificationService" android:label="Previewarr"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
         <receiver android:name="io.github.petebutty.viewarr.data.cast.PlayOnTvBootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

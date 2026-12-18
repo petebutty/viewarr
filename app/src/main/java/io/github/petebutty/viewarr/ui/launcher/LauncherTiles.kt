@@ -66,7 +66,10 @@ internal object LauncherTiles {
         val style = LauncherCovers.style
         if (style > 0 && (id == "Sports" || lookOf(id) != null)) {
             val colour = if (id == "Sports") Color(0xFF22A04B) else lookOf(id)!!.from
-            return LauncherCovers.Face(style, label, colour, items(), art(), lit, background = if (id == "Sports") ({ Pitch() }) else null)
+            // (YouTube has no titles of its own to make a cover from: its play mark instead of a bare red tile.)
+            return LauncherCovers.Face(style, label, colour, items(), art(), lit,
+                background = when (id) { "Sports" -> ({ Pitch() }); "YouTube" -> ({ PlayMark(lookOf(id)!!) }); else -> null },
+                logo = if (id == "YouTube") LauncherBrands.coverMark(label, null) else null)
         }
         if (id == "Sports") return SportsFace(label)
         val look = lookOf(id) ?: return plain()
@@ -89,6 +92,17 @@ internal object LauncherTiles {
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.size(6.dp).background(Color(0xFFE11D48), CircleShape))
                 Text("LIVE", fontSize = 9.sp, fontWeight = FontWeight.Black, color = Color(0xFFB0102F), letterSpacing = 0.8.sp)
+            }
+        }
+    }
+
+    /** YouTube's cover: the play mark (a white rounded screen, the arrow cut out of it), large, on its red. */
+    @Composable
+    private fun PlayMark(look: Look) {
+        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(look.from, look.to), start = Offset.Zero, end = Offset(420f, 260f)))) {
+            // (Its logo is drawn over this by the cover; the play mark large and faint behind, as the tiles' symbols are.)
+            MenuIcons.vector("YouTube")?.let {
+                androidx.compose.material3.Icon(it, null, tint = Color.White.copy(alpha = 0.14f), modifier = Modifier.align(Alignment.CenterEnd).offset(x = 22.dp).size(110.dp).rotate(-12f))
             }
         }
     }

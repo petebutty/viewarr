@@ -18,6 +18,7 @@ object Notify {
     const val SEERR_READY = "notify:seerrready"
     const val SEERR_DOWNLOADING = "notify:seerrdownloading"
     const val SEERR_PENDING = "notify:seerrpending"
+    const val BOX = "notify:box"
     // Off to start, every kind (2026-11-18: "notifications stay off, users can decide to turn them on"): a
     // part that's PRESENT means on, the opposite way round from the other switches.
     private fun shows(k: String) = !AppColors.palette.shows(k)
@@ -38,6 +39,8 @@ object Notify {
     val seerrReady get() = on && shows(SEERR_READY)
     val seerrDownloading get() = on && shows(SEERR_DOWNLOADING)
     val seerrPending get() = on && shows(SEERR_PENDING)
+    /** Previewarr: a card when Android or another app on the box posts a notification (ui/launcher/BoxNotifications). */
+    val box get() = on && shows(BOX)
     /** How long before the start a reminder comes up (Settings → Notifications → Remind me). */
     val reminderLeadMs: Long get() = listOf(0L, 2L, 5L, 10L, 15L)[AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.REMIND_LEAD).coerceIn(0, 4)] * 60_000L
 }

@@ -29,6 +29,15 @@ internal object ArrLibraryView {
     var profile by mutableStateOf<Int?>(null)
     var folder by mutableStateOf<String?>(null)
     var genre by mutableStateOf<String?>(null)
+    // Where the list was when the page was covered (a title's own page opened from it): the line at the top, how far
+    // it had slid, and the line highlighted. Coming back, the list is put there again ([back]); opening the page afresh
+    // from its tile starts at the top (ArrPage.show).
+    var keptAt = 0
+    var keptOffset = 0
+    var keptId: Int? = null
+    var back = false
+    fun forgetPlace() { keptAt = 0; keptOffset = 0; keptId = null; back = false }
+
     /** Asked for by voice or the keyboard's search key: the highlight goes to the first line found, once it's there. */
     var land by mutableStateOf(false)
 

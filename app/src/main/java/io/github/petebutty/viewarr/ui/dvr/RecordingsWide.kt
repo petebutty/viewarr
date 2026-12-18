@@ -168,9 +168,10 @@ fun RecordingsWide(
             if (films.isNotEmpty()) add(WideRow("films", "Films", films.map { recCard(it, "film") }))
             if (other.isNotEmpty()) add(WideRow("other", if (groups.isEmpty() && films.isEmpty()) "Recorded" else "Sport & other", other.map { recCard(it, "other") }))
             if (scheduled.isNotEmpty()) add(WideRow("soon", "Coming up", scheduled.map { recCard(it, "soon") }))
-            if (rules.isNotEmpty()) add(WideRow("rules", "Series recordings", rules.sortedBy { it.label.lowercase() }.map { r ->
+            if (rules.isNotEmpty()) add(WideRow("rules", "Series recordings", rules.sortedBy { it.label.lowercase() }.mapIndexed { i, r ->
                 WideCard(
-                    key = "rule-${r.title}-${r.tvgId}", title = r.label,
+                    // (With its place: two rules can share a title and channel, and the same key closed Recordings.)
+                    key = "rule-$i-${r.title}-${r.tvgId}", title = r.label,
                     line = (if (r.mode == "new") "New episodes" else "Every episode") + (r.tvgId.takeIf { it.isNotEmpty() }?.let { "  ·  $it" } ?: "  ·  Any channel"),
                     art = ruleArt[r.title.trim()], about = "A series recording. Hold OK to stop it.", rule = r,
                 )

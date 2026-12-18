@@ -105,6 +105,10 @@ object YouTubePlayer {
     // The video playing, and the last details the engine gave (YouTubeRows asks once per video).
     private var nowId: String? = null
     private var known: Pair<String, YouTubeEngine.Details>? = null
+    // The video whose channel is known, the channel's id and its name (state: the info bar's Channel button appears with it).
+    private var channelOf by androidx.compose.runtime.mutableStateOf<Triple<String, String, String>?>(null)
+    /** The channel of the video playing (id, name), once its details are in: the info bar's Go to channel. */
+    val channel: Pair<String, String>? get() = channelOf?.takeIf { it.first == nowId }?.let { it.second to it.third }
 
     /**
      * The video's details have arrived: the info bar's line under the title becomes channel · views · when it was
@@ -112,6 +116,7 @@ object YouTubePlayer {
      */
     fun about(videoId: String, d: YouTubeEngine.Details) {
         known = videoId to d
+        d.channelId?.takeIf { it.isNotBlank() }?.let { channelOf = Triple(videoId, it, d.author?.trim()?.takeIf { n -> n.isNotEmpty() } ?: "Channel") }
         val a = art.value ?: return
         if (nowId != videoId || playing.value == null) return
         val line = listOfNotNull(d.author ?: a.episodeLine, d.views, d.published).map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(" · ")

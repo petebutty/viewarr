@@ -104,7 +104,10 @@ internal fun BoxScope.InfoCard(item: MediaItem?, atEnd: Boolean, vm: MediaViewMo
         modifier = Modifier.align(if (side) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 36.dp, vertical = 28.dp),
     ) {
         val shown = last ?: return@AnimatedVisibility
+        // (Each title its own details from the start: kept from the title before, which Recently added after A to Z
+        // showed, the picture of the film that was first before. 2026-12-17.)
         val detail by produceState(LauncherLibrary.details[shown.key], shown.key) {
+            value = LauncherLibrary.details[shown.key]
             if (value == null) value = vm.cardDetail(shown)?.also { d ->
                 if (LauncherLibrary.details.size > 60) LauncherLibrary.details.clear()
                 LauncherLibrary.details[shown.key] = d
@@ -216,7 +219,9 @@ internal fun DetailsPanel(item: MediaItem?, vm: MediaViewModel, modifier: Modifi
     }
     Box(modifier.padding(start = 8.dp, end = 40.dp, top = 4.dp, bottom = 28.dp)) {
         val it0 = shown ?: return@Box
+        // (Each title its own details from the start, not the previous title's kept: see the info card. 2026-12-17.)
         val d by produceState(LauncherLibrary.details[it0.key], it0.key) {
+            value = LauncherLibrary.details[it0.key]
             if (value == null) value = vm.cardDetail(it0)?.also { dd ->
                 if (LauncherLibrary.details.size > 60) LauncherLibrary.details.clear()
                 LauncherLibrary.details[it0.key] = dd

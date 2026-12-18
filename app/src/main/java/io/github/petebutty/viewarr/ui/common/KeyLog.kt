@@ -12,8 +12,8 @@ import android.view.KeyEvent
  * how late the press and its repeats reached the app. A press that comes late says so at once. A held button says it's
  * still held every [STILL_EVERY] repeats, and a button pressed with the last one never let go says that too.
  *
- * Only the remote's own buttons (arrows, OK, Back, Menu, the channel, page and media buttons): never letters or
- * numbers, so nothing typed on a keyboard is written down.
+ * Only the remote's own buttons (arrows, OK, Back, Menu, the channel, page and media buttons) in full; any other
+ * button, one line a press ([other]). Never letters or numbers, so nothing typed on a keyboard is written down.
  */
 object KeyLog {
     private const val TAG = "Keys"
@@ -28,7 +28,7 @@ object KeyLog {
     private var worstLate = 0L
 
     fun note(e: KeyEvent) {
-        if (!watched(e.keyCode)) return
+        if (!watched(e.keyCode)) { other(e); return }
         val late = (SystemClock.uptimeMillis() - e.eventTime).coerceAtLeast(0L)
         val name = name(e.keyCode)
         when (e.action) {
@@ -55,6 +55,20 @@ object KeyLog {
     }
 
     private fun log(line: String) { android.util.Log.i(TAG, line) }
+
+    /**
+     * Any other button that reaches the app (a remote's star, colour, app or "free" buttons): its name and number, once a
+     * press, so a report shows what a button the app doesn't know sends, or that it never arrives at all (the box keeps
+     * it). Still never letters, numbers or anything else that types. (2026-12-18: an Onn remote's star button.)
+     */
+    private fun other(e: KeyEvent) {
+        if (e.action != KeyEvent.ACTION_DOWN || e.repeatCount != 0) return
+        if (e.isPrintingKey || e.unicodeChar != 0 || KeyEvent.isModifierKey(e.keyCode)) return
+        if (e.keyCode in TYPING) return
+        log("other button: ${name(e.keyCode)} (key ${e.keyCode}, scan ${e.scanCode})${from(e)}")
+    }
+    private val TYPING = setOf(KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_SPACE,
+        KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END, KeyEvent.KEYCODE_INSERT, KeyEvent.KEYCODE_CAPS_LOCK)
 
     /** Which remote (its name as the box knows it), and whether the press was put in by a program rather than a remote. */
     private fun from(e: KeyEvent): String {

@@ -565,6 +565,8 @@ internal fun MergedWall(shelf: Shelf, cornerUp: Boolean, movies: MediaViewModel,
                         items(shown, key = { it }) { i ->
                             val item = m.items.getOrNull(i)
                             val col = i % cols
+                            // (A new title in the highlighted place (sorted another way, or just loaded): the details follow it.)
+                            LaunchedEffect(item?.key) { if (cellOn == i && item != null) focused = item }
                             val mod = Modifier.focusRequester(cell(i))
                                 .onFocusChanged { if (it.isFocused) { if (landed) LauncherLibrary.index = i; cellOn = i; focused = item } else if (cellOn == i) cellOn = -1 }
                                 .onPreviewKeyEvent { e ->

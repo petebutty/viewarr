@@ -195,8 +195,12 @@ internal fun ChoicePanel(
         description?.takeIf { it.isNotBlank() }?.let {
             Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = AppColors.TextPrimary, maxLines = 7, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 14.dp))
         }
+        // (Each by its label: a line added while it's open, as Request on Seerr is when the match comes, moved the
+        // highlight onto the line below, and OK did that one.)
         choices.forEachIndexed { i, (label, action) ->
-            MenuItem(text = label, selected = false, onClick = action, compact = true, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier)
+            androidx.compose.runtime.key(label) {
+                MenuItem(text = label, selected = false, onClick = action, compact = true, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier)
+            }
         }
         message?.let { Text(it, fontSize = 13.sp, color = AppColors.Accent, modifier = Modifier.padding(top = 8.dp)) }
     }

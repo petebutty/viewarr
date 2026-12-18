@@ -114,6 +114,7 @@ fun playbackCategories(vm: PlaybackSettingsViewModel = hiltViewModel(), opts: Ui
                 optItem(opts, "Time left / end time", "Under the seek bar of films and episodes: how long is left (15:05 left), the time it ends (Ends at 21:43, in your time format), or both.", UiOpts.FILM_TIME_RIGHT),
                 optItem(opts, "Controls stay up for", "How long the seek bar and buttons stay on screen after a button press.", UiOpts.CONTROLS_TIME),
                 // (No "Player controls size" any more: the film bar is the info bar, sized by Appearance → Info bar size. 2026-12-01.)
+                optItem(opts, "Badge style", "Picture badges for quality, HDR, sound and more (4K, Dolby Vision, Atmos, 5.1, REMUX…), in the style you pick: on a film's or show's page for the file in your library, and on each stream in the lists of streams your addons find. Off: the plain outlined badges. The badge packs are made by others and shared freely (Badge Kit by jyotiprakash101, FR Badges by farizmohd70, both MIT licence); they're fetched once and kept on the box.", UiOpts.STREAM_BADGES),
                 optItem(opts, "Seek-bar previews", "Pictures above the seek bar while you skip through a film or episode, when your server has made them (Plex, Emby and Jellyfin can).", UiOpts.SEEK_PREVIEWS),
                 item("Video decoding (mpv)", "Direct to screen is smoothest, and changes by itself when a film has picture subtitles (as Blu-rays do). Try software only if the picture glitches or shows colour blocks.", k.MPV_DECODING, choices<MpvDecoding>(), s.mpvDecoding),
             ),
@@ -287,6 +288,9 @@ fun playbackCategories(vm: PlaybackSettingsViewModel = hiltViewModel(), opts: Ui
                     add(onOffItem("Requests: ready to watch", "With Seerr set up: a banner when something that was requested has arrived on your server. Checked every 2 minutes while the app is running.", !AppColors.palette.shows(n.SEERR_READY)) { on -> appearance.setTitlePart(n.SEERR_READY, !on) })
                     add(onOffItem("Requests: started downloading", "A banner when something that was requested starts to download.", !AppColors.palette.shows(n.SEERR_DOWNLOADING)) { on -> appearance.setTitlePart(n.SEERR_DOWNLOADING, !on) })
                     add(onOffItem("Requests: waiting for approval", "A banner when someone else asks for something that needs approving (a Seerr sign-in that sees other people's requests: its API key or an admin).", !AppColors.palette.shows(n.SEERR_PENDING)) { on -> appearance.setTitlePart(n.SEERR_PENDING, !on) })
+                    // Previewarr: the box's own notifications (ui/launcher/BoxNotifications). The bell and its list need no
+                    // switch; this is the card when a new one arrives.
+                    if (io.github.petebutty.viewarr.BuildConfig.LAUNCHER) add(onOffItem("This box's notifications", "A card when Android or another app on the box posts a notification (an update, storage running low, a finished download). The bell on the home screen lists them either way, once Previewarr is allowed to see them: Notifications in quick settings says how.", !AppColors.palette.shows(n.BOX)) { on -> appearance.setTitlePart(n.BOX, !on) })
                     // New episodes of the shows you follow (data/media/FollowedShows), and the shows followed.
                     val fs = io.github.petebutty.viewarr.data.media.FollowedShows
                     add(onOffItem("New episodes", "A card when a new episode of a show you follow is in your library (checked when Viewarr opens and every 3 hours), and the episode on the Android home screen's Play next row for a week. Follow a show with the bell on its page.", !AppColors.palette.shows(n.NEW_EPISODES)) { on -> appearance.setTitlePart(n.NEW_EPISODES, !on) })
@@ -373,7 +377,7 @@ private val PlaybackKeys = PlaybackStore.run {
 }
 private val PlaybackOpts = UiOpts.run {
     // (The next episode countdown's older form, UP_NEXT, too: it's read when the newer one isn't set.)
-    listOf(FILM_TIME_RIGHT, CONTROLS_TIME, SEEK_PREVIEWS, PLAY_ORDER, AFTER_FILM, UP_NEXT_S, UP_NEXT, HIDE_SPOILERS, MUSIC_LRCLIB, SEND_TO_TRAKT,
+    listOf(FILM_TIME_RIGHT, CONTROLS_TIME, SEEK_PREVIEWS, PLAY_ORDER, STREAM_BADGES, AFTER_FILM, UP_NEXT_S, UP_NEXT, HIDE_SPOILERS, MUSIC_LRCLIB, SEND_TO_TRAKT,
         // (Its Advanced and Streams rows too: Reset left Tunnelled playback on, the one most likely to need undoing.)
         TUNNEL, AFR_SOUND_DELAY, AWAY_MAX_MBPS, STREAM_SIGNAL)
 }

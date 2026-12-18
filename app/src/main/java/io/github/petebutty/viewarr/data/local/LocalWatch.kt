@@ -98,7 +98,9 @@ class LocalWatchStore @Inject constructor(
 
     private suspend fun edit(change: (List<LocalWatch>) -> List<LocalWatch>) {
         val k = keyFor(profiles.activeId.first())
-        context.localWatchStore.edit { p -> p[k] = json.encodeToString(serializer, change(decode(p[k])).sortedByDescending { it.updatedAt }.take(MAX)) }
+        // (Over [MAX], the least recently played or marked go: a tick by hand keeps its old updatedAt, and it was cut
+        // straight away when the list was full.)
+        context.localWatchStore.edit { p -> p[k] = json.encodeToString(serializer, change(decode(p[k])).sortedByDescending { it.changed }.take(MAX).sortedByDescending { it.updatedAt }) }
     }
 
     /**
@@ -235,7 +237,7 @@ class LocalWatchStore @Inject constructor(
         // (0.8, as Trakt and the servers count it, so one stop means the same everywhere. 2026-11-19.)
         const val WATCHED = 0.8
         private const val TAG = "LocalWatch"
-        private const val MAX = 400
+        internal const val MAX = 400
 
         /** A title's key without a row's marks (Plex's Continue watching adds ":deck", Trakt's ":trakt-next"). */
         fun baseKey(key: String) = key.substringBefore(":iptv-next").substringBefore(":deck").substringBefore(":trakt-next")

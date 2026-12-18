@@ -155,11 +155,16 @@ internal fun AlphabetRail(
 /** A panel sliding in from the right over the grid (Back closes it; the remote stays inside). */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-internal fun SidePanel(title: String, onClose: () -> Unit, onBack: () -> Unit = onClose, content: androidx.compose.foundation.lazy.LazyListScope.(first: FocusRequester) -> Unit) {
+internal fun SidePanel(
+    title: String, onClose: () -> Unit, onBack: () -> Unit = onClose,
+    /** The first row highlighted again when this changes (a list whose highlighted row takes itself away). */
+    refocusOn: Any? = null,
+    content: androidx.compose.foundation.lazy.LazyListScope.(first: FocusRequester) -> Unit,
+) {
     val first = remember(title) { FocusRequester() }
     androidx.activity.compose.BackHandler { onBack() }
     BackLayer()
-    LaunchedEffect(title) { awaitFrame(); awaitFrame(); runCatching { first.requestFocus() } }
+    LaunchedEffect(title, refocusOn) { awaitFrame(); awaitFrame(); runCatching { first.requestFocus() } }
     // Its own window (ViewarrPopup): the remote can't be left on the page behind it.
     ViewarrPopup(onClose = onBack) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))) {

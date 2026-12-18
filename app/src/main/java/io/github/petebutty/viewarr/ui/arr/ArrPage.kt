@@ -63,6 +63,7 @@ internal object ArrPage {
     fun show(kind: Kind) {
         // (A fresh start each time: what was looked for in one isn't carried into the other.)
         ArrLibraryView.find = ""; ArrLibraryView.show = ArrLibraryView.Show.All; ArrLibraryView.sort = ArrLibraryView.Sort.entries.first()
+        ArrLibraryView.forgetPlace()
         section = Section.Library; open = kind
     }
     fun close() { open = null }
@@ -127,6 +128,8 @@ internal fun ArrPageScreen(kind: Kind) {
     // (The downloads' count beside their section, once, without opening it.)
     LaunchedEffect(kind) { if (side.downloads.value == null) vm.loadDownloads(kind); if (side.missing.value == null) vm.loadMissing(kind) }
     BackHandler { ArrPage.close() }
+    // Covered while still open (a title's own page over it): coming back, the library goes back to where it was.
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (ArrPage.open != null && ArrPage.section == ArrPage.Section.Library) ArrLibraryView.back = true } }
     val firstSection = remember { FocusRequester() }
     val firstLine = remember { FocusRequester() }
     // The highlight: on the first line once the library's there, else on the sections.
@@ -138,6 +141,8 @@ internal fun ArrPageScreen(kind: Kind) {
         lined = true
         delay(80)
         val line = !library.isNullOrEmpty() && ArrPage.section == ArrPage.Section.Library
+        // (Back from a title's page: the library puts the highlight on the line it was on itself. ArrLibrary.)
+        if (line && ArrLibraryView.back) { placed = true; return@LaunchedEffect }
         if (runCatching { (if (line) firstLine else firstSection).requestFocus() }.isSuccess) placed = true
     }
     // Nothing highlighted (the line under the highlight went: a download removed, a film no longer missing; or the

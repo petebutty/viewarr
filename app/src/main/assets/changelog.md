@@ -1,7 +1,58 @@
 # Viewarr changelog (built by tools/changelog.py from the GitHub releases; don't edit by hand)
 
+## 0.33.3 · 18 Dec 2026
+
+Previewarr 0.33.3: new tile styles and style packs, picture badges, a home rows list, box notifications, YouTube channels on the home screen, and many fixes.
+
+### Previewarr
+- **Home screen**
+  - **Four new tile styles**: Glass, Minimal, Mosaic and Spotlight. Every tile follows the chosen style, pinned libraries and TV inputs included
+  - **Style packs**: your own tile pictures, with an optional animated picture while a tile is highlighted. Add one from a link or from a .zip file on the box (Customise home screen → Layout → Style pack). How to make one: docs/STYLE-PACKS.md
+  - **Logo animations** (one switch, off by default, with any tile style): every tile animates while highlighted, Live TV, Discover, Library, Music, Sports and pinned libraries included. The downloaded GIF animations and the "Animated logos" style are gone
+  - **Real logos** for the streaming services and channels (NOW, BBC iPlayer, ITVX, ITV1, Sky Go, Sky Atlantic, Shudder, FX, BBC One, BBC Two, YouTube, YouTube Music) in the heading and on tiles; the YouTube tile has its play mark. Plain tiles (Music, All apps, apps) get a drifting wall of your own films and shows
+  - **Home rows list**: from a row's gear, or "Home screen rows…" in a tile's hold-OK menu. Every row, shown and hidden: OK shows or hides it, Left / Right lifts it, Up / Down moves it, OK puts it down. Replaces "Hide this row" and "Show hidden rows"
+  - **Box notifications**: a bell by the clock when the box has any, and a panel listing them (OK opens, hold OK dismisses, Clear all). Quick settings → Notifications explains how to allow access. A pop-up card for each one can be switched on in Settings → Notifications
+  - **TV inputs** (on TVs that have them): pin HDMI 1, HDMI 2… to the home screen from Quick settings → Source. Not yet tried on a TV with inputs
+  - **Trailer**: the whole picture, no zoom, behind the home page, fading into the wallpaper only at its left and bottom edges. The title's artwork fills the screen
+  - **Weather** shows on every page, never over full-screen video, and cloudy skies move more. Switch it off for the TV guide (Weather in the TV guide)
+  - **Now playing tile** shows a picture and the name of what's playing (YouTube videos too); back from the TV guide with something playing, it's on screen and highlighted
+  - Readability: card titles have a darker fade and a shadow; the home description has a soft dark patch behind it
+  - The highlight is no longer lost after folder changes, Add an app, Hidden libraries, Notifications or Restart box
+- **Badges**
+  - **Picture badges** (Appearance → Movies & shows → Badges: Cinema, Neon, Obsidian, Glass, Minimal, Light): a title page's quality badges (4K, Dolby Vision, Atmos, 5.1…) and each stream in the stream lists. Packs by jyotiprakash101 (nuvio-badge-kit) and farizmohd70 (FR-Badges), MIT licence, downloaded when chosen
+  - **In cinemas / Out 9 Jan / Coming 19 Mar** on films not yet out at home, by the box's country (its weather town, time zone or language)
+- **Libraries**
+  - Grid view: after changing the sort, the details panel and artwork show the right film (single and merged libraries)
+  - A Plex server with an address that can't be reached (such as a VPS's private one) no longer holds up the first opening by several seconds: every address is tried at once
+- **Title pages**
+  - Episodes run in one row across all seasons, with no new page between seasons
+  - Hold OK on a season pill: Mark the whole season watched or not watched (Plex, Jellyfin / Emby, Trakt)
+  - A show whose first episode isn't out says when it is, instead of "Play S1 · E1"
+  - Shows split differently on Trakt than on Plex (such as Monster): seasons and episodes come from your server, and scrobbling and marking go to the right Trakt show
+- **Live TV**
+  - Pause and Play carries on from where you paused, also on channels without catch-up; a stream error while paused or in catch-up resumes where you were
+  - Stream info no longer counts the timeshift buffer as a viewer ("1 viewer · timeshift buffer on")
+  - Series recordings: a rule with no title no longer marks every programme, and two rules alike no longer close Recordings
+  - Info bar: after Go live the highlight comes back to the bar; the guide's hold-OK menu no longer acts on the wrong line
+- **Voice and search**: a bare channel name tunes only on the home screen, the guide or full-screen TV, and never a 24/7 or Plex group channel ("batman" searches; "play batman" or a number still tunes). Elsewhere the mic always searches
+- **YouTube**
+  - **Channels on the home screen**: ☆ Add to home screen on a channel's page makes a row of its latest videos ("YouTube · <channel>"), refreshed every 30 minutes; move or hide it in the home rows list
+  - Go to <channel> on the info bar (the video carries on in the corner)
+- **Radarr / Sonarr pages**: the library list keeps your place after Back; a season no longer says "no episodes" after Back during loading
+- **Addons**: Update link replaces an addon's manifest link and keeps its place and switch (TV, phone setup page, Previewarr Mobile)
+- **Settings**: Customise panels no longer go see-through while you change things, and have their own Panel transparency again; pop-up panels no longer show text above their top edge
+- **Sync**: one TV no longer overwrites another's watch progress; ticks made by hand stick; episodes on a second Plex server are marked watched there too
+- **Remote buttons**: Search button → "A button you choose" now works with buttons the box keeps for itself (such as a colour button sent as Music, or a remote's star button), through the launcher service. It starts the mic, on the home screen and everywhere else, and the setting shows which button was chosen
+- Problem reports now include any remote button the app doesn't know (its name and number, never typed keys), to help add buttons like a remote's star button
+- Music screensaver: any button ends it
+
+Viewarr is not part of this release.
+
+Previewarr: Downloader code **6733457**, or https://github.com/petebutty/previewarr/releases
+
 ## 0.33.2 · 16 Dec 2026
 
+### Previewarr
 Previewarr 0.33.2: Radarr and Sonarr get pages of their own, an Add button on every title, and fixes.
 
 ### Previewarr

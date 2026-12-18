@@ -173,7 +173,8 @@ class WatchSync @Inject constructor(
             if (mine > theirs + LEEWAY_S) { merged[k] = toRemote(e, mine); changedRemote = true }
         }
         // Un-ticked here since the last sync (the entry went): an "unwatched" marker for the other boxes.
-        for (k in seenBefore) {
+        // (Not with the list full: then the oldest went to make room, and the marker un-ticked them on every box.)
+        if (local.size < LocalWatchStore.MAX) for (k in seenBefore) {
             if (k in localByKey) continue
             val theirs = remote[k]
             if (theirs != null && theirs.status() != "unwatched" && nowSec > theirs.updatedAt() + LEEWAY_S) {

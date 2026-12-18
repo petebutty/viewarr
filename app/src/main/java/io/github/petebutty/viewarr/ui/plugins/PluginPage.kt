@@ -212,7 +212,7 @@ fun PluginPageScreen(p: SlotPlugin) {
                 }
                 // (Room at the bottom for the small now-playing bar, as on the Music pages.)
                 else -> LazyColumn(Modifier.fillMaxSize().padding(top = 12.dp), contentPadding = PaddingValues(bottom = 110.dp)) {
-                    itemsIndexed(list, key = { _, r -> r.title.orEmpty() }) { ri, r ->
+                    itemsIndexed(list, key = { ri, r -> "$ri:" + r.title.orEmpty() }) { ri, r -> // (two untitled rows had the same key)
                         Column(Modifier.padding(top = 14.dp)) {
                             if (!r.title.isNullOrBlank()) RowTitle(r.title, Modifier.padding(horizontal = Tokens.Gutter))
                             LazyRow(contentPadding = PaddingValues(horizontal = Tokens.Gutter, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {

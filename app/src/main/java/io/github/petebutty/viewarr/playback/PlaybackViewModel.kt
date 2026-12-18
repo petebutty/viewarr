@@ -168,15 +168,18 @@ class PlaybackViewModel @Inject constructor(
         if (channel.catchupDays > 0) playFrom(channel, at) else serverTs.earliest(channel)?.let { serverTs.seekTo(p, it) }
     }
 
-    /** Plays catch-up from the moment [time] (in whichever programme was on then); live if that's now. */
-    private fun playFrom(channel: ChannelListItem, time: Long) {
+    /** Plays catch-up from the moment [time] (in whichever programme was on then); live if that's now. [resume]: Play
+     *  after a pause, which carries on from the paused moment on the server's buffer however short the pause. */
+    private fun playFrom(channel: ChannelListItem, time: Long, resume: Boolean = false) {
         val s = session ?: return
         // (As [seekJob]: a channel change meanwhile cancels it.)
         seekJob?.cancel()
         seekJob = viewModelScope.launch {
             val now = System.currentTimeMillis()
-            // Providers' archives run a little behind: within ~45 s of now, just play live.
-            if (time >= now - serverTs.liveGap(channel)) { Log.i("Playback", "rewind to ${(now - time) / 1000} s ago: that close is live"); play(channel, s); return@launch }
+            // Providers' archives run a little behind: within ~45 s of now, just play live. (A pause resumed on the
+            // buffer is exempt: a few seconds' pause went back to live, skipping what was missed. 2026-12-17.)
+            val gap = if (resume && serverTs.covers(channel)) 0L else serverTs.liveGap(channel)
+            if (time >= now - gap) { Log.i("Playback", "rewind to ${(now - time) / 1000} s ago: that close is live"); play(channel, s); return@launch }
             val program = programAt(channel, time) ?: serverTs.standIn(channel, time).takeIf { serverTs.covers(channel) }
                 ?: run { Log.w("Playback", "rewind to ${(now - time) / 1000} s ago on ${channel.name}: no programme in the guide then (key ${channel.guideKey}): live"); play(channel, s); return@launch }
             Log.i("Playback", "rewind to ${(now - time) / 1000} s ago: ${program.title}, ${(time - program.startTime) / 1000} s in (catch-up ${channel.catchupDays} d, buffer ${serverTs.covers(channel)})")
@@ -1264,7 +1267,14 @@ class PlaybackViewModel @Inject constructor(
             listOfNotNull(b.str("video_codec")?.uppercase(), b.str("pixel_format")).joinToString("  ·  ").takeIf { it.isNotEmpty() }?.let { "Video" to it },
             listOfNotNull(b.str("audio_codec")?.uppercase(), b.str("audio_channels"), d("sample_rate")?.let { "${(it / 1000).toInt()} kHz" }).joinToString("  ·  ").takeIf { it.isNotEmpty() }?.let { "Audio" to it },
             (d("source_bitrate")?.let { "%.1f Mbps (source)".format(it / 1000) } ?: b.str("avg_bitrate")?.let { "$it (average)" })?.let { "Bitrate" to it },
-            b.int("client_count")?.let { "Watching" to (if (it == 1) "1 viewer" else "$it viewers") },
+            // (The plugin's timeshift buffer is a client of the channel too: not counted as a viewer, said apart. 2026-12-17:
+            // "BBC One is playing, but stream info says 2 viewers".)
+            b.int("client_count")?.let { all ->
+                val agents = runCatching { b.array("clients").map { c -> c.str("user_agent").orEmpty() } }.getOrDefault(emptyList())
+                val buffer = agents.any { it == "Viewarr-Timeshift" }
+                val people = if (agents.isNotEmpty()) agents.count { it != "Viewarr-Timeshift" } else all
+                "Watching" to ((if (people == 1) "1 viewer" else "$people viewers") + if (buffer) "  ·  timeshift buffer on" else "")
+            },
             d("uptime")?.let { "Running for" to clockText((it * 1000).toLong()) },
             b.str("state")?.let { "State" to it },
         )
@@ -1599,7 +1609,8 @@ class PlaybackViewModel @Inject constructor(
                     retryJob?.cancel()
                     retryJob = viewModelScope.launch {
                         delay(2_000)
-                        restart()
+                        // (Where it was: catch-up and paused live went back to the programme's start.)
+                        restartHere()
                     }
                 } else {
                     val ch = _channel.value
@@ -1971,7 +1982,7 @@ class PlaybackViewModel @Inject constructor(
             } else {
                 livePausedAt = null
                 _paused.value = false
-                playFrom(channel, pausedAt)
+                playFrom(channel, pausedAt, resume = true)
             }
             return
         }

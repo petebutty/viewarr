@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -260,9 +261,14 @@ internal fun TitleBadges(item: MediaItem, d: MediaDetail, media: TitleTracks?) {
         Dates.time(now + left)
     }
     if (boxes.isEmpty() && ends == null) return
+    // (Appearance → Badge style: the pack's picture for each quality word it has one for; the age rating stays lettered.)
+    val pack = StreamBadges.ready()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         boxes.forEach { b ->
-            Text(
+            val pic = if (pack && b != ageRating(d)) StreamBadges.imageFor(b) else null
+            if (pic != null) coil.compose.AsyncImage(model = pic, contentDescription = b, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                modifier = Modifier.height(20.dp).widthIn(max = 70.dp))
+            else Text(
                 b, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = AppColors.TextPrimary, maxLines = 1,
                 modifier = Modifier.border(1.dp, AppColors.TextSecondary.copy(alpha = 0.8f), RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
             )
@@ -617,7 +623,7 @@ internal fun AddonStreamItems(hasAddons: Boolean, streams: List<StreamOption>?, 
         else -> streams.take(25).forEach { s ->
             MenuItem(
                 // (Addons' own names run to several lines of emoji: a short summary, and where it comes from.)
-                text = StreamLabel.summary(s), selected = false, trailing = StreamLabel.from(s), detail = s.file,
+                text = StreamLabel.summary(s), selected = false, trailing = StreamLabel.from(s), detail = s.file, badges = StreamBadges.row(s),
                 onClick = { onPick(s) }, modifier = mod(),
             )
         }

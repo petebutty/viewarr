@@ -119,6 +119,22 @@ internal object LauncherBrands {
         }
     }
 
+    /**
+     * The service's logo for a cover (Customise home screen → Tile style), drawn in place of its name in the cover's
+     * lettering, as large as fits the width and height it's given; null: none (the name stays). 2026-12-17.
+     */
+    @Composable
+    fun coverMark(service: String, vm: MediaViewModel?): (@Composable (Dp, Dp) -> Unit)? {
+        if (LauncherUkLogos.has(service)) return { w, h -> LauncherUkLogos.Fitted(service, w, h) }
+        if (vm == null) return null
+        val br = brand(service)
+        val mark = wordmark(service, vm) ?: return null
+        return { w, h ->
+            AsyncImage(mark, null, contentScale = ContentScale.Fit, colorFilter = if (br?.keepColour == true) null else ColorFilter.tint(Color.White),
+                modifier = Modifier.width(w).height(h))
+        }
+    }
+
     /** The wordmark in the banner, [height] tall; false: none (the name is written instead). */
     @Composable
     fun BannerMark(service: String, vm: MediaViewModel, height: Dp): Boolean {

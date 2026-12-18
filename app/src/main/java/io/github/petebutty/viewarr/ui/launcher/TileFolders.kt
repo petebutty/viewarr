@@ -100,12 +100,13 @@ internal fun FolderFace(name: String, members: List<Tile>, vm: MediaViewModel) {
  * safety lock). Back closes.
  */
 @Composable
-internal fun FolderPopup(folder: TileFolders.Folder, members: List<Tile>, vm: MediaViewModel, onClose: () -> Unit) {
+internal fun FolderPopup(folder: TileFolders.Folder, members: List<Tile>, vm: MediaViewModel, onClose: () -> Unit, toFirstTile: () -> Unit = {}) {
     val c = androidx.compose.ui.platform.LocalContext.current
     var menuFor by remember { mutableStateOf<Tile?>(null) }
     io.github.petebutty.viewarr.ui.common.ViewarrPopup(onClose = onClose) {
         val first = remember { FocusRequester() }
-        LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+        // (Again when one is taken out: the highlighted tile left the row with nothing highlighted.)
+        LaunchedEffect(members.size) { androidx.compose.runtime.withFrameNanos { }; runCatching { first.requestFocus() } }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
             Column(Modifier.fillMaxWidth().background(AppColors.Panel.copy(alpha = 0.95f)).padding(vertical = 22.dp)) {
                 Text(folder.name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, modifier = Modifier.padding(start = 48.dp, bottom = 4.dp))
@@ -122,7 +123,7 @@ internal fun FolderPopup(folder: TileFolders.Folder, members: List<Tile>, vm: Me
     menuFor?.let { t ->
         io.github.petebutty.viewarr.ui.common.OptionsPopup(title = t.label, options = listOf(
             io.github.petebutty.viewarr.ui.common.PopupOption("Take out of ${folder.name}") {
-                SafetyLock.guard { TileFolders.takeOut(c, t.icon); if (members.size <= 1) onClose() }
+                SafetyLock.guard { TileFolders.takeOut(c, t.icon); if (members.size <= 1) { onClose(); toFirstTile() } }
             },
         ), onClose = { menuFor = null })
     }

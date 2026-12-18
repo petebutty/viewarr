@@ -128,7 +128,11 @@ internal object Launcher {
     /** The launcher's own Settings page (LauncherSettings), over the home screen. */
     var settingsOpen by mutableStateOf(false)
     /** Previewarr's home screen itself is what's on show: none of its pages over it, nothing playing full screen. */
-    val homeShowing: Boolean get() = enabled && home && !settingsOpen && !LauncherLibrary.open && !RequestsPage.open && io.github.petebutty.viewarr.ui.arr.ArrPage.open == null
+    val homeShowing: Boolean get() = enabled && home && noPageOver
+    /** Live TV on show (the guide, or a channel full screen) with nothing over it: a channel's name said there tunes. */
+    val liveShowing: Boolean get() = enabled && !home && noPageOver && !io.github.petebutty.viewarr.ui.common.LiveBehind.on
+        && (io.github.petebutty.viewarr.ui.common.LiveBehind.fullScreen || io.github.petebutty.viewarr.ui.theme.Wallpaper.guideOnScreen)
+    private val noPageOver: Boolean get() = !settingsOpen && !LauncherLibrary.open && !RequestsPage.open && io.github.petebutty.viewarr.ui.arr.ArrPage.open == null
         && !io.github.petebutty.viewarr.ui.homeassistant.HaHomeScreen.open && !io.github.petebutty.viewarr.ui.youtube.YouTubePage.open
         && io.github.petebutty.viewarr.ui.plugins.PluginPage.open == null && !io.github.petebutty.viewarr.ui.mobile.Mobile.on
         && !io.github.petebutty.viewarr.ui.media.VodHost.covering
@@ -168,6 +172,7 @@ internal object Launcher {
         io.github.petebutty.viewarr.ui.plugins.PluginPage.close()
         AllApps.open = false
         AppTiles.picking = false
+        BoxNotifications.open = false
         val vod = io.github.petebutty.viewarr.ui.media.VodHost
         if (vod.active && !vod.mini) { vod.behind = false; vod.minimise() }
         goHome()

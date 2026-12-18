@@ -1019,21 +1019,35 @@ class GuideViewModel @Inject constructor(
      * when it clearly names one ("BBC One", "channel 104", "put on Sky Atlantic", "BBC 2"), else null (a normal search).
      * Exact name first; else the one channel whose name starts with it ("BBC One" → BBC One Scotland), HD copies aside.
      */
+    /**
+     * A group of round-the-clock channels each showing one film series or show ("24/7 Movies"), or of channels made from
+     * a Plex library: named after what they show ("Batman"), so their bare names are searched for, not tuned to
+     * (2026-12-16: "batman" said for a search played a channel of that name).
+     */
+    private fun namedAfterTitles(group: String?): Boolean {
+        val g = group?.lowercase() ?: return false
+        return Regex("24\\s*[/x-]\\s*7").containsMatchIn(g) || g.contains("plex")
+    }
+
     suspend fun voiceChannel(said: String): ChannelListItem? {
         val words = mapOf("one" to "1", "two" to "2", "three" to "3", "four" to "4", "five" to "5", "six" to "6", "seven" to "7",
             "eight" to "8", "nine" to "9", "ten" to "10", "first" to "1", "second" to "2", "and" to "&")
         fun norm(s: String) = s.lowercase().replace("+", " plus ").replace(Regex("[^a-z0-9& ]"), " ").split(' ').filter { it.isNotBlank() }
             .map { words[it] ?: it }.filter { it != "hd" && it != "fhd" && it != "uhd" && it != "4k" }.joinToString(" ").replace(" & ", " and ").replace("&", " and ")
         var t = norm(said)
+        val plain = t
         t = t.replace(Regex("^(please )?(play|watch|put on|put|switch to|switch|turn on|go to|tune to|change to|show me|open)( the)? "), "")
             .replace(Regex(" (please|now|on (the )?tv)$"), "").replace(Regex(" channel$"), "").trim()
+        // Asked for as a channel in so many words ("play…", "…channel"): any channel. A bare name: not the channels
+        // named after a film or a show (see [namedAfterTitles]), where the name far more often means the title.
+        val asked = t != plain
         if (t.length < 2) return null
         // (Old or spoken names first turned into today's: "Sky Movies Premiere" → Sky Cinema Premiere.)
         channelAliases(t).firstOrNull()?.let { t = norm(it) }
         val hidden = repo.hiddenEventIds.value
         val all = allChannelsList().filter { it.id !in hidden }
         Regex("^(channel |number )?(\\d{1,4})$").find(t)?.groupValues?.get(2)?.toDoubleOrNull()?.let { n -> all.firstOrNull { it.number == n }?.let { return it } } // ("Channel 4" with no channel 4: its name, below.)
-        val named = all.map { it to norm(it.name) }
+        val named = (if (asked) all else all.filter { !namedAfterTitles(it.groupName) }).map { it to norm(it.name) }
         named.filter { it.second == t }.let { if (it.isNotEmpty()) return it.minByOrNull { c -> c.first.number ?: Double.MAX_VALUE }!!.first }
         val starts = named.filter { it.second.startsWith("$t ") }
         // (One channel, or copies of one: the lowest number.) A name like "Sky" matching dozens is a search instead.

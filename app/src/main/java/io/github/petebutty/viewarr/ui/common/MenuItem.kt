@@ -40,6 +40,8 @@ fun MenuItem(
     compact: Boolean = false,
     /** A second, smaller line under [text] (Play from: the release's file name). */
     detail: String? = null,
+    /** Pictures before [trailing] (a stream's badges, StreamBadges). */
+    badges: (@Composable () -> Unit)? = null,
 ) {
     var focused by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     Surface(
@@ -68,6 +70,7 @@ fun MenuItem(
                 Text(detail, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = androidx.tv.material3.LocalContentColor.current.copy(alpha = 0.7f))
             } else
             Text(text, fontSize = if (compact) 13.sp else 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            badges?.let { Spacer(Modifier.width(8.dp)); it(); Spacer(Modifier.width(8.dp)) }
             trailing?.let { Text(it, fontSize = 12.sp, maxLines = 1, softWrap = false) }
         }
     }

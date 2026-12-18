@@ -1,9 +1,11 @@
 # Shown once, the first time a new version opens (not on a fresh install). Lines starting with "- " are the points;
 # the first other line is the heading.
-# hand-written for 0.33.2
-Previewarr 0.33.2: Radarr and Sonarr pages, and Add on every title.
-- Radarr and Sonarr tiles (server owners, Settings → Sign-ins): library, add new, downloads, missing, history
-- On a film or show there: Upgrade, Choose a release, profile, folder, remove; seasons and episodes for shows
-- Add to Radarr / Add to Sonarr on any title's page
-- YouTube: the next video plays by itself; channel, views and date on the info bar
-- Fixed: YouTube picture freezing, silent video over a live channel; small notifications on phones
+# hand-written for 0.33.3
+Previewarr 0.33.3: tile styles, style packs, badges and a calmer home screen.
+- Four new tile styles (Glass, Minimal, Mosaic, Spotlight) on every tile, and your own style packs from a link or a .zip
+- Logo animations on every tile; real logos for the streaming services and channels
+- Home rows list: show, hide and move every row in one place; box notifications in a panel by the clock
+- Picture badges for quality and streams (Appearance → Movies & shows → Badges); In cinemas / Coming badges on films
+- YouTube channels on the home screen: ☆ Add to home screen on a channel's page
+- Trailer fills the screen behind the home page; weather on every page (switch it off for the guide)
+- Fixed: wrong artwork after re-sorting a library, slow first library opening with a far-away Plex server, timeshift resume

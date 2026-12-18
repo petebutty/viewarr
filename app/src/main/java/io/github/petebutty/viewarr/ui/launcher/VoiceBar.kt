@@ -74,7 +74,11 @@ fun VoiceBarHost(modifier: Modifier = Modifier) {
     val voice = rememberVoiceSearch(
         onResult = { said ->
             scope.launch {
-                val ch = runCatching { guide.voiceChannel(said) }.getOrNull()
+                // A channel's name goes to the channel only from the home screen itself, the guide or full-screen TV. On
+                // any other page (Radarr, Requests, YouTube, Movies…) the words are always a search: the channel couldn't
+                // start there, and waited unseen until the page was left ("batman" said on Radarr's page, a channel of that
+                // name playing later: 2026-12-16).
+                val ch = if (Launcher.homeShowing || Launcher.liveShowing) runCatching { guide.voiceChannel(said) }.getOrNull() else null
                 open = false
                 if (ch != null) { Launcher.settingsOpen = false; LauncherLibrary.close(); DeepLink.pendingChannel.value = DeepLink.ChannelRequest(ch.uuid, null) }
                 else search(said)

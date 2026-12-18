@@ -887,7 +887,7 @@ private fun Hero(
             if (trailers != null) // (Exactly as on home: in the corner picture's place and size, the picture fading away under it, so there's no
             // edge where a smaller trailer met it; it runs down behind the first rows and fades out. 2026-11-25.)
             // (The same size and place as on home: the header is home's banner height here. 2026-11-25.)
-            FadedTrailer(trailerItem, trailerActive, trailers, fadeEnd = 300.dp, onShowing = HeroTrailer::shown, buttonsAboveCard = true)
+            FadedTrailer(trailerItem, trailerActive, trailers, onShowing = HeroTrailer::shown, buttonsAboveCard = true)
         } else if (besidePreview && !LiveBehind.preview) Box(
             Modifier.align(Alignment.TopEnd).padding(end = Tokens.Gutter, top = if (height < 206.dp) 12.dp else 20.dp).size(width = winH * 16 / 9, height = winH).clip(RoundedCornerShape(8.dp)),
         ) {
@@ -1582,10 +1582,14 @@ internal fun PosterCard(item: MediaItem, modifier: Modifier, onClick: () -> Unit
             if (nameOver) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 // (The name sits above where the progress bar goes, on every card: the bar was drawn through the words, and
                 // with room left only on cards that have a bar, names sat at two heights along a row.)
-                .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f)))
-                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = if (AppColors.palette.progressBadges) 19.dp else 8.dp)) {
-                Text(item.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                // (Taller and darker, and a shadow under the words: white names were hard to read on bright pictures. 2026-12-17.)
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Black.copy(alpha = 0.55f), 1f to Color.Black.copy(alpha = 0.9f)))
+                .padding(start = 8.dp, end = 8.dp, top = 22.dp, bottom = if (AppColors.palette.progressBadges) 19.dp else 8.dp)) {
+                Text(item.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.9f), androidx.compose.ui.geometry.Offset(0f, 2f), 8f)))
             }
+            // (Not out at home yet: In cinemas / Out 9 Jan / Coming 19 Mar.)
+            with(ReleaseBadge) { Pill(item) }
             // Search: this one's in your library, and where ("Plex", "Jellyfin · IPTV").
             if (item.owned && AppColors.palette.sourceBadges) Text(
                 item.ownedFrom ?: "In library",
@@ -1837,13 +1841,16 @@ private fun DetailScreen(
                         // The episode you're up to not out yet (a new season part-way through): the button says when it
                         // is, rather than trying to play it and failing. Its air date is in the season's episodes,
                         // which the page loads for that season.
-                        val upDate = notOutYet(ui, next)
-                        if (canPlay && next != null && upDate != null) {
+                        // (A show not started has no episode it's up to: its first one is looked at then, or a show whose
+                        // first episode hadn't aired yet said "Play S1 · E1". 2026-12-16.)
+                        val first = next ?: Triple(1, 1, false)
+                        val upDate = notOutYet(ui, first)
+                        if (canPlay && upDate != null) {
                             val whenOut = outWhen(upDate)
                             // OK: the episodes (that one shows "Not out yet"), not a play that can only fail.
                             Button(compact = true, onClick = vm::openEpisodes, modifier = (Modifier.focusRequester(playFocus).onFocusChanged { playFocused = it.isFocused }).free()) {
                                 androidx.compose.material3.Icon(AppIcons.Clock, null, modifier = Modifier.padding(end = 6.dp).size(20.dp), tint = androidx.tv.material3.LocalContentColor.current)
-                                Text("S${next.first} · E${next.second} out $whenOut", maxLines = 1, softWrap = false)
+                                Text("S${first.first} · E${first.second} out $whenOut", maxLines = 1, softWrap = false)
                             }
                         } else if (canPlay) {
                             val label = when {
@@ -2052,7 +2059,7 @@ private fun EpisodesPanel(ui: DetailUi, vm: MediaViewModel) {
                 SeasonPills(
                     ui, seasonRow, free = panelFree, selectedFocus = seasonFocus,
                     onSeasons = { onSeasons = it }, onPending = { pendingSeason = it },
-                    onPick = { pendingSeason = null; vm.selectSeason(it) },
+                    onPick = { pendingSeason = null; vm.selectSeason(it) }, onMark = vm::markSeason,
                 )
                 Spacer(Modifier.height(12.dp))
                 val loading = ui.episodes == null
@@ -2257,15 +2264,24 @@ private fun InlineEpisodes(ui: DetailUi, vm: MediaViewModel, free: Boolean, entr
         runCatching { entry.requestFocus() }
         startAtFirst = false
     }
+    // Every season's episodes in one row once they've all loaded (2026-12-17): Right from a season's last episode goes
+    // on to the next season's first in the same row, its pill lit, no new page. Till then, this season's alone.
+    val all = ui.allEpisodes
+    val row = all ?: (ui.episodes ?: lastEpisodes)
+    fun indexOf(ep: EpisodeInfo?) = if (ep == null) -1 else row?.indexOfFirst { it.season == ep.season && it.number == ep.number } ?: -1
+    val targetIdx = if (all != null) indexOf(ui.episodes?.getOrNull(target)) else target
+    // (The season changed by moving along the row: the row stays where it is.)
+    var crossing by remember { mutableStateOf(false) }
     // The row starts at the episode you're up to.
     LaunchedEffect(ui.season, ui.episodes != null) {
+        if (crossing) { crossing = false; return@LaunchedEffect }
         // (In the first place, where the highlight stays: the row moves as the poster rows do.)
-        if (target > 0 && !startAtFirst) runCatching { episodeRow.scrollToItem(target) }
+        if ((targetIdx > 0 || (all != null && targetIdx == 0)) && !startAtFirst) runCatching { episodeRow.scrollToItem(targetIdx) }
     }
-    // The episode last highlighted this season: coming back to the row (an episode's actions closed with Cancel /
+    // The episode last highlighted in this season: coming back to the row (an episode's actions closed with Cancel /
     // Back, Down from the buttons) lands on it, not on the one you're up to.
-    var lastEp by remember(ui.season) { androidx.compose.runtime.mutableIntStateOf(-1) }
-    val entryEp = if (startAtFirst) 0 else lastEp.takeIf { it >= 0 } ?: target.coerceAtLeast(0)
+    var lastEp by remember { mutableStateOf<EpisodeInfo?>(null) }
+    val entryEp = if (startAtFirst) 0 else indexOf(lastEp?.takeIf { it.season == ui.season }).takeIf { it >= 0 } ?: targetIdx.coerceAtLeast(0)
     LaunchedEffect(ui.season, ui.seasons.size) {
         if (onSeasons) return@LaunchedEffect
         val idx = ui.seasons.indexOfFirst { it.number == ui.season }
@@ -2273,8 +2289,11 @@ private fun InlineEpisodes(ui: DetailUi, vm: MediaViewModel, free: Boolean, entr
     }
     if (ui.seasons.isEmpty()) return
     // The episode cards move as the poster rows do: the highlight stays in the first place, the cards slide under it.
-    val episodeCount = (ui.episodes ?: lastEpisodes)?.size ?: 0
+    val episodeCount = row?.size ?: 0
     val episodeSlide = rememberRowSlide(episodeRow) { episodeCount }
+    // (The other seasons arriving put cards in front of the highlighted one: the slide follows it by its new place.)
+    var focusedEp by remember { mutableStateOf<EpisodeInfo?>(null) }
+    LaunchedEffect(all) { if (all != null && episodeSlide.focused >= 0) indexOf(focusedEp).takeIf { it >= 0 }?.let { episodeSlide.focused = it } }
     // Left on the first season or episode: the menu, as Left at the edge of the tabs and buttons (it did nothing,
     // 2026-11-24, most noticed with a film in the mini player). After the row's own handling (onKeyEvent, not preview:
     // as preview it took Left before the row could slide back to an episode scrolled off the left, so episode 1 couldn't
@@ -2288,12 +2307,12 @@ private fun InlineEpisodes(ui: DetailUi, vm: MediaViewModel, free: Boolean, entr
         SeasonPills(
             ui, seasonRow, free = free, selectedFocus = seasonFocus,
             onSeasons = { onSeasons = it }, onPending = { pendingSeason = it },
-            onPick = { pendingSeason = null; vm.selectSeason(it) },
+            onPick = { pendingSeason = null; vm.selectSeason(it) }, onMark = vm::markSeason,
             pillModifier = Modifier.safeMove(Key.DirectionUp) { up },
         )
         Spacer(Modifier.height(10.dp))
-        val loading = ui.episodes == null
-        val eps = ui.episodes ?: lastEpisodes
+        val loading = ui.episodes == null && all == null
+        val eps = row
         when {
             eps == null -> Text("Loading episodes…", fontSize = 13.sp, color = AppColors.TextSecondary, modifier = Modifier.height(150.dp))
             eps.isEmpty() -> Text("No episodes listed for this season.", fontSize = 13.sp, color = AppColors.TextSecondary)
@@ -2317,8 +2336,9 @@ private fun InlineEpisodes(ui: DetailUi, vm: MediaViewModel, free: Boolean, entr
                                 .focusProperties { canFocus = free && !loading }
                                 .safeMove(Key.DirectionUp) { seasonFocus }.safeMove(Key.DirectionDown) { down }
                                 // The last episode: Right goes on to the next season (once per press; nothing after the last).
+                                // (Only till every season's in the row; then Right simply moves on along it.)
                                 .onPreviewKeyEvent { e ->
-                                    if (e.key != Key.DirectionRight || i != eps.lastIndex || loading) return@onPreviewKeyEvent false
+                                    if (all != null || e.key != Key.DirectionRight || i != eps.lastIndex || loading) return@onPreviewKeyEvent false
                                     if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
                                         val next = ui.seasons.map { it.number }.sorted().firstOrNull { it > (ui.season ?: ep.season) }
                                         if (next != null) {
@@ -2331,7 +2351,14 @@ private fun InlineEpisodes(ui: DetailUi, vm: MediaViewModel, free: Boolean, entr
                                     }
                                     true
                                 }
-                                .onFocusChanged { focused = it.isFocused; if (it.isFocused) { lastEp = i; episodeSlide.focused = i; onHover(if (spoiler(ep)) ep.copy(overview = null) else ep) } }
+                                .onFocusChanged {
+                                    focused = it.isFocused
+                                    if (it.isFocused) {
+                                        lastEp = ep; focusedEp = ep; episodeSlide.focused = i
+                                        if (all != null && ep.season != ui.season) { crossing = true; vm.viewSeason(ep.season) }
+                                        onHover(if (spoiler(ep)) ep.copy(overview = null) else ep)
+                                    }
+                                }
                                 .width(EpisodeCardW),
                             aspect = CardAspect.Wide,
                             containerColor = AppColors.PanelAlt,
@@ -2379,7 +2406,16 @@ private fun SeasonPills(
     onPending: (Int) -> Unit,
     onPick: (Int) -> Unit,
     pillModifier: Modifier = Modifier,
+    onMark: (Int, Boolean) -> Unit = { _, _ -> },
 ) {
+    // Hold OK on a season: mark all of it watched or not (everywhere, as an episode's own Mark as watched).
+    var held by remember { mutableStateOf<io.github.petebutty.viewarr.data.media.SeasonInfo?>(null) }
+    held?.let { s ->
+        io.github.petebutty.viewarr.ui.common.OptionsPopup(s.name, listOf(
+            io.github.petebutty.viewarr.ui.common.PopupOption("Mark as watched") { onMark(s.number, true) },
+            io.github.petebutty.viewarr.ui.common.PopupOption("Mark as not watched") { onMark(s.number, false) },
+        ), onClose = { held = null })
+    }
     // (Room either end for the highlighted pill's glow, the row pulled back by as much so the pills stay put: the row
     // cut the glow off at its ends and it showed as a box. 2026-12-03.)
     LazyRow(Modifier.offset(x = (-16).dp).onFocusChanged { onSeasons(it.hasFocus) }, state = state, horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2387,7 +2423,7 @@ private fun SeasonPills(
         items(ui.seasons, key = { it.number }) { season ->
             val selected = season.number == ui.season
             AppPill(
-                text = season.name, selected = selected, onClick = { onPick(season.number) },
+                text = season.name, selected = selected, onClick = { onPick(season.number) }, onLongClick = { held = season },
                 modifier = (if (selected) Modifier.focusRequester(selectedFocus) else Modifier)
                     .focusProperties { canFocus = free }
                     .then(pillModifier)
@@ -2469,7 +2505,7 @@ private fun StreamPicker(streams: List<StreamOption>, onPick: (StreamOption) -> 
         PopupTitle("${streams.size} stream${if (streams.size == 1) "" else "s"} found", "Back to close")
         streams.forEachIndexed { i, s ->
             MenuItem(
-                text = StreamLabel.summary(s), selected = false, trailing = StreamLabel.from(s), detail = s.file,
+                text = StreamLabel.summary(s), selected = false, trailing = StreamLabel.from(s), detail = s.file, badges = StreamBadges.row(s),
                 onClick = { onPick(s) }, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
             )
         }

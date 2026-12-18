@@ -119,7 +119,9 @@ class HttpJson @Inject constructor(shared: OkHttpClient, val json: Json) {
         /** App-data addresses that answered "not found", and when (see [get]). */
         val appDataMissing = java.util.concurrent.ConcurrentHashMap<String, Long>()
         const val APP_DATA_MISS_MS = 30 * 60_000L
-        val PLUGIN_KEYS = listOf("viewarr_guide_pictures", "viewarr_just_added", "viewarr_vod_progress", "viewarr_alerts", "viewarr_sports",
+        // (Not viewarr_vod_progress: the TVs write it themselves. A "not found" kept for half an hour made a TV take it as
+        // empty after another had made it, and save over the other TV's progress.)
+        val PLUGIN_KEYS = listOf("viewarr_guide_pictures", "viewarr_just_added", "viewarr_alerts", "viewarr_sports",
             "viewarr_activity", "viewarr_guide", "viewarr_clock", "viewarr_clock_activity", "viewarr_timeshift", "viewarr_stream_scores")
     }
 }

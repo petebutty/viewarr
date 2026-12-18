@@ -260,15 +260,20 @@ object QuickSettings {
         small += Qs("restart", AppIcons.Refresh, "Restart Previewarr") { restartApp(c) }
         // (Restarting the box is the box's own to do: this opens its power menu, where Restart is. Launcher service on only.)
         if (HomeButtonService.on(c)) small += Qs("reboot", AppIcons.Power, "Restart box") {
-            open = false
+            // (The highlight back on the sliders button: the chip went with the strip, and nothing was highlighted
+            // after the power menu was dismissed.)
+            close(refocus = true)
             if (!HomeButtonService.powerMenu()) toast(c, "This box didn't open its power menu")
         }
+        // (The box's notifications: here always, so there's a way in before Previewarr's been allowed to see any; the
+        // bell by the clock shows only while there are some.)
+        small += Qs("notes", AppIcons.Bell, "Notifications") { close(refocus = true); BoxNotifications.open = true }
         small += Qs("all", AppIcons.Settings, "All settings") { Launcher.openAndroidSettings(c) }
         // (Two to a row: four across were too narrow for their names.)
         small.chunked(2).forEach { out += it }
         return out
     }
-    private val SMALL = setOf("saver", "sleepnow", "restart", "reboot", "all")
+    private val SMALL = setOf("saver", "sleepnow", "restart", "reboot", "notes", "all")
 
     /** Previewarr closed and opened again: for when something's stuck. Whatever's playing is stopped first and given a
      *  moment, so its decoder is let go properly. */
@@ -287,13 +292,20 @@ object QuickSettings {
     }
 
     /** A TV's inputs, one to a row, in place of the tiles. */
-    private fun sourceRows(c: Context): List<List<Qs>> = sources(c).map { s ->
+    private fun sourceRows(c: Context, refresh: () -> Unit): List<List<Qs>> = sources(c).map { s ->
         val state = when (s.state) {
             android.media.tv.TvInputManager.INPUT_STATE_CONNECTED -> "Connected"
             android.media.tv.TvInputManager.INPUT_STATE_CONNECTED_STANDBY -> "Standby"
             else -> "Nothing connected"
         }
-        listOf(Qs("src:${s.id}", AppIcons.Input, state, s.label, "OK: switch to it") { switchTo(c, s) })
+        // (Beside each: on the home screen as a tile, or off it again. InputTiles.)
+        val pinned = InputTiles.isAdded(c, s.id)
+        listOf(
+            Qs("src:${s.id}", AppIcons.Input, state, s.label, "OK: switch to it") { switchTo(c, s) },
+            Qs("pin:${s.id}", AppIcons.Home, if (pinned) "On the home screen" else "Pin to home screen", if (pinned) "✓" else "", if (pinned) "OK: take its tile off" else "OK: a tile for ${s.label}") {
+                if (pinned) InputTiles.remove(c, s.id) else InputTiles.add(c, s.id, s.label); refresh()
+            },
+        )
     }
 
     /** The widget, under the sliders button at the top right of the home screen. */
@@ -313,7 +325,7 @@ object QuickSettings {
         var tick by remember { mutableIntStateOf(0) }
         LaunchedEffect(Unit) { while (true) { delay(5_000); tick++ } }
         val picking = pickingSource
-        val rows = remember(tick, picking, sleepMinutes) { if (picking) sourceRows(c) else rows(c) { tick++ } }
+        val rows = remember(tick, picking, sleepMinutes) { if (picking) sourceRows(c) { tick++ } else rows(c) { tick++ } }
         val requesters = remember { HashMap<String, FocusRequester>() }
         // Where the highlight is (row, place in it): the arrows move it by these, so it can't slip off sideways onto the
         // home screen behind. Up from the top row goes on to the buttons by the clock.

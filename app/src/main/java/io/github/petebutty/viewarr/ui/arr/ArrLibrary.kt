@@ -65,9 +65,18 @@ internal fun RowScope.ArrLibrary(kind: Kind, vm: ArrViewModel, movies: MediaView
     val list = remember(library, view.show, view.sort, view.find, view.profile, view.folder, view.genre) { view.of(library.orEmpty()) }
     var menuFor by remember { mutableStateOf<ArrService.Item?>(null) }
     var adding by remember { mutableStateOf<ArrService.Found?>(null) }
-    val listState = rememberLazyListState()
+    // (Back from a title's page opened from here: the list starts where it was, not at its top.)
+    val listState = rememberLazyListState(if (view.back) view.keptAt else 0, if (view.back) view.keptOffset else 0)
     val scope = rememberCoroutineScope()
     val spot = remember(listState) { ArrSpot(listState, scope) }
+    androidx.compose.runtime.DisposableEffect(listState) { onDispose { view.keptAt = listState.firstVisibleItemIndex; view.keptOffset = listState.firstVisibleItemScrollOffset } }
+    // The highlight back on the line it was on, once the list is there (or its first line, if that one has gone).
+    LaunchedEffect(library != null) {
+        if (!view.back || library == null) return@LaunchedEffect
+        val n = list.indexOfFirst { it.id == view.keptId }
+        if (list.isEmpty()) view.back = false
+        else { spot.go(if (n >= 0) n else view.keptAt.coerceAtMost(list.lastIndex), scrollTo = view.keptAt.coerceAtMost(list.lastIndex)); delay(400); view.back = false }
+    }
     var inside by remember { mutableStateOf(false) }
     val deep by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex > 2 } }
     val want = view.find.trim()
@@ -104,7 +113,8 @@ private fun ArrLibraryEffects(kind: Kind, vm: ArrViewModel, library: List<ArrSer
     val found = if (looked) ArrAddState.found.value[kind] else null
     // (Left for the other of the two, or closed: what narrowed the list isn't carried over.)
     DisposableEffect(kind) { onDispose { if (ArrPage.open != kind) view.clear() } }
-    LaunchedEffect(view.show, view.sort, view.find, view.profile, view.folder, view.genre) { runCatching { listState.scrollToItem(0) } }
+    // (Not as the list comes back from under a title's page: it's put where it was then.)
+    LaunchedEffect(view.show, view.sort, view.find, view.profile, view.folder, view.genre) { if (!view.back) runCatching { listState.scrollToItem(0) } }
     // Said, or sent with the keyboard's search key: onto the first line found; with none here, onto the first that can be added once the look-up answers.
     LaunchedEffect(view.land, list, looked, found) {
         if (!view.land) return@LaunchedEffect
@@ -180,7 +190,8 @@ private fun ArrLibraryList(
         if (list.isEmpty()) item(key = "none") { ArrLibraryNoMatch(kind, want, hidden) }
         itemsIndexed(list, key = { _, i -> i.id }) { n, i ->
             ArrLibraryLine(kind, vm, i, i.profileId?.let { profiles[it] },
-                (if (n == 0) Modifier.focusRequester(firstLine) else Modifier).then(if (n == spot.at) Modifier.focusRequester(spot.focus) else Modifier)) { onItem(i) }
+                (if (n == 0) Modifier.focusRequester(firstLine) else Modifier).then(if (n == spot.at) Modifier.focusRequester(spot.focus) else Modifier)
+                    .onFocusChanged { if (it.isFocused) view.keptId = i.id }) { onItem(i) }
         }
         if (want.length >= 2) {
             item(key = "look") { ArrLookHead(kind, want, mine, busy, found) { ArrAddState.look(vm, kind, want, force = true) } }

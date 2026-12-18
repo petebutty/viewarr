@@ -266,13 +266,37 @@ fun SetupWizard(
                     qrUrl = state.qrUrl?.let { u -> u.substringBefore('#') + "?go=stremio#" + u.substringAfter('#') },
                     qrCaption = "Scan to paste addon links from your phone (easier than typing).",
                     fields = {
+                        // OK on an addon: Update link (its link changed: the next link typed takes its place, keeping its
+                        // place and its on / off switch) or Remove.
+                        val replacing = state.fields[SetupViewModel.ADDON_REPLACE]?.takeIf { old -> accounts.addons.any { it.baseUrl == old } }
+                        var addonMenu by remember { mutableStateOf<io.github.petebutty.viewarr.data.accounts.AddonInfo?>(null) }
                         accounts.addons.forEach { addon ->
-                            MenuItem(text = addon.name, selected = false, trailing = "Remove", onClick = { vm.removeAddon(addon.baseUrl) })
+                            MenuItem(text = addon.name, selected = replacing == addon.baseUrl, trailing = if (replacing == addon.baseUrl) "Type its new link below" else "OK: update link or remove",
+                                onClick = { addonMenu = addon })
                         }
-                        WizardField(state.fields[ADDON_URLS].orEmpty(), { vm.onField(ADDON_URLS, it) }, "Addon URL (manifest.json)", firstFocus, KeyboardType.Uri, ImeAction.Done, vm::submit)
+                        WizardField(state.fields[ADDON_URLS].orEmpty(), { vm.onField(ADDON_URLS, it) },
+                            replacing?.let { old -> "New link for ${accounts.addons.first { it.baseUrl == old }.name} (manifest.json)" } ?: "Addon URL (manifest.json)",
+                            firstFocus, KeyboardType.Uri, ImeAction.Done, vm::submit)
+                        addonMenu?.let { addon ->
+                            io.github.petebutty.viewarr.ui.common.OptionsPopup(
+                                title = addon.name,
+                                subtitle = runCatching { android.net.Uri.parse(addon.baseUrl).host }.getOrNull(),
+                                options = listOfNotNull(
+                                    if (replacing == addon.baseUrl) io.github.petebutty.viewarr.ui.common.PopupOption("Keep its link as it is") { vm.onField(SetupViewModel.ADDON_REPLACE, "") }
+                                    else io.github.petebutty.viewarr.ui.common.PopupOption("Update link") { vm.onField(SetupViewModel.ADDON_REPLACE, addon.baseUrl); runCatching { firstFocus.requestFocus() } },
+                                    // (Then the highlight to the link box: the row went from under it. And no "Update" left waiting for a link
+                                    // to an addon that's gone.)
+                                    io.github.petebutty.viewarr.ui.common.PopupOption("Remove", destructive = true) {
+                                        if (replacing == addon.baseUrl) vm.onField(SetupViewModel.ADDON_REPLACE, "")
+                                        vm.removeAddon(addon.baseUrl); runCatching { firstFocus.requestFocus() }
+                                    },
+                                ),
+                                onClose = { addonMenu = null },
+                            )
+                        }
                     },
                     actions = {
-                        Button(onClick = vm::submit, enabled = !state.busy) { Text(if (state.busy) "Checking…" else "Add") }
+                        Button(onClick = vm::submit, enabled = !state.busy) { Text(if (state.busy) "Checking…" else if (state.fields[SetupViewModel.ADDON_REPLACE].isNullOrBlank()) "Add" else "Update") }
                         OutlinedButton(onClick = vm::advance) { Text(if (accounts.addons.isEmpty()) "Skip" else "Continue") }
                     },
                 )

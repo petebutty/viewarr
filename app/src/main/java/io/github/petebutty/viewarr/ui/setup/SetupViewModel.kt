@@ -446,6 +446,12 @@ class SetupViewModel @Inject constructor(
             SetupStep.Stremio -> work {
                 val urls = s.fields[ADDON_URLS].orEmpty().split(Regex("\\s+")).filter { it.isNotBlank() }
                 if (urls.isEmpty()) return@work fail("Enter an addon URL.")
+                // Update link (an addon picked in the list): the new link goes on that same entry.
+                s.fields[ADDON_REPLACE]?.takeIf { it.isNotBlank() }?.let { old ->
+                    val name = replaceAddon(old, urls.first()) ?: return@work fail("Couldn't load that link. Check it's the manifest URL.")
+                    _state.update { it.copy(busy = false, fields = it.fields - ADDON_URLS - ADDON_REPLACE, info = "Updated $name's link.", error = null) }
+                    return@work
+                }
                 val added = ArrayList<String>()
                 val failed = ArrayList<String>()
                 for (url in urls) {
@@ -477,6 +483,20 @@ class SetupViewModel @Inject constructor(
             }
             else -> Unit
         }
+    }
+
+    /**
+     * An addon's link changed (a new address, or a new ID in it): [url] is checked, then takes the place of the entry
+     * at [oldBase], which keeps its place in the list and its on / off switch. The addon's name; null: it didn't load.
+     */
+    private suspend fun replaceAddon(oldBase: String, url: String): String? {
+        val addon = stremio.fetchAddon(url) ?: return null
+        store.update { a ->
+            if (a.addons.none { it.baseUrl == oldBase }) a.copy(addons = a.addons.filterNot { it.baseUrl == addon.baseUrl } + addon)
+            else a.copy(addons = a.addons.filterNot { it.baseUrl == addon.baseUrl && it.baseUrl != oldBase }
+                .map { if (it.baseUrl == oldBase) addon.copy(enabled = it.enabled) else it })
+        }
+        return addon.name
     }
 
     fun removeAddon(baseUrl: String) {
@@ -922,6 +942,12 @@ class SetupViewModel @Inject constructor(
                 val list = store.current().addons
                 reply(failed == 0, message) { addons(list) }
             }
+            "stremio-update" -> {
+                val name = replaceAddon(v["baseUrl"].orEmpty(), v["url"].orEmpty().trim().split(Regex("\\s+")).firstOrNull().orEmpty())
+                if (name != null) activity("Addons: updated $name's link")
+                val list = store.current().addons
+                reply(name != null, if (name != null) "Updated $name's link." else "Couldn't load that link. Check it's the manifest URL.") { addons(list) }
+            }
             "stremio-remove" -> {
                 val base = v["baseUrl"].orEmpty()
                 store.update { a -> a.copy(addons = a.addons.filterNot { it.baseUrl == base }) }
@@ -1006,6 +1032,8 @@ class SetupViewModel @Inject constructor(
         const val TMDB_KEY = "tmdb_key"
         const val MDBLIST_KEY = "mdblist_key"
         const val ADDON_URLS = "addon_urls"
+        /** The addon whose link is being changed (its present address): the link typed next replaces it. */
+        const val ADDON_REPLACE = "addon_replace"
         const val SERVER = "server"
         const val USER = "username"
         const val PASSWORD = "password"

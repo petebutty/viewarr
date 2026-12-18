@@ -59,7 +59,8 @@ fun PopupPanel(
                 modifier.width(width)
                     .heightIn(max = (io.github.petebutty.viewarr.ui.common.LocalCanvas.current.height * 0.92f))
                     .glass(Tokens.PopupRadius)
-                    .offset(x = (-10).dp, y = (-10).dp).verticalScroll(rememberScrollState()).padding(start = 10.dp, end = 10.dp, top = 10.dp)
+                    // (Sideways only: moved up as well, a scrolled list showed above the panel's top edge.)
+                    .offset(x = (-10).dp).verticalScroll(rememberScrollState()).padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
                     .padding(horizontal = 22.dp, vertical = 20.dp)
                     .trapFocus(),
                 verticalArrangement = Arrangement.spacedBy(2.dp),

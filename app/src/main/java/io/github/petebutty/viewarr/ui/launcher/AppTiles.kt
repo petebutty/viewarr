@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -111,6 +112,13 @@ internal object AppTiles {
 
     private fun icon(c: Context, pkg: String): ImageBitmap? = runCatching { c.packageManager.getApplicationIcon(pkg).toBitmap(128, 128).asImageBitmap() }.getOrNull()
 
+    /** The app's icon at [w]×[h] (fitted), for the built-in logo animation of an app the app has no logo of. */
+    fun iconMark(pkg: String): @Composable (androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit = { w, h ->
+        val c = androidx.compose.ui.platform.LocalContext.current
+        val i by produceState<ImageBitmap?>(null, pkg) { value = withContext(Dispatchers.IO) { icon(c, pkg) } }
+        i?.let { Image(it, null, contentScale = ContentScale.Fit, modifier = Modifier.size(minOf(w, h))) }
+    }
+
     /** An app's tile as a cinematic cover (Customise home screen → Tile style): its name, in its icon's colour. */
     @Composable
     fun CoverFace(pkg: String, label: String, lit: Boolean) {
@@ -123,7 +131,8 @@ internal object AppTiles {
             runCatching { LauncherCovers.colourOf(c.packageManager.getApplicationIcon(pkg).toBitmap(96, 96)) }.getOrNull()
                 ?: LauncherCovers.colourFor(label)
         } }
-        LauncherCovers.Face(LauncherCovers.style, label, colour ?: LauncherCovers.colourFor(label), emptyList(), null, lit)
+        // (An app whose logo the app has, YouTube Music's say: the logo, not its name lettered.)
+        LauncherCovers.Face(LauncherCovers.style, label, colour ?: LauncherCovers.colourFor(label), emptyList(), null, lit, logo = LauncherBrands.coverMark(label, null))
     }
 
     /** A tile's face: the banner filling it, else the icon and name. */
@@ -147,10 +156,21 @@ internal object AppTiles {
 
     /** Pick an app to add: every app on the box, those already on the home screen ticked (OK again takes it off). */
     @Composable
-    fun Picker() {
+    fun Picker(
+        /** Closed after taking an app off: its tile may have been the highlighted one, and nothing was highlighted. */
+        onTookOff: () -> Unit = {},
+    ) {
         val c = androidx.compose.ui.platform.LocalContext.current
         val apps by produceState<List<App>?>(null) { value = withContext(Dispatchers.IO) { installed(c) } }
-        io.github.petebutty.viewarr.ui.common.PopupPanel(onClose = { picking = false }, width = 700.dp) {
+        // The first app highlighted as it opens (as All apps: it opened with nothing highlighted).
+        val firstApp = remember { androidx.compose.ui.focus.FocusRequester() }
+        androidx.compose.runtime.LaunchedEffect(apps != null) {
+            if (apps.isNullOrEmpty()) return@LaunchedEffect
+            kotlinx.coroutines.android.awaitFrame(); kotlinx.coroutines.android.awaitFrame()
+            runCatching { firstApp.requestFocus() }
+        }
+        var tookOff by remember { mutableStateOf(false) }
+        io.github.petebutty.viewarr.ui.common.PopupPanel(onClose = { picking = false; if (tookOff) onTookOff() }, width = 700.dp) {
             io.github.petebutty.viewarr.ui.common.PopupTitle("Apps on the home screen", "OK adds an app as a tile; OK on a ticked one takes it off. Hold OK on a tile there to move it.")
             val list = apps
             if (list == null) Text("Looking…", fontSize = 14.sp, color = AppColors.TextSecondary, modifier = Modifier.padding(top = 12.dp))
@@ -159,7 +179,8 @@ internal object AppTiles {
                     row.forEach { app ->
                         val on = app.pkg in added(c)
                         Column(Modifier.width(148.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            FocusCard(onClick = { if (on) remove(c, app.pkg) else add(c, app.pkg) }, modifier = Modifier.width(148.dp).height(84.dp),
+                            FocusCard(onClick = { if (on) { remove(c, app.pkg); tookOff = true } else add(c, app.pkg) },
+                                modifier = Modifier.width(148.dp).height(84.dp).then(if (app === list.first()) Modifier.focusRequester(firstApp) else Modifier),
                                 shape = RoundedCornerShape(10.dp), containerColor = AppColors.Panel) {
                                 Face(app.pkg, app.label)
                                 if (on) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(22.dp).background(AppColors.Accent, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {

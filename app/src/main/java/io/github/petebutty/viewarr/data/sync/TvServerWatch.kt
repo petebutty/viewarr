@@ -220,7 +220,8 @@ class TvServerWatch @Inject constructor(
     // ---- Plex (tmdb:// guids; scrobble, and the progress call for a resume point)
 
     private fun plexTmdb(i: JsonElement?): Int? =
-        i.array("Guid").firstNotNullOfOrNull { g -> g.str("id")?.takeIf { it.startsWith("tmdb://") }?.removePrefix("tmdb://")?.toIntOrNull() }
+        // (The lowest of several: the show's own, not one of its seasons' entries. CatalogRepository.guidIds.)
+        i.array("Guid").mapNotNull { g -> g.str("id")?.takeIf { it.startsWith("tmdb://") }?.removePrefix("tmdb://")?.toIntOrNull() }.minOrNull()
 
     private suspend fun plexSections(s: Srv): List<Pair<String, String>> =
         get(s, "/library/sections").child("MediaContainer").array("Directory")

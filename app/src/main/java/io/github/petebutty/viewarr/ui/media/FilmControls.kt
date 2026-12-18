@@ -58,7 +58,9 @@ private fun filmAll(canSwitch: Boolean, youTube: Boolean): List<PlayerButton> =
         // The TV guide first (live TV comes first in Viewarr).
         PlayerButton.Guide, PlayerButton.PlayPause, PlayerButton.Stop, PlayerButton.Details, PlayerButton.Audio, PlayerButton.Subtitles,
         // (YouTube videos come in several sizes: the Resolution choices, as the hold-OK menu has them.)
-        if (youTube) PlayerButton.Resolution else null, PlayerButton.Info,
+        if (youTube) PlayerButton.Resolution else null,
+        // (And the video's channel on the YouTube page, once the video's details say which it is.)
+        if (youTube && io.github.petebutty.viewarr.ui.youtube.YouTubePlayer.channel != null) PlayerButton.Channel else null, PlayerButton.Info,
         if (canSwitch) PlayerButton.SwitchPlayer else null,
         // (Previous / Next episode: extras for shows, each only when there is one. Episodes: only with more to come.)
         if (NextUp.previous != null) PlayerButton.PrevEpisode else null, if (NextUp.episode != null) PlayerButton.NextEpisode else null,
@@ -115,6 +117,10 @@ fun pressFilmButton(
         )
         // A page over the film (it carries on in the corner).
         PlayerButton.Movies, PlayerButton.Shows, PlayerButton.Recordings -> { toCorner(menu); PlayerBridge.openPage(b.name); return false }
+        // A YouTube video's channel: the YouTube page on it, the video carrying on in the corner.
+        PlayerButton.Channel -> io.github.petebutty.viewarr.ui.youtube.YouTubePlayer.channel?.let { (id, name) ->
+            toCorner(menu); io.github.petebutty.viewarr.ui.youtube.YouTubePage.showChannel(id, name); return false
+        }
         PlayerButton.Info -> menu.infoOn = !menu.infoOn
         PlayerButton.Details -> { panels.detailsOn = !panels.detailsOn; if (panels.detailsOn) menu.open = false }
         PlayerButton.SwitchPlayer -> switchPlayer?.invoke()

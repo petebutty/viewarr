@@ -173,9 +173,6 @@ object Wallpaper {
     var titlePages by mutableStateOf(0)
     /** A title's own page is up (Previewarr): the corner artwork is that title's, and the page under it leaves it be. */
     var detailPages by mutableStateOf(0)
-    /** Viewarr launcher: how far a trailer playing in the corner has taken the corner picture's place (0 none … 1 all):
-     *  the still picture fades away under it, so nothing shows round the trailer's edges (FadedTrailer). */
-    var trailerCover by mutableFloatStateOf(0f)
 
     /**
      * Movies or Shows is the page on screen: the app's own background (behind the menu's glass) shows its artwork too,
@@ -306,19 +303,15 @@ fun Modifier.appBackground(titleArt: Boolean = false, readable: Boolean = false)
     if (titleArt && Wallpaper.titleArtOn) {
         // The title's artwork, already shaded (bakeTitleArt): darker on the left behind the text and toward the rows
         // below, clearer to the right. One picture over the background colour; just the picture once it's there.
-        // Only the top right of the page (about half the width, 60% of the height), fading into the plain
-        // background on its left and lower edges; the rest of the page is just the background colour
-        // (2026-11-19: as WuPlay, far less to paint than full-screen artwork at 4K).
+        // The whole page (2026-12-17; was only the top right corner, 58% of the width), and it stays while a trailer
+        // plays: the trailer's faded edges melt into it (FadedTrailer).
         val layer = Wallpaper.titleArt
         drawRect(p.main)
         val img = layer.image
         if (img != null) {
-            val left = size.width * ART_LEFT
-            val w = size.width - left
-            val h = w * 9f / 16f
-            val shown = 1f - Wallpaper.trailerCover
-            layer.previous?.takeIf { layer.fade < 1f }?.let { drawImage(it, dstOffset = IntOffset(left.roundToInt(), 0), dstSize = IntSize(w.roundToInt(), h.roundToInt()), alpha = shown) }
-            drawImage(img, dstOffset = IntOffset(left.roundToInt(), 0), dstSize = IntSize(w.roundToInt(), h.roundToInt()), alpha = layer.fade * shown)
+            val w = size.width.roundToInt(); val h = size.height.roundToInt()
+            layer.previous?.takeIf { layer.fade < 1f }?.let { drawImage(it, dstSize = IntSize(w, h)) }
+            drawImage(img, dstSize = IntSize(w, h), alpha = layer.fade)
         }
         return@drawBehind
     }
@@ -383,8 +376,6 @@ private fun bakeTitleArt(src: android.graphics.Bitmap, main: Color, shade: Color
 
 private fun Color.toArgbInt(): Int = this.toArgb()
 
-/** Where the Movies / Shows artwork starts across the page (the rest to the left is the plain background). */
-private const val ART_LEFT = 0.42f
 
 /** Fills the area with the picture, cropped to fit (like ContentScale.Crop). */
 private fun DrawScope.drawCover(img: ImageBitmap, alpha: Float) {

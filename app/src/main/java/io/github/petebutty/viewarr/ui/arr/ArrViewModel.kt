@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.arr
 
+import kotlinx.coroutines.ensureActive
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.petebutty.viewarr.data.accounts.AccountStore
@@ -49,6 +50,8 @@ class ArrViewModel @Inject constructor(private val store: AccountStore, private 
     private suspend fun <T> read(kind: Kind, into: MutableStateFlow<T?>, get: suspend (ArrAuth) -> T?) {
         val a = auth(kind) ?: return
         val got = runCatching { get(a) }.getOrNull()
+        // (A read cut short by moving on isn't a server that didn't answer: "didn't answer just now" flashed up.)
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
         side(kind).failed.value = got == null
         if (got != null) into.value = got
     }

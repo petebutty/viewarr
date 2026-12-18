@@ -195,7 +195,8 @@ private fun NowPlaying(position: Long) {
     var immersive by remember { mutableStateOf(false) }
     var queueOpen by remember { mutableStateOf(false) }
     var sleepOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(50); runCatching { playFocus.requestFocus() } }
+    // (Again as the screensaver ends: the play button went while it showed, and nothing was highlighted after.)
+    LaunchedEffect(saver) { if (!saver) { delay(50); runCatching { playFocus.requestFocus() } } }
     BackHandler { if (immersive) immersive = false else MusicPlayer.nowPlayingOpen = false }
     Box(
         Modifier.fillMaxSize().background(Color.Black)
@@ -203,7 +204,7 @@ private fun NowPlaying(position: Long) {
             .onPreviewKeyEvent { e ->
                 // The screensaver: any button ends it (and does nothing else).
                 if (MusicSaver.on) {
-                    if (e.type == KeyEventType.KeyUp) { MusicSaver.on = false; if (!MusicSaver.wasOpen) MusicPlayer.nowPlayingOpen = false }
+                    if (e.type == KeyEventType.KeyUp) MusicSaver.end()
                     return@onPreviewKeyEvent true
                 }
                 // The rest of the held Back that opened this screen.
@@ -315,6 +316,7 @@ object MusicSaver {
     var on by mutableStateOf(false)
     /** Now Playing was already open when it started (so it stays open after). */
     var wasOpen = false
+    fun end() { on = false; if (!wasOpen) MusicPlayer.nowPlayingOpen = false }
 }
 
 @Composable

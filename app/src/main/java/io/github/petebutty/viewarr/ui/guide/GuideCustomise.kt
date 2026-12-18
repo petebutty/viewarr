@@ -142,8 +142,6 @@ internal fun ChannelListCustomisePanel() = CustomisePanel("Customise channel lis
 private const val THIS_PANEL = "This panel"
 
 /** The next (+1) or previous (-1) choice of a setting: a slider stops at its ends, a list goes round. */
-/** How solid a Customise panel is: 10% see-through, as Panel transparency started (its slider is gone). */
-private const val CUSTOMISE_ALPHA = 0.98f
 
 private fun step(item: SettingItem, by: Int) {
     val n = item.choices.size
@@ -164,14 +162,15 @@ internal fun GuideCustomisePanel() = CustomisePanel("Customise guide", GuideCust
 object MediaCustomise {
     var open by mutableStateOf(false)
     private val groups = listOf("Appearance/Browsing style/", "Appearance/Posters/")
-    internal val rows = listOf("Layout" to listOf(groups[0] + "*"), "Posters" to listOf(groups[1] + "*"))
+    internal val rows = listOf("Layout" to listOf(groups[0] + "*"), "Posters" to listOf(groups[1] + "*"), "Badges" to listOf("Playback/Player/Badge style"))
     fun owns(key: String) = groups.any { key.startsWith(it) }
     /** The Library posters row is highlighted: a library's grid is opened behind the panel meanwhile (it sets the grid's posters, not the rows'). */
     var showLibrary by mutableStateOf(false)
 }
 
 @Composable
-internal fun MediaCustomisePanel() = CustomisePanel("Customise Movies & shows", MediaCustomise.rows, setOf("Appearance"),
+// (Playback too: its Badge style row is a Playback setting. 2026-12-17: the row was listed but never found.)
+internal fun MediaCustomisePanel() = CustomisePanel("Customise Movies & shows", MediaCustomise.rows, setOf("Appearance", "Playback"),
     onRow = { MediaCustomise.showLibrary = it == "Library posters" }) { MediaCustomise.showLibrary = false; MediaCustomise.open = false; io.github.petebutty.viewarr.ui.settings.SettingsJump.panelClosed() }
 
 /**
@@ -191,6 +190,44 @@ object HomeCustomise {
 @Composable
 internal fun HomeCustomisePanel() {
     CustomisePanel("Customise home screen", HomeCustomise.rows, setOf("Links")) { HomeCustomise.open = false; io.github.petebutty.viewarr.ui.settings.SettingsJump.panelClosed() }
+    // Style pack → Add from a file…: the box's own file picker, for a pack's .zip.
+    run {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+            io.github.petebutty.viewarr.ui.launcher.TilePacks.picking = false
+            if (uri != null) scope.launch {
+                android.widget.Toast.makeText(context, "Adding the style pack…", android.widget.Toast.LENGTH_SHORT).show()
+                val said = io.github.petebutty.viewarr.ui.launcher.TilePacks.addFile(context, uri)
+                android.widget.Toast.makeText(context, said, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+        androidx.compose.runtime.LaunchedEffect(io.github.petebutty.viewarr.ui.launcher.TilePacks.picking) {
+            if (!io.github.petebutty.viewarr.ui.launcher.TilePacks.picking) return@LaunchedEffect
+            // (A box with no real file picker (some only have a placeholder): said so, rather than nothing happening.)
+            val ok = runCatching { pick.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }.isSuccess
+            if (!ok) {
+                io.github.petebutty.viewarr.ui.launcher.TilePacks.picking = false
+                android.widget.Toast.makeText(context, "This box has no file picker: add the pack by its link instead", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    // Style pack → Add a pack…: its link typed or said.
+    if (io.github.petebutty.viewarr.ui.launcher.TilePacks.asking) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        io.github.petebutty.viewarr.ui.report.TextEntryDialog("Add a style pack", "The link to a style pack file (https://…). Its pictures are downloaded and kept on the box.", "https://",
+            "", optional = false,
+            onDone = { link ->
+                io.github.petebutty.viewarr.ui.launcher.TilePacks.asking = false
+                android.widget.Toast.makeText(context, "Getting the style pack…", android.widget.Toast.LENGTH_SHORT).show()
+                scope.launch {
+                    val said = io.github.petebutty.viewarr.ui.launcher.TilePacks.add(context, link)
+                    android.widget.Toast.makeText(context, said, android.widget.Toast.LENGTH_LONG).show()
+                }
+            },
+            onClose = { io.github.petebutty.viewarr.ui.launcher.TilePacks.asking = false })
+    }
     if (HomeCustomise.askTown) {
         val context = androidx.compose.ui.platform.LocalContext.current
         val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -253,16 +290,9 @@ private fun CustomisePanel(title: String, rows: List<Pair<String, List<String>>>
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { awaitFrame(); awaitFrame(); runCatching { first.requestFocus() } }
     val done: () -> Unit = close
-    // Changing something fades the panel's background for a moment, so the screen behind shows the change, then it
-    // comes back (2026-12-13: replaced the Panel transparency slider, which had to be put back by hand).
-    var peekJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    var peeking by remember { mutableStateOf(false) }
-    val peekScope = androidx.compose.runtime.rememberCoroutineScope()
-    val peek: () -> Unit = {
-        peekJob?.cancel(); peeking = true
-        peekJob = peekScope.launch { kotlinx.coroutines.delay(1_200); peeking = false }
-    }
-    val panelAlpha by androidx.compose.animation.core.animateFloatAsState(if (peeking) 0.12f else CUSTOMISE_ALPHA, label = "panelPeek")
+    // How solid the Customise panels are: their own Panel transparency slider (This panel), for these panels only.
+    // (2026-12-17: a fade to clear at each change, which had replaced the slider, came back out.)
+    val panelAlpha = AppColors.palette.panelAlpha
     BackHandler(onBack = done)
     // (Its own window, with no backdrop drawn: the guide stays in full view beside the panel.)
     ViewarrPopup(onClose = done) {
@@ -285,7 +315,10 @@ private fun CustomisePanel(title: String, rows: List<Pair<String, List<String>>>
                     val shown = ArrayList<SettingItem>()
                     // (A row ending in a star: every setting of that section.)
                     (rows.map { (h, titles) -> h to titles.flatMap { k -> if (k.endsWith("/*")) pool.filter { it.key.startsWith(k.dropLast(1)) }.map { it.item } else listOfNotNull(byTitle[k]) } } +
-                        (THIS_PANEL to listOf(io.github.petebutty.viewarr.ui.settings.panelColourItem(optsVm)))).forEach { (heading, items) ->
+                        (THIS_PANEL to listOf(io.github.petebutty.viewarr.ui.settings.panelColourItem(optsVm),
+                            io.github.petebutty.viewarr.ui.settings.optSlider(optsVm, "Panel transparency", "Left / Right: how see-through this panel is, from solid (0%) to 80%. " +
+                                "The same for every Customise panel, and only them: Settings and the other panels keep their own.", io.github.petebutty.viewarr.ui.theme.UiOpts.PANEL_SEE,
+                                AppColors.palette.opt(io.github.petebutty.viewarr.ui.theme.UiOpts.PANEL_SEE).coerceIn(0, 8))))).forEach { (heading, items) ->
                         if (items.isEmpty()) return@forEach
                         if (heading != THIS_PANEL) shown += items
                         // (Not the highlight colour: a dark or dimmed highlight left the headings unreadable.)
@@ -299,13 +332,13 @@ private fun CustomisePanel(title: String, rows: List<Pair<String, List<String>>>
                             MenuItem(
                                 text = item.title, trailing = if (item.action != null) item.current.label else "‹ ${item.current.label} ›", selected = false, compact = true, dim = item.locked != null,
                                 // (A row that opens something, the buttons editor or the rows chooser: OK opens it.)
-                                onClick = { item.action?.invoke() ?: run { step(item, 1); peek() } },
+                                onClick = { item.action?.invoke() ?: run { step(item, 1) } },
                                 modifier = (if (isFirst) Modifier.focusRequester(first) else Modifier)
                                     .bringIntoViewRequester(bring)
                                     .onFocusChanged { if (it.isFocused) { about = item.locked ?: item.description; onHeading(heading); onRow(item.title); scope.launch { awaitFrame(); runCatching { bring.bringIntoView() } } } }
                                     .onPreviewKeyEvent { e ->
                                         if (item.action != null || (e.key != Key.DirectionLeft && e.key != Key.DirectionRight)) return@onPreviewKeyEvent false
-                                        if (e.type == KeyEventType.KeyDown) { step(item, if (e.key == Key.DirectionRight) 1 else -1); peek() }
+                                        if (e.type == KeyEventType.KeyDown) { step(item, if (e.key == Key.DirectionRight) 1 else -1) }
                                         true
                                     },
                             )

@@ -219,7 +219,7 @@ class MusicLibrary @Inject constructor(
         // A source already at its end (-1) isn't asked again.
         val srcs = sources().filter { (only == null || it.id == only) && offsets[it.id] != -1 }
         val per = coroutineScope {
-            srcs.map { s -> async { s.id to runCatching { s.albums(list, size, offsets[s.id] ?: 0) }.getOrDefault(emptyList()) } }.awaitAll()
+            srcs.map { s -> async { s.id to runCatching { s.albums(list, size, offsets[s.id] ?: 0) }.getOrNull() } }.awaitAll()
         }
         return pageMerge(per, size, offsets, list)
     }
@@ -228,7 +228,7 @@ class MusicLibrary @Inject constructor(
      * Pages from several sources as one page in order. A source with more to come only gives what sorts before the
      * point every such source has reached, so the next lot never belongs before what's already shown.
      */
-    private fun pageMerge(per: List<Pair<String, List<Album>>>, size: Int, offsets: Map<String, Int>, list: AlbumList): Pair<List<Album>, Map<String, Int>> {
+    private fun pageMerge(per: List<Pair<String, List<Album>?>>, size: Int, offsets: Map<String, Int>, list: AlbumList): Pair<List<Album>, Map<String, Int>> {
         val order: Comparator<Album>? = when (list) {
             AlbumList.AZ -> compareBy { sortKey(it.name) }
             AlbumList.Newest -> compareByDescending { it.added ?: 0 }
@@ -238,7 +238,11 @@ class MusicLibrary @Inject constructor(
     }
 
     /** As above, in any order ([order] null: no shared order, sources take turns). */
-    private fun pageMerge(per: List<Pair<String, List<Album>>>, size: Int, offsets: Map<String, Int>, order: Comparator<Album>?, merge: (List<List<Album>>) -> List<Album>): Pair<List<Album>, Map<String, Int>> {
+    private fun pageMerge(asked: List<Pair<String, List<Album>?>>, size: Int, offsets: Map<String, Int>, order: Comparator<Album>?, merge: (List<List<Album>>) -> List<Album>): Pair<List<Album>, Map<String, Int>> {
+        // A source that didn't answer (null) stays where it was, to be asked again with the next lot: taken as empty, it
+        // counted as finished and the grid stopped part-way, or lost that server's albums, until it was opened again.
+        val failed = asked.filter { it.second == null }.associate { it.first to (offsets[it.first] ?: 0) }
+        val per = asked.mapNotNull { (id, l) -> l?.let { id to it } }
         val full = per.filter { it.second.size >= size }
         val cutoff = if (order != null && per.size > 1 && full.isNotEmpty()) full.map { it.second.last() }.minWithOrNull(order) else null
         // Every source (a short last page too) gives only what comes before the cutoff, as an unbroken run from the
@@ -247,7 +251,7 @@ class MusicLibrary @Inject constructor(
         // Where each source got to (for loading more); -1 = no more there.
         val next = per.zip(kept).associate { (orig, k) ->
             orig.first to if (orig.second.size < size && k.second.size == orig.second.size) -1 else (offsets[orig.first] ?: 0) + k.second.size
-        }
+        } + failed
         return merge(kept.map { it.second }) to next
     }
 
@@ -269,7 +273,7 @@ class MusicLibrary @Inject constructor(
     /** A page of albums with [q] from every source, merged in [q]'s order (one copy of each album). */
     suspend fun browseAlbums(q: LibraryQuery, size: Int, offsets: Map<String, Int> = emptyMap()): Pair<List<Album>, Map<String, Int>> {
         val srcs = sources().filter { offsets[it.id] != -1 }
-        val per = coroutineScope { srcs.map { s -> async { s.id to runCatching { s.browseAlbums(q, size, offsets[s.id] ?: 0) }.getOrDefault(emptyList()) } }.awaitAll() }
+        val per = coroutineScope { srcs.map { s -> async { s.id to runCatching { s.browseAlbums(q, size, offsets[s.id] ?: 0) }.getOrNull() } }.awaitAll() }
         val base: Comparator<Album>? = when (q.sort) {
             "title" -> compareBy { sortKey(it.name) }
             "artist" -> compareBy<Album> { sortKey(it.artist) }.thenBy { sortKey(it.name) }
@@ -288,7 +292,7 @@ class MusicLibrary @Inject constructor(
 
     suspend fun albumsInGenre(genre: String, size: Int, offsets: Map<String, Int> = emptyMap(), only: String? = null): Pair<List<Album>, Map<String, Int>> {
         val srcs = sources().filter { (only == null || it.id == only) && offsets[it.id] != -1 }
-        val per = coroutineScope { srcs.map { s -> async { s.id to runCatching { s.albumsInGenre(genre, size, offsets[s.id] ?: 0) }.getOrDefault(emptyList()) } }.awaitAll() }
+        val per = coroutineScope { srcs.map { s -> async { s.id to runCatching { s.albumsInGenre(genre, size, offsets[s.id] ?: 0) }.getOrNull() } }.awaitAll() }
         return pageMerge(per, size, offsets, AlbumList.AZ)
     }
 

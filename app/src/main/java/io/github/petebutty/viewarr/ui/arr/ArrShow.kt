@@ -1,5 +1,6 @@
 package io.github.petebutty.viewarr.ui.arr
 
+import kotlinx.coroutines.ensureActive
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -63,7 +64,8 @@ internal fun ArrShow(show: ArrService.Item, vm: ArrViewModel, movies: MediaViewM
         seasons = vm.seasons(show.id) ?: seasons ?: emptyList()
         vm.coming(show.id)?.let { coming = it }
     }
-    LaunchedEffect(season, turn) { season?.let { n -> episodes = vm.episodesWithFiles(show.id, n) ?: episodes ?: emptyList() } }
+    // (Not when left meanwhile: a load cut short by Back wrote an empty list, and the next season said it had no episodes.)
+    LaunchedEffect(season, turn) { season?.let { n -> val got = vm.episodesWithFiles(show.id, n); kotlinx.coroutines.currentCoroutineContext().ensureActive(); episodes = got ?: episodes ?: emptyList() } }
     LaunchedEffect(Unit) { repeat(20) { delay(30_000); turn++ } }
     val first = remember { FocusRequester() }
     // The highlight when a list first shows: on the line it was last on there (the season just come back from), scrolled to if need be.

@@ -53,7 +53,7 @@ internal object MenuIcons {
         "Sports" -> Sports; "Home" -> AppIcons.Home; "Apps" -> AppIcons.Apps; "YouTube" -> AppIcons.YouTube; Discover.TRENDING_ENTRY -> Trending; Discover.NEW_ENTRY -> New
         "Radarr", "Sonarr" -> AppIcons.Download
         "plugin:radio" -> AppIcons.Radio
-        else -> if (id.startsWith("plugin:")) AppIcons.Apps else null
+        else -> if (id.startsWith("plugin:")) AppIcons.Apps else if (id.startsWith("input:")) AppIcons.Input else null
     }
 
     /** An entry's icon at [size], in the row's own colour (white, or dark on the highlight); a service's logo in colour. */

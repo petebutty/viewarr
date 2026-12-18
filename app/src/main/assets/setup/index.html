@@ -524,7 +524,15 @@ a.link.alt{background:transparent;border:1px solid var(--line);color:var(--text)
     wireNav();
     const list = (addons) => {
       const c = view.querySelector('#cont'); if (c) c.textContent = (addons || []).length ? 'Continue' : 'Skip';
-      view.querySelector('#addons').innerHTML = (addons || []).map((a) => `<div class="row"><span>${esc(a.name)}</span><button data-u="${esc(a.baseUrl)}">Remove</button></div>`).join('');
+      view.querySelector('#addons').innerHTML = (addons || []).map((a) => `<div class="row"><span>${esc(a.name)}</span><span><button data-n="${esc(a.baseUrl)}" data-name="${esc(a.name)}" style="color:var(--text,inherit);margin-right:6px">Update link</button><button data-u="${esc(a.baseUrl)}">Remove</button></span></div>`).join('');
+      // Update link: the addon's link changed; the new one takes its place (same place in the list, same on / off switch).
+      view.querySelectorAll('[data-n]').forEach((b) => b.addEventListener('click', async () => {
+        const url = (prompt('Paste the new manifest link for ' + b.dataset.name) || '').trim();
+        if (!url) return;
+        b.disabled = true;
+        try { const r = await api('stremio-update', { baseUrl: b.dataset.n, url }); list(r.addons); msg(r.message, r.ok ? 'ok' : 'err'); }
+        catch (e) { b.disabled = false; msg(e.message, 'err'); }
+      }));
       view.querySelectorAll('[data-u]').forEach((b) => b.addEventListener('click', async () => {
         b.disabled = true; list((await api('stremio-remove', { baseUrl: b.dataset.u })).addons);
       }));
